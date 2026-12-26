@@ -7,7 +7,7 @@ import { memoryJournal } from "@kampus/tea/mem"
 import type { StoreFailed } from "@kampus/tea/effect"
 import { Program, State } from "@kalfa/program"
 import { open } from "@kalfa/program/lab"
-import { Effect, Option, Schema, type Scope } from "effect"
+import { Effect, Exit, Option, Schema, type Scope } from "effect"
 import { Notes, NotesLive } from "./Notes.ts"
 import { ImportNotes, Markdown, Rules } from "./Import.ts"
 import { saveMilk } from "./caller.ts"
@@ -152,6 +152,39 @@ test("Policy rejection keeps the imported notes and IDs out of the journal", asy
   const rows = await inspect()
   assert.equal(rows.filter(r => r._tag === "birth").length, 1)
   assert.equal(rows.filter(r => r._tag === "confirmed").length, 1)
+})
+
+test("a saved import survives a lost acknowledgement without reading the files again", async t => {
+  const { journal, write, run, reads, inspect } = fixture(t)
+  let cuts = 0
+  const attempt = open(Notes, ImportNotes, {
+    ...journal,
+    appendFenced: async (key, rows, expected) => {
+      const result = await journal.appendFenced(key, rows, expected)
+      if (!rows.some(row => JSON.parse(row).record.msg?._tag === "init_ok")) return result
+      assert.equal(result._tag, "appended")
+      cuts++
+      return { _tag: "journal_io", operation: "append", uncertain: true, message: "lost import acknowledgement" }
+    },
+  })
+  assert(Exit.isFailure(await run(Effect.exit(attempt))))
+  assert.equal(cuts, 1)
+  assert.deepEqual(reads, files)
+  const pending = await inspect()
+  assert.equal(pending.filter(r => r.msg?._tag === "init_ok").length, 1)
+  assert(!pending.some(r => r._tag === "confirmed"))
+  reads.length = 0
+  write("notes.md", "rice")
+  write("policy.md", "deny")
+  const reopen = open(Notes, ImportNotes, journal)
+  const result = await run(Effect.result(Effect.flatMap(reopen, host => host.client().outputs.active)))
+  t.diagnostic(`Reopen: ${result._tag === "Failure" ? result.failure._tag : "ready"}, ${reads.length} file reads`)
+  assert.deepEqual(reads, [])
+  assert.equal(result._tag, "Success")
+  assert.deepEqual(result.success, imported)
+  const after = await inspect()
+  assert.equal(after.filter(r => r.msg?._tag === "init_ok").length, 1)
+  assert.equal(after.filter(r => r._tag === "confirmed").length, 1)
 })
 
 // All three types come from the author code, including the library nested inside State.Struct.

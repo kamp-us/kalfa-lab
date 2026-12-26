@@ -11,3 +11,7 @@ The [older fixture](../../experiments/notes-save/fixtures/notes/fixture.ts) coll
 - Try to disprove the broader claim. Can construction still reach a service the host provides for creation? Can ordinary JavaScript reach a file directly? Can the checked handler disappear during initialization? Keep the original no-callback check separate: a callback must run to return its functions.
 
 Run `sh packages/program/run`. This tests the standalone lab host, not installation, a sandbox, or a guarantee that an interrupted file read runs only once.
+
+## Follow-up prediction
+
+Save used to run twice when the journal kept its answer but lost the acknowledgement. Now try the same cut on the full import. Once the journal holds both initializers’ changes, reopening should finish without reading a changed or newly forbidden source. Count the reads, not just the notes. A read interrupted **before** the result is saved is a different question.
