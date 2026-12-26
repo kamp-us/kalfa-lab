@@ -20,6 +20,22 @@ const isPending = Schema.is(Schema.TaggedStruct("OutcomeUnknown", {
 }))
 type Action = { submit: string | undefined } | { lookup: OutcomeUnknown }
 
+// Read each declared property once. A getter can return a different function after creation.
+function checked(program: Declaration, { operations, outputs }: Handlers<Declaration>): Handlers<Declaration> {
+  return {
+    operations: Object.fromEntries(Object.keys(program.operations).map(name => {
+      const handler = Object.hasOwn(operations, name) && operations[name]
+      if (typeof handler !== "function") throw new TypeError(`Missing operation: ${name}`)
+      return [name, handler]
+    })),
+    outputs: Object.fromEntries(Object.keys(program.outputs).map(name => {
+      const output = Object.hasOwn(outputs, name) && outputs[name]
+      if (!Effect.isEffect(output)) throw new TypeError(`Missing output: ${name}`)
+      return [name, output]
+    })),
+  }
+}
+
 export function open<D extends Declaration & { readonly name: string }, T extends Construction>(
   program: D, setup: Setup<NoInfer<D>, Handlers<NoInfer<D>>, T>, journal: FencedJournal,
 ): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Effect.Services<Job<T>>, Read | Write>> {
@@ -29,15 +45,7 @@ export function open<D extends Declaration & { readonly name: string }, T extend
       args: {} as D["args"],
       emit: (name, data) => Effect.map(Announce, send => send(name, data)),
     }))
-    const handlers: Handlers<Declaration> = built
-    for (const name of Object.keys(program.operations)) {
-      if (!Object.hasOwn(handlers.operations, name) || typeof handlers.operations[name] !== "function") {
-        throw new TypeError(`Missing operation: ${name}`)
-      }
-    }
-    for (const name of Object.keys(program.outputs)) {
-      if (!Effect.isEffect(handlers.outputs[name])) throw new TypeError(`Missing output: ${name}`)
-    }
+    const handlers = checked(program, built)
 
     const store = storeFor(journal, program.name)
     let stopped = false
