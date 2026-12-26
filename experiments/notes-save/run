@@ -1,0 +1,45 @@
+#!/bin/sh
+# Compare two pinned dependency sets. Install and build only in scratch space.
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+rev=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
+work=$(mktemp -d "${TMPDIR:-/tmp}/notes-save.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+mkdir -p "$work/draft/notes" "$work/draft/search" "$work/draft/patches" "$work/product"
+check() {
+  node_modules/.bin/tsc --strict --noEmit --allowImportingTsExtensions --skipLibCheck \
+    --module nodenext --target esnext --types node "$@"
+}
+cd "$work/draft"
+cp "$here/fixtures/notes/"*.ts notes/
+cp "$here/fixtures/search/"*.ts search/
+cp "$here/fixtures/patches/@kampus__tea@0.44.0.patch" patches/
+for f in pnpm-lock.yaml pnpm-workspace.yaml package.json; do cp "$here/fixtures/$f" .; done
+mkdir save
+cp "$here/draft.ts" "$here/notes.ts" "$here/checks.ts" save/
+pnpm install --ignore-scripts --frozen-lockfile --prefer-offline --silent
+check save/draft.ts
+node save/draft.ts
+
+cd "$work/product"
+printf 'Building kamp-us/tea-fabrika %s\n' "$rev"
+gh api "repos/kamp-us/tea-fabrika/tarball/$rev" > "$work/product.tgz"
+tar -xzf "$work/product.tgz" --strip-components 1
+pnpm --filter @kalfa/program... install --ignore-scripts --frozen-lockfile --prefer-offline --silent
+cd kalfa/program
+pnpm run build > "$work/build.log" 2>&1 || { tail -60 "$work/build.log"; exit 1; }
+for f in product.ts public.ts observe.ts notes.ts checks.ts; do
+  test ! -e "$f"
+  cp "$here/$f" .
+done
+# Use source identities for the internal test observer, the bundled entry for the public caller.
+node --input-type=module -e '
+  import {readFileSync, writeFileSync} from "node:fs";
+  const text = readFileSync("product.ts", "utf8");
+  writeFileSync("source.ts", text.replace("./dist/index.js", "./src/index.ts"), {flag: "wx"});
+'
+check --ignoreConfig public.ts observe.ts
+node public.ts
+node observe.ts
+printf 'Save comparison reproduced. Public operation replies still missing.\n'
