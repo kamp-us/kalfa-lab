@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Effect } from 'effect'
+import { Effect, Fiber } from 'effect'
+import { setImmediate } from 'node:timers/promises'
 import { open, type Host } from '@kalfa/program/lab'
 import { memoryJournal } from '@kampus/tea/mem'
 import type { FencedJournal } from '@kampus/tea/persistence'
@@ -80,6 +81,38 @@ for (const same of [false, true]) {
     checkWork(await audit(journal), notes.length, notes)
   })
 }
+
+test('a caller leaving cannot give a second Save the unfinished notebook', async () => {
+  const journal = memory()
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const gated = Notes.implement(env => Effect.map(NotesLive(env), handlers => ({
+    outputs: handlers.outputs,
+    operations: { save: Effect.fn(function* (input: { text: string }) {
+      const note = yield* handlers.operations.save(input)
+      if (input.text === 'first') {
+        entered.resolve()
+        yield* Effect.promise(() => release.promise)
+      }
+      return note
+    }) },
+  })))
+  await session(journal, host => Effect.gen(function* () {
+    const save = host.client('departed').operations.save({ text: 'first' })
+    const first = yield* Effect.forkChild(save)
+    yield* Effect.promise(() => entered.promise)
+    yield* Fiber.interrupt(first)
+    const second = yield* Effect.forkChild(saveMilk(host.client()), { startImmediately: true })
+    // Let the second submission reach the host while the first is paused.
+    yield* Effect.promise(() => setImmediate())
+    const held = yield* Effect.promise(() => audit(journal))
+    release.resolve()
+    assert.equal(yield* Fiber.join(second), 8)
+    assert.deepEqual(held.calls, ['departed'])
+    assert.deepEqual(yield* save, { id: 7, text: 'first' })
+    assert.deepEqual(yield* host.client().outputs.active, [{ id: 7, text: 'first' }, milk(8)])
+  }).pipe(Effect.timeout('4 seconds')), gated)
+  checkWork(await audit(journal), 2, [{ id: 7, text: 'first' }, milk(8)])
+})
 
 test('old request survives checkpoint, subsequent changes, conflict and reopen', async t => {
   const journal = memory()

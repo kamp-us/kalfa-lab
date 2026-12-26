@@ -13,6 +13,7 @@ export interface Host<D extends Declaration> {
   readonly recover: (pending: OutcomeUnknown) => Pick<Client<D>, "operations">
 }
 const same = Schema.toEquivalence(Schema.Json)
+const validId = Schema.is(Schema.NonEmptyString)
 const isPending = Schema.is(Schema.TaggedStruct("OutcomeUnknown", {
   notebook: Schema.NonEmptyString, id: Schema.NonEmptyString,
 }))
@@ -75,20 +76,18 @@ export function open<D extends Declaration & { readonly name: string }>(
       if (pending.notebook !== notebook) return yield* Effect.fail(pending)
       const op = program.operations[operation]!
       const rejected = { _tag: "NotAccepted", id } as const
+      if (!validId(id)) return yield* Effect.fail(rejected)
       const conflict = { _tag: "RequestConflict", id } as const
       const input = yield* encode(op.input, data).pipe(Effect.mapError(() => recovering ? conflict : rejected))
       let answer = answerFor(live.getState(), id)
-      if (!answer) {
-        if (recovering) return yield* Effect.fail(pending)
-        if (stopped) return yield* Effect.fail(rejected)
+      if (!answer && !recovering && !stopped) {
         const sent = yield* Effect.exit(live.dispatch({ _tag: "call", id, operation, input }, { id }))
         answer = answerFor(live.getState(), id)
-        if (Exit.isFailure(sent) || !answer) {
-          stopped = true
-          answer = yield* afterFailure(pending)
-        }
+        if (Exit.isFailure(sent) || !answer) stopped = true
       }
-      if (!answer) return yield* Effect.fail(rejected)
+      // A closed host can refuse new work, but cannot erase what it already accepted.
+      if (!answer && stopped) answer = yield* afterFailure(pending)
+      if (!answer) return yield* Effect.fail(recovering ? pending : rejected)
       if (answer.operation !== operation || !same(answer.input, input)) return yield* Effect.fail(conflict)
       const value = yield* decode(answer.ok ? op.success : op.error, answer.reply).pipe(
         Effect.mapError(() => ({ _tag: "ReplyUnreadable", id } as const)),
