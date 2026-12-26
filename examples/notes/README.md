@@ -2,6 +2,8 @@
 
 Read [Notes.ts](Notes.ts) and [caller.ts](caller.ts) first. This is a proposed author experience for one operation. Notes imports `@kalfa/program` directly. This requires a private experimental build. The unmodified package does not yet support this API.
 
+Run `sh examples/notes/package` to test both files as written. The unmodified build fails the type check. The private build runs Save, compares what each caller received with the stored notes and events, and reopens the notebook after six storage failures. See [what the caller could tell](../../experiments/notes-save/packed/README.md). Use `sh examples/notes/run` for the older simulated host.
+
 The declaration names four things: instance arguments, operations, events and current outputs. `save` answers one caller. `saved` announces a successful Save. `active` answers what the notebook contains now. This notebook takes no arguments. The example starts IDs at 7 to match the [first comparison](../../experiments/notes-save/README.md).
 
 `Program.make` takes a name and exactly four maps. `Notes.implement` supplies the behavior. `State.Struct` uses the field names `ids` and `notes` as storage keys. `State.make` builds one cell, and `Sequence.make` owns the counter.
@@ -16,7 +18,7 @@ The inline version should infer the input from the declaration without falling b
 
 Use the real local draft client. Verify each caller's answer separately from what another reader sees and what the host commits. Substitute a wrong return ID without changing stored state. The caller check should catch it. A copied note should pass. This is a proposal for review, not a new runtime, durable reply store or transport.
 
-## What ran
+## What ran on the simulated host
 
 From the repository root, run `sh examples/notes/run` with Node 26 and pnpm 12. For this earlier comparison only, the script changes the package import to `./lab.ts` in a temporary copy. It installs pinned dependencies, checks TypeScript, emits declarations and runs the example.
 
@@ -33,10 +35,12 @@ The original inline handler inferred its input. When moved to a standalone funct
 
 ## What happens with the real import?
 
-Run `sh examples/notes/package` with `gh` access to `kamp-us/tea-fabrika`. The script builds and packs [the pinned package](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/program) in a temporary folder. It uses the checked-in Notes and caller files unchanged. They fail to compile against that build: it lacks `Sequence`, `Program.Client`, `State.Struct` and the new declaration and implementation signatures. A green replay reproduces this gap.
+Use `gh` with access to `kamp-us/tea-fabrika`, `patch`, Node 26 and pnpm 12. The runner builds and packs [the pinned package](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/program) in a temporary folder. It lacks `Sequence`, `Program.Client`, `State.Struct` and the new author signatures. Then the runner patches only that copy, packs it again and checks the same consumer files byte for byte.
+
+The private host returned `OutcomeUnknown` when the notebook accepted Save but the attempt to write its answer failed. Reopening finished the Save before the caller asked again. Calling it a failed commit and starting a new Save would risk a duplicate. If the journal showed the change had taken effect, the caller got the original note even after confirmation failed. These host error names are proposals.
 
 ## What the first check missed
 
 The first check rejected `needs` but let the declaration grow an optional fifth map, `experimental`. It also failed when only the wording of an error changed. Now the type check compares the complete set of supported keys against the four agreed names. Adding the fifth map fails. Rewording the diagnostic passes.
 
-The [runtime comparison](https://github.com/kamp-us/kalfa-lab/pull/1) uses the existing Kalfa binding, not this author file. Its experimental reply path left a caller waiting after a journal failure. The draft host here returns `CommitFailed` in that case. Getting the real runtime to settle the call remains open.
+The [earlier runtime callback](../../experiments/notes-save/ownership/README.md) left a caller waiting when the journal failed. The [packed comparison](../../experiments/notes-save/packed/README.md) uses this author file and reads the original answer from the journal. It tests one writer in memory, not a deployed product.
