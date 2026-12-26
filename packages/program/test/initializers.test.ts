@@ -4,11 +4,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test, { type TestContext } from "node:test"
 import { memoryJournal } from "@kampus/tea/mem"
+import type { StoreFailed } from "@kampus/tea/effect"
+import { Program, State } from "@kalfa/program"
 import { open } from "@kalfa/program/lab"
-import { Context, Effect, Option } from "effect"
+import { Effect, Option, Schema, type Scope } from "effect"
 import { Notes, NotesLive } from "./Notes.ts"
-
-class Markdown extends Context.Service<Markdown, (path: string) => string[]>()("Markdown") {}
+import { ImportNotes, Markdown, Rules } from "./Import.ts"
+import { saveMilk } from "./caller.ts"
 
 function fixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "notes-"))
@@ -34,7 +36,17 @@ function fixture(t: TestContext) {
       }
     },
   })
-  return { read, reads, write, base, journal, calls }
+  const run = <A, E>(job: Effect.Effect<A, E, Scope.Scope | Markdown | Rules>) => Effect.runPromise(job.pipe(
+    Effect.provideService(Markdown, read),
+    Effect.provideService(Rules, lines => lines[0] === "allow"),
+    Effect.scoped, Effect.timeout("5 seconds"),
+  ))
+  const inspect = async () => {
+    const log = await base.read(JSON.stringify(["Notes", "log"]), 0)
+    assert.equal(log._tag, "read")
+    return log.entries.map(row => JSON.parse(row.record).record)
+  }
+  return { read, reads, write, journal, calls, run, inspect }
 }
 
 for (const source of ["direct", "optional service"]) {
@@ -58,4 +70,108 @@ for (const source of ["direct", "optional service"]) {
     t.diagnostic(`${constructed} construction, ${reads.length} file reads, ${calls.length} journal calls`)
     assert.deepEqual(reads, source === "direct" ? ["notes.md", "policy.md"] : [])
   })
+}
+
+const imported = [{ id: 7, text: "cart" }, { id: 8, text: "login" }]
+const files = ["notes.md", "policy.md"]
+for (const existing of [false, true]) {
+  test(`delete Save after both registrations: ${existing ? "live update" : "new notebook"}`, async t => {
+    const { reads, journal, calls, run } = fixture(t)
+    let built = 0
+    const broken = Notes.implement(Effect.fn(function* (env) {
+      const handlers = yield* ImportNotes(env)
+      built++
+      assert(Reflect.deleteProperty(handlers.operations, "save"))
+      return handlers
+    }))
+    await run(Effect.gen(function* () {
+      const original = existing ? (yield* open(Notes, ImportNotes, journal)).client() : undefined
+      if (original) {
+        assert.deepEqual(yield* original.outputs.active, imported)
+        assert.deepEqual(reads, files)
+        assert(calls.includes("appendFenced"))
+      }
+      reads.length = calls.length = 0
+      yield* Effect.promise(() => assert.rejects(run(open(Notes, broken, journal)), /save/))
+      assert.equal(built, 1)
+      assert.deepEqual(reads, [])
+      assert.deepEqual(calls, [])
+      t.diagnostic(`${built} construction, ${reads.length} file reads, ${calls.length} journal calls`)
+      if (original) {
+        assert.equal(yield* saveMilk(original), 9)
+        assert.deepEqual(yield* original.outputs.active, [...imported, { id: 9, text: "milk" }])
+      }
+    }))
+  })
+}
+
+test("successful creation imports once, even when the sources change", async t => {
+  const { reads, journal, write, run, inspect } = fixture(t)
+  const start = open(Notes, ImportNotes, journal)
+  await run(Effect.gen(function* () {
+    const notes = (yield* start).client()
+    assert.deepEqual(yield* notes.outputs.active, imported)
+    assert.equal(yield* saveMilk(notes), 9)
+  }))
+  assert.deepEqual(reads, files)
+  const before = await inspect()
+  const saved = before.filter(r => r.msg?._tag === "step_ok").flatMap(r => r.msg.value.events)
+  assert.deepEqual(saved, [{ _tag: "event", name: "saved", data: { id: 9, text: "milk" } }])
+  write("notes.md", "rice")
+  write("policy.md", "deny")
+  reads.length = 0
+  const active = Effect.flatMap(start, host => host.client().outputs.active)
+  assert.deepEqual(await run(active), [...imported, { id: 9, text: "milk" }])
+  assert.deepEqual(reads, [])
+  assert.deepEqual(await inspect(), before)
+  write("policy.md", "allow")
+  const fresh = open(Notes, ImportNotes, memoryJournal({ fenced: true }))
+  assert.deepEqual(await run(Effect.flatMap(fresh, host => host.client().outputs.active)), [{ id: 7, text: "rice" }])
+  assert.deepEqual(reads, files)
+})
+
+test("Policy rejection keeps the imported notes and IDs out of the journal", async t => {
+  const { journal, write, run, reads, inspect } = fixture(t)
+  const start = open(Notes, ImportNotes, journal)
+  write("policy.md", "deny")
+  assert.deepEqual(await run(Effect.flip(start)), { _tag: "PolicyRejected" })
+  assert.deepEqual(reads, files)
+  const pending = await inspect()
+  assert.deepEqual(pending.map(r => r._tag), ["birth"])
+  assert.equal(pending[0].owed.length, 1)
+  assert.equal(pending[0].state.cells, null)
+  assert(!JSON.stringify(pending).includes("cart"))
+  write("notes.md", "rice\n ")
+  assert.deepEqual(await run(Effect.flip(start)), { _tag: "InvalidNote" })
+  assert.deepEqual(reads, [...files, "notes.md"])
+  assert.deepEqual(await inspect(), pending)
+  write("policy.md", "allow")
+  write("notes.md", "rice")
+  assert.deepEqual(await run(Effect.flatMap(start, host => host.client().outputs.active)), [{ id: 7, text: "rice" }])
+  assert.deepEqual(reads, [...files, "notes.md", ...files])
+  const rows = await inspect()
+  assert.equal(rows.filter(r => r._tag === "birth").length, 1)
+  assert.equal(rows.filter(r => r._tag === "confirmed").length, 1)
+})
+
+// All three types come from the author code, including the library nested inside State.Struct.
+type Equal<A, B> = [A, B] extends [B, A] ? true : false
+type Expect<T extends true> = T
+function types({ emit }: Parameters<typeof ImportNotes>[0]) {
+  const start = open(Notes, ImportNotes, memoryJournal({ fenced: true }))
+  type Checks = [
+    Expect<Equal<Effect.Services<typeof start>, Scope.Scope | Markdown | Rules>>,
+    Expect<Equal<Effect.Error<typeof start>, StoreFailed | { readonly _tag: "InvalidNote" } | { readonly _tag: "PolicyRejected" }>>,
+    Expect<Equal<Effect.Error<ReturnType<Effect.Success<ReturnType<typeof ImportNotes>>["operations"]["save"]>>, { readonly _tag: "InvalidNote" }>>,
+  ]
+  // @ts-expect-error providing Notes' service alone leaves Policy's dependency unsatisfied
+  Effect.runPromise(Effect.scoped(Effect.provideService(start, Markdown, () => [])))
+  // @ts-expect-error construction can't require a file reader
+  Notes.implement(env => Effect.andThen(Markdown, NotesLive(env)))
+  // @ts-expect-error creation can't register another initializer
+  Program.addInitializer(Program.addInitializer(Effect.void))
+  // @ts-expect-error creation can't emit a saved event
+  Program.addInitializer(emit("saved", { id: 7, text: "cart" }))
+  // @ts-expect-error build state during construction, not during creation
+  Program.addInitializer(Effect.asVoid(State.make(Schema.String, "")))
 }

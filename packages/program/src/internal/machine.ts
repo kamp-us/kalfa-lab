@@ -1,14 +1,16 @@
-import { Cmd, defineMachine } from "@kampus/tea"
+import { Cmd, defineMachine, type Settled } from "@kampus/tea"
 import { eventSourcedStore, type FencedJournal } from "@kampus/tea/persistence"
 import { Schema } from "effect"
 
 const Cells = Schema.Record(Schema.String, Schema.Json)
+const Init = Schema.TaggedStruct("init", {})
+const Created = Schema.TaggedStruct("init_ok", { cells: Cells })
 const request = { id: Schema.NonEmptyString, operation: Schema.String, input: Schema.Json }
 const Call = Schema.TaggedStruct("call", request)
 const Answer = Schema.Struct({ ...request, ok: Schema.Boolean, reply: Schema.Json })
 const Model = Schema.Struct({
   notebook: Schema.NonEmptyString,
-  cells: Cells,
+  cells: Schema.NullOr(Cells), // null until the whole import has been applied
   answers: Schema.Record(Schema.String, Answer),
 })
 type Model = typeof Model.Type
@@ -51,10 +53,19 @@ function settle(model: Model, cmd: Command, ok: boolean, reply: Schema.Json, wri
 
 const Declined = Schema.TaggedStruct("declined", { reply: Schema.Json })
 export const machine = defineMachine({
-  types: { model: {} as Model, msg: {} as Call, ctx: { notebook: "" } },
+  types: {
+    model: {} as Model,
+    msg: {} as Call | typeof Created.Type | Settled<typeof step>,
+    cmd: {} as typeof Init.Type | ReturnType<typeof step>,
+    ctx: { notebook: "", initialize: false },
+  },
   cmds: [step],
-  init: (loaded, ctx) => [loaded ?? { notebook: ctx.notebook, cells: {}, answers: {} }, []],
+  init: (loaded, ctx) => loaded ? [loaded, []] : [
+    { notebook: ctx.notebook, cells: ctx.initialize ? null : {}, answers: {} },
+    ctx.initialize ? [Init.make({})] : [],
+  ],
   update: {
+    init_ok: (model, { cells }) => [model.cells === null ? { ...model, cells } : model, []],
     call: (model, { id, operation, input }) => [model, answerFor(model, id) ? [] : [
       step({ id, operation, input, cells: model.cells }),
     ]],
@@ -73,10 +84,10 @@ function validator<S extends Schema.Top>(schema: S) {
 }
 const result = { cmd: Command, at: Schema.Number }
 const Message = Schema.Union([
-  Call,
+  Created, Call,
   Schema.TaggedStruct("step_ok", { ...result, value: Commit }),
   Schema.TaggedStruct("step_err", { ...result, error: Declined }),
 ])
 export const storeFor = (journal: FencedJournal, key: string) => eventSourcedStore(journal, {
-  key, fenced: true, state: validator(Model), message: validator(Message), command: validator(Command),
+  key, fenced: true, state: validator(Model), message: validator(Message), command: validator(Schema.Union([Init, Command])),
 })

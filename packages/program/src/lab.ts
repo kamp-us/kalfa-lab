@@ -1,10 +1,11 @@
 /** Single-writer test host. Neither the author nor the caller imports this entry. */
 import { logState } from "@kampus/tea"
-import { run } from "@kampus/tea/effect"
+import { run, type StoreFailed } from "@kampus/tea/effect"
 import type { FencedJournal } from "@kampus/tea/persistence"
 import { Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect"
 import type { Client, Declaration, Handlers, OutcomeUnknown, Setup } from "./Program.js"
-import { Announce, Location, Read } from "./internal/context.js"
+import { Announce, Read, type Write } from "./internal/context.js"
+import { prepare, type Construction, type Job } from "./internal/initializers.js"
 import { decode, encode, execute } from "./internal/execute.js"
 import { answerFor, machine, storeFor } from "./internal/machine.js"
 
@@ -19,15 +20,16 @@ const isPending = Schema.is(Schema.TaggedStruct("OutcomeUnknown", {
 }))
 type Action = { submit: string | undefined } | { lookup: OutcomeUnknown }
 
-export function open<D extends Declaration & { readonly name: string }>(
-  program: D, setup: Setup<NoInfer<D>>, journal: FencedJournal,
-): Effect.Effect<Host<D>, unknown, Scope.Scope> {
+export function open<D extends Declaration & { readonly name: string }, T extends Construction>(
+  program: D, setup: Setup<NoInfer<D>, Handlers<NoInfer<D>>, T>, journal: FencedJournal,
+): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Effect.Services<Job<T>>, Read | Write>> {
   return Effect.gen(function* () {
     if (Object.keys(program.args).length) throw new Error("Only argument-free programs in this lab")
-    const handlers: Handlers<Declaration> = yield* setup({
+    const { handlers: built, create } = yield* prepare(setup({
       args: {} as D["args"],
       emit: (name, data) => Effect.map(Announce, send => send(name, data)),
-    }).pipe(Effect.provideService(Location, { path: [], used: new Set<string>() }))
+    }))
+    const handlers: Handlers<Declaration> = built
     for (const name of Object.keys(program.operations)) {
       if (!Object.hasOwn(handlers.operations, name) || typeof handlers.operations[name] !== "function") {
         throw new TypeError(`Missing operation: ${name}`)
@@ -40,12 +42,16 @@ export function open<D extends Declaration & { readonly name: string }>(
     const store = storeFor(journal, program.name)
     let stopped = false
     const boot = yield* run(machine, {
-      ctx: { notebook: crypto.randomUUID() }, store,
-      interpret: { step: execute(program, handlers) },
+      ctx: { notebook: crypto.randomUUID(), initialize: !!create }, store,
+      interpret: {
+        init: () => create ?? Effect.die(new Error("Pending creation needs its initializers")),
+        step: execute(program, handlers),
+      },
       onError: () => { stopped = true },
     })
     const live = yield* boot.ready
     yield* live.idle()
+    if (live.getState().cells === null || stopped) throw new Error("Notebook creation did not finish")
     const { notebook } = live.getState()
     const scope = yield* Effect.scope
     const serial = yield* Semaphore.make(1)
@@ -104,7 +110,7 @@ export function open<D extends Declaration & { readonly name: string }>(
     const outputs = Object.fromEntries(Object.entries(program.outputs).map(([name, schema]) => [name,
       serial.withPermit(Effect.gen(function* () {
         if (stopped) throw new Error("Reopen the notebook before reading")
-        const cells = live.getState().cells
+        const cells = live.getState().cells!
         const value = yield* Effect.provideService(handlers.outputs[name]!, Read, key => cells[key])
         if (!Schema.is(schema)(value)) throw new TypeError(`Invalid output: ${name}`)
         return value

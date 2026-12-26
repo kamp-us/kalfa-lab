@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Location, Read, Write } from "./internal/context.js"
+import type { Construction } from "./internal/initializers.js"
 
 export function make<S extends Schema.Codec<unknown, unknown>>(schema: S, initial: NoInfer<S["Type"]>) {
   return Effect.map(Location, ({ path, used }) => {
@@ -21,11 +22,11 @@ export function make<S extends Schema.Codec<unknown, unknown>>(schema: S, initia
 }
 
 // A library can build another Struct. Its children inherit the parent's path.
-export function Struct<T extends Record<string, Effect.Effect<unknown, never, Location>>>(shape: T) {
+export function Struct<T extends Record<string, Effect.Effect<unknown, never, Construction>>>(shape: T) {
   const fields = Object.entries(shape).map(([name, build]) => [name,
     Effect.updateService(build, Location, s => ({ ...s, path: [...s.path, name] })),
   ] as const)
   return Effect.all(Object.fromEntries(fields), { concurrency: 1 }) as Effect.Effect<
-    { [K in keyof T]: Effect.Success<T[K]> }, never, Location
+    { [K in keyof T]: Effect.Success<T[K]> }, never, Location | Effect.Services<T[keyof T]>
   >
 }
