@@ -1,0 +1,2 @@
+patchedDependencies:
+  '@kampus/tea@0.44.0': patches/@kampus__tea@0.44.0.patch

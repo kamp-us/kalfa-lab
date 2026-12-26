@@ -1,0 +1,7 @@
+{
+  "name": "notes-save-draft",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@kampus/tea": "0.44.0", "effect": "4.2.2", "zod": "4.6.7" },
+  "devDependencies": { "typescript": "7.1.2", "@types/node": "26.6.12" }
+}
