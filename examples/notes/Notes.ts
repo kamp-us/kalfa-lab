@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { type ClientOf, Program, Sequence, State } from "./lab.ts"
+import { Program, Sequence, State } from "./lab.ts"
 
 const Text = Schema.Struct({ text: Schema.String })
 const Note = Schema.Struct({ id: Schema.Int, text: Schema.String })
@@ -15,7 +15,7 @@ export const Notes = Program.make("Notes", {
   outputs: { active: Active },
 })
 
-export type Notebook = ClientOf<typeof Notes>
+export type Notebook = Program.Client<typeof Notes>
 
 export const NotesLive = Notes.implement(
   Effect.fn(function* ({ emit }) {

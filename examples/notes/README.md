@@ -6,6 +6,8 @@ The declaration names four things: instance arguments, operations, events and cu
 
 `Program.make` takes a name and exactly four maps. `Notes.implement` supplies the behavior. `State.Struct` uses the field names `ids` and `notes` as storage keys. `State.make` builds one cell, and `Sequence.make` owns the counter.
 
+`Program.Client<typeof Notes>` is the caller's view. `Program.Handlers<typeof Notes>` describes the operations and outputs the author returns. The compiler checks the implementation against that type without requiring an annotation on the author’s return value. Both agree on the input and the note. Only the caller can receive a host error. The [RPC comparison](rpc-shape.ts) borrows Effect's types internally, without adding its call options to Kalfa.
+
 The lab also rejects extra fields at runtime, including `needs` passed through a variable whose type hides it. That's a local choice, not a decision about how the product must handle unknown fields. A host supplies a `Notebook` to the caller. There is no new way for Programs to call each other.
 
 ## Original prediction
@@ -27,7 +29,11 @@ From the repository root, run `sh examples/notes/run` with Node 26 and pnpm 12. 
 
 Returning a copy passed. Changing both returned IDs to 999 kept the correct lists and events but failed the caller check. The host simulates a failed commit. `CommitFailed` is a stand-in for this example, not the complete set of runtime errors.
 
-The original inline handler inferred its input. When moved to a standalone function, the unannotated parameter became `any`. The input type check caught it. The standalone version uses `typeof Text.Type` to refer to the existing schema. Omitting that annotation was an experiment, not an API requirement. [The type checks](types.ts) cover the handler input, failure, caller result and seven rejected examples. A compile-time missing-handler error is not a loader check.
+The original inline handler inferred its input. When moved to a standalone function, the unannotated parameter became `any`. The input type check caught it. The standalone version uses `typeof Text.Type` to refer to the existing schema. Omitting that annotation was an experiment, not an API requirement. [The type checks](types.ts) cover the handler input, failure, caller result and nine rejected examples. The separate RPC comparison has three more. A compile-time missing-handler error is not a loader check.
+
+## What happens with the real import?
+
+Run `sh examples/notes/package` with `gh` access to `kamp-us/tea-fabrika`. The script builds and packs [the pinned package](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/program) in a temporary folder. It changes only the module name in the Notes import. The unchanged caller and Notes fail to compile against that build: it lacks `Sequence`, `Program.Client`, `State.Struct` and the new declaration and implementation signatures. A green replay reproduces this gap.
 
 ## What the first check missed
 

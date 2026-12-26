@@ -1,0 +1,47 @@
+#!/bin/sh
+# Check the actual published entry points from a disposable build, never the workspace source aliases.
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+rev=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
+work=$(mktemp -d "${TMPDIR:-/tmp}/notes-package.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+cd "$work"
+gh api "repos/kamp-us/tea-fabrika/tarball/$rev" > product.tgz
+tar -xzf product.tgz --strip-components 1
+pnpm --filter @kalfa/program... install --ignore-scripts --frozen-lockfile --prefer-offline --silent
+cd kalfa/program
+mkdir consumer
+printf '%s\n' '{"type":"module","private":true}' > consumer/package.json
+cp "$here/caller.ts" consumer/
+node --input-type=module - "$here/Notes.ts" <<'JS'
+import { readFileSync, writeFileSync } from "node:fs"
+const text = readFileSync(process.argv[2], "utf8")
+if (text.split('"./lab.ts"').length !== 2) throw Error("expected a single draft import")
+writeFileSync("consumer/Notes.ts", text.replace('"./lab.ts"', '"@kalfa/program"'))
+JS
+pack() {
+  pnpm run build > "$work/build.log" 2>&1 || { tail -60 "$work/build.log"; exit 1; }
+  pnpm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log" 2>&1 || { tail -40 "$work/pack.log"; exit 1; }
+  dest=consumer/node_modules/@kalfa/program
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  tar -xzf "$work"/kalfa-program-*.tgz --strip-components 1 -C "$dest"
+  (cd consumer && node --input-type=module -e '
+    import { Program } from "@kalfa/program"
+    if (!import.meta.resolve("@kalfa/program").endsWith("/dist/index.js") || typeof Program.make !== "function")
+      throw Error("not the packed program")')
+}
+check() {
+  node_modules/.bin/tsc --ignoreConfig --strict --allowImportingTsExtensions --noEmit \
+    --skipLibCheck --module nodenext --target esnext --types node consumer/Notes.ts consumer/caller.ts "$@"
+}
+pack
+if check > "$work/baseline.log" 2>&1; then
+  echo 'Unexpected: the unmodified package accepted the draft.' >&2; exit 1
+fi
+# Missing exports, not a missing dependency. Keep the failing baseline visible.
+for name in Sequence Client Struct; do
+  grep -E "consumer/Notes.ts.*error TS(2305|2694|2339):.*'$name'" "$work/baseline.log" || { tail -30 "$work/baseline.log"; exit 1; }
+done
+printf 'GAP: the packed build at %s cannot run this Notes file.\n' "$rev"
