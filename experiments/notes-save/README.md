@@ -2,6 +2,8 @@
 
 Saving `milk`, then a blank note, then `milk` again produced exactly the same public lists as saving `milk` twice. The draft caller got three answers, including `InvalidNote` for the blank note.
 
+[Follow-up: two callers and a failed write](ownership/README.md). The first adapter lost both successful replies when the shared list went away. A private runtime patch delivered both, but a journal failure still left a caller waiting.
+
 Start with [the proposed API](#first-change-to-review) and [the Save function](notes.ts). Compare [the draft caller](draft.ts) with [the product caller](public.ts). The [product binding](product.ts) and [journal check](observe.ts) show where the answers went. [Run the comparison](#reproduce).
 
 Dec 26, 2026. One empty notebook. No outside work, transport or restart. Do not infer replies from the shared list or the saved event.
@@ -48,7 +50,7 @@ const save = Effect.fn(function* ({ text }: typeof Text.Type) {
 const note = yield* notes.operations.save({ text: "milk" })
 ```
 
-Each call should get its own success after commit or its own typed failure. A caller must not infer success from the last active note or a shared event. Host failures remain distinct. Next check: two callers both save `milk`. Let both finish, deliver replies in reverse order, and prove each got its own ID. Swap the IDs deliberately. Keep a failed call and check that the other caller never gets its error. Durability after a lost reply is not established. No new Program-to-Program calling mechanism, approval of names or product edits implied.
+Each call should get its own success after commit or its own typed failure. A caller must not infer success from the last active note or a shared event. Host failures remain distinct. The [two-caller check](ownership/ownership.ts) holds the replies, delivers them in reverse order and deliberately exchanges two IDs to show why this matters. Durability after a lost reply is not established. No new Program-to-Program calling mechanism, approval of names or product edits implied.
 
 ## Reproduce
 
@@ -58,7 +60,7 @@ From the repo root, with `gh` signed in, network access, Node 26.13.0 and pnpm 1
 sh experiments/notes-save/run
 ```
 
-A passing run ends with `Save comparison reproduced. Public operation replies still missing.`
+A passing run ends with `Save comparison reproduced. Public operation replies still missing.` Add `--ownership` to also replay the two-caller trials, the missing-output case and the journal failure. This needs `patch` and changes only the disposable copy.
 
 The runner uses the [fixtures](fixtures/) for the draft, including the larger Notes example and its second reader. The tea patch preserves the original test environment. This experiment does not exercise its restart behavior.
 
