@@ -1,0 +1,186 @@
+--- a/tsdown.config.ts
++++ b/tsdown.config.ts
+@@ -15,6 +15,7 @@
+   // is SupervisorMemory.ts; `devExports` writes both export maps from these keys.
+   entry: {
+     index: "src/index.ts",
++    lab: "src/lab.ts",
+     memory: "src/SupervisorMemory.ts",
+     mcp: "src/mcp/index.ts",
+     pipe: "src/stdio/pipe.ts",
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -21,6 +21,7 @@
+  * @category programs
+  */
+ export * as State from "./State.ts";
++export * as Sequence from "./Sequence.ts";
+
+ /**
+  * A tool: `make` and `Key`.
+--- a/src/Program.ts
++++ b/src/Program.ts
+@@ -39,6 +39,8 @@
+   type Options,
+ } from "./internal/declaration.ts";
+ import type { RetryServices } from "./internal/deferred.ts";
++import { define, type Definition, type Spec as Operations } from "./internal/operations.ts";
++export type { Client, Handlers } from "./internal/operations.ts";
+ import { deny, isDenied } from "./internal/guard.ts";
+ import {
+   type ArgsOf,
+@@ -298,6 +300,10 @@
+  * @category constructors
+  */
+ export const make: {
++  <const Name extends string, const D extends Operations>(
++    name: Name,
++    options: D & Record<Exclude<keyof D, keyof Operations>, never>,
++  ): Definition<Name, D>;
+   <const Name extends string, const Spec extends Options>(
+     name: Name,
+     options: Spec & { readonly needs: MatchingNeeds<Spec> },
+@@ -308,7 +314,9 @@
+     options: { readonly args: A },
+   ): Program<Name, A["Type"], never, never, never, never>;
+ } = (name: string, options?: { readonly args: unknown }): any =>
+-  hasDeclarationFields(options)
++  options && Object.hasOwn(options, "operations")
++    ? define(name, options as Operations)
++    : hasDeclarationFields(options)
+     ? declare(name, options)
+     : build({
+         name,
+--- a/src/State.ts
++++ b/src/State.ts
+@@ -7,8 +7,7 @@
+  * requirements, and `set` and `update` add `Write` as well, which only a step provides, so a program's outputs cannot write. The run takes
+  * them all out of the program's requirements, so the app provides nothing per state. Each process has its own value.
+  */
+-import type { Context } from "effect";
+-import { Effect, Effectable, type Schema, type Types } from "effect";
++import { Context, Effect, Effectable, type Schema, type Types } from "effect";
+
+ import { readState, updateState, writeState } from "./internal/step.ts";
+
+@@ -102,8 +101,39 @@
+  *
+  * @category constructors
+  */
+-export const make = <const Name extends string, S extends Schema.Codec<any, any, never, never>>(
++export function make<S extends Schema.Codec<unknown, unknown>>(
++  schema: S,
++  initial: NoInfer<S["Type"]>,
++): Effect.Effect<Cell<S["Type"]>, never, Location>;
++export function make<const Name extends string, S extends Schema.Codec<any, any, never, never>>(
+   name: Name & Literal<Name>,
+   options: { readonly schema: S; readonly defaultValue: () => S["Type"] },
+-): State<Name, S["Type"]> =>
+-  new Declaration<Name, S["Type"]>(name, options.schema, options.defaultValue);
++): State<Name, S["Type"]>;
++export function make(first: string | Schema.Codec<unknown, unknown>, second: unknown): unknown {
++  if (typeof first === "string") {
++    const options = second as { schema: Schema.Codec<unknown, unknown>; defaultValue: () => unknown };
++    return new Declaration(first, options.schema, options.defaultValue);
++  }
++  return Effect.map(Location, ({ path, claimed }) => {
++    const key = JSON.stringify(path);
++    if (!path.length || claimed.has(key)) throw new Error(`invalid state path: ${key}`);
++    claimed.add(key);
++    const state = new Declaration(key, first, () => second);
++    return { get: state, set: state.set, update: state.update };
++  });
++}
++
++export interface Cell<A> {
++  readonly get: Effect.Effect<A, never, Any>;
++  readonly set: (value: A) => Effect.Effect<void, never, Any | Write>;
++  readonly update: (f: (value: A) => A) => Effect.Effect<void, never, Any | Write>;
++}
++export class Location extends Context.Service<Location, { path: readonly string[]; claimed: Set<string> }>()("@kalfa/program/Location") {}
++export const Struct = <T extends Record<string, Effect.Effect<unknown, never, Location>>>(shape: T) => {
++  const fields = Object.fromEntries(Object.entries(shape).map(([key, cell]) => [
++    key, Effect.updateService(cell, Location, (s) => ({ ...s, path: [...s.path, key] })),
++  ]));
++  return Effect.all(fields, { concurrency: 1 }) as Effect.Effect<
++    { [K in keyof T]: Effect.Success<T[K]> }, never, Location
++  >;
++};
+--- a/src/internal/parts.ts
++++ b/src/internal/parts.ts
+@@ -7,6 +7,7 @@
+
+ /** What a program is made of, with its types erased: the run is generic in none of them, since the public types carry them. */
+ export interface Parts {
++  readonly operations?: ReadonlyMap<string, import("./operations.ts").Operation>;
+   readonly declaration?: Declaration;
+   readonly committed?: (given: object) => Effect.Effect<void, unknown, unknown>;
+   readonly name: string;
+--- a/src/internal/machine.ts
++++ b/src/internal/machine.ts
+@@ -152,6 +152,7 @@
+ /** What a step or an init ends with: its writes, and what it did to the timers, when it touched any. */
+ const Ended = Schema.Struct({
+   writes: States,
++  reply: Schema.optionalKey(Schema.Json),
+   events: Schema.optionalKey(Schema.Array(Publication)),
+   timers: Schema.optionalKey(Changes),
+   finish: Schema.optionalKey(Schema.Literal(true)),
+--- a/src/internal/process.ts
++++ b/src/internal/process.ts
+@@ -40,6 +40,7 @@
+ } from "./machine.ts";
+ import { type Args, given, messagesOf, type Parts } from "./parts.ts";
+ import { refusalIn } from "./refused.ts";
++import { encode } from "./operations.ts";
+ import { Pid, refusedEnd } from "./schemas.ts";
+ import { type Hooks, rawHooks, type Self, SelfKey } from "./self.ts";
+ import type { Replacement } from "./serviceChange.ts";
+@@ -402,13 +403,21 @@
+
+       const again = booting;
+       const replay = again && lived.replay?.id === delivery.id ? lived.replay : undefined;
++      const operation = parts.operations?.get((cmd.message as { _tag: string })._tag);
++      let reply: Schema.Json | undefined;
+
+       return usesFor(cmd.id, ctx).pipe(
+         Effect.tap((uses) => (again && lived.resume ? checkRequests(uses) : Effect.void)),
+         Effect.flatMap((uses) =>
+           runStep(
+             names,
+-            (message, given) => entering(() => body(message, given)),
++            (message, given) => {
++              const work = entering(() => body(message, given));
++              if (!operation) return work;
++              return Effect.flatMap(work, (result) =>
++                Effect.map(Effect.orDie(encode(operation.success, result)), (value) => { reply = value; }),
++              );
++            },
+             extras,
+             {
+               message: cmd.message,
+@@ -426,9 +435,8 @@
+             if (Exit.isSuccess(exit)) {
+               ended ??= { _tag: "ok", delivery };
+
+-              return Effect.succeed(
+-                replay ? { ...exit.value, replayed: true as const } : exit.value,
+-              );
++              const result = reply === undefined ? exit.value : { ...exit.value, reply };
++              return Effect.succeed(replay ? { ...result, replayed: true as const } : result);
+             }
+
+             if (isTyped(exit.cause)) {
+@@ -449,6 +457,12 @@
+                   ...(replay ? { replayed: true as const } : {}),
+                 });
+
++              if (operation) {
++                const error = Option.getOrThrow(Cause.findErrorOption(exit.cause));
++                return Effect.andThen(heard, Effect.orDie(encode(operation.error, error))).pipe(
++                  Effect.flatMap((value) => Effect.fail({ ...dropped, reply: value })),
++                );
++              }
+               const tag = replay?.tag ?? lived.refusal;
+               return heard.pipe(
+                 Effect.andThen(
