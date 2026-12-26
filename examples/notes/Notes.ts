@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { Program, Sequence, State } from "./lab.ts"
+import { Program, Sequence, State } from "@kalfa/program"
 
 const Text = Schema.Struct({ text: Schema.String })
 const Note = Schema.Struct({ id: Schema.Int, text: Schema.String })

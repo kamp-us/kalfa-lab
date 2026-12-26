@@ -13,13 +13,7 @@ pnpm --filter @kalfa/program... install --ignore-scripts --frozen-lockfile --pre
 cd kalfa/program
 mkdir consumer
 printf '%s\n' '{"type":"module","private":true}' > consumer/package.json
-cp "$here/caller.ts" consumer/
-node --input-type=module - "$here/Notes.ts" <<'JS'
-import { readFileSync, writeFileSync } from "node:fs"
-const text = readFileSync(process.argv[2], "utf8")
-if (text.split('"./lab.ts"').length !== 2) throw Error("expected a single draft import")
-writeFileSync("consumer/Notes.ts", text.replace('"./lab.ts"', '"@kalfa/program"'))
-JS
+cp "$here/Notes.ts" "$here/caller.ts" consumer/
 pack() {
   pnpm run build > "$work/build.log" 2>&1 || { tail -60 "$work/build.log"; exit 1; }
   pnpm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log" 2>&1 || { tail -40 "$work/pack.log"; exit 1; }

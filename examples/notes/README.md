@@ -1,6 +1,6 @@
 # A Save you can call
 
-Read [Notes.ts](Notes.ts) and [caller.ts](caller.ts) first. This is a proposed author experience for one operation. The lab supplies the implementation behind those imports. No change to the published package.
+Read [Notes.ts](Notes.ts) and [caller.ts](caller.ts) first. This is a proposed author experience for one operation. Notes imports `@kalfa/program` directly. This requires a private experimental build. The unmodified package does not yet support this API.
 
 The declaration names four things: instance arguments, operations, events and current outputs. `save` answers one caller. `saved` announces a successful Save. `active` answers what the notebook contains now. This notebook takes no arguments. The example starts IDs at 7 to match the [first comparison](../../experiments/notes-save/README.md).
 
@@ -18,7 +18,7 @@ Use the real local draft client. Verify each caller's answer separately from wha
 
 ## What ran
 
-From the repository root, run `sh examples/notes/run` with Node 26 and pnpm 12. The script installs the pinned dependencies in a temporary folder, checks TypeScript, emits declarations and runs the example.
+From the repository root, run `sh examples/notes/run` with Node 26 and pnpm 12. For this earlier comparison only, the script changes the package import to `./lab.ts` in a temporary copy. It installs pinned dependencies, checks TypeScript, emits declarations and runs the example.
 
 | Attempt | Caller | Other reader sees | New event |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ The original inline handler inferred its input. When moved to a standalone funct
 
 ## What happens with the real import?
 
-Run `sh examples/notes/package` with `gh` access to `kamp-us/tea-fabrika`. The script builds and packs [the pinned package](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/program) in a temporary folder. It changes only the module name in the Notes import. The unchanged caller and Notes fail to compile against that build: it lacks `Sequence`, `Program.Client`, `State.Struct` and the new declaration and implementation signatures. A green replay reproduces this gap.
+Run `sh examples/notes/package` with `gh` access to `kamp-us/tea-fabrika`. The script builds and packs [the pinned package](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/program) in a temporary folder. It uses the checked-in Notes and caller files unchanged. They fail to compile against that build: it lacks `Sequence`, `Program.Client`, `State.Struct` and the new declaration and implementation signatures. A green replay reproduces this gap.
 
 ## What the first check missed
 
