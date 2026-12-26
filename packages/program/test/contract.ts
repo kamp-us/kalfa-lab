@@ -8,6 +8,7 @@ import { saveMilk } from "./caller.ts"
 
 type Handlers = Program.Handlers<typeof Notes>
 type HandleSave = Handlers["operations"]["save"]
+type Save = Effect.Success<ReturnType<typeof NotesLive>>["operations"]["save"]
 type Call = ReturnType<typeof saveMilk>
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 type Expect<T extends true> = T
@@ -15,6 +16,9 @@ type Contract = [
   Expect<Equal<keyof Parameters<typeof Program.make>[1], "args" | "operations" | "events" | "outputs">>,
   Expect<Effect.Success<ReturnType<typeof NotesLive>> extends Handlers ? true : false>,
   Expect<Equal<Parameters<HandleSave>, Parameters<Notebook["operations"]["save"]>>>,
+  Expect<Equal<Parameters<Save>[0], { readonly text: string }>>,
+  Expect<Equal<Effect.Error<ReturnType<Save>>, { readonly _tag: "InvalidNote" }>>,
+  Expect<Equal<Effect.Success<ReturnType<HandleSave>>, Effect.Success<ReturnType<Notebook["operations"]["save"]>>>>,
   Expect<Equal<Effect.Success<ReturnType<HandleSave>>, { readonly id: number; readonly text: string }>>,
   Expect<Equal<Effect.Error<ReturnType<HandleSave>>, { readonly _tag: "InvalidNote" }>>,
   Expect<Equal<Effect.Success<Call>, number>>,
@@ -22,7 +26,7 @@ type Contract = [
 ]
 
 const { args, operations, events, outputs } = Notes
-function mistakes(notes: Notebook) {
+function mistakes(notes: Notebook, { emit }: Parameters<typeof NotesLive>[0]) {
   const extra = { args, operations, events, outputs, needs: [] }
   // @ts-expect-error four maps, even through a variable
   Program.make("Notes", extra)
@@ -30,6 +34,10 @@ function mistakes(notes: Notebook) {
   notes.outputs.ids
   // @ts-expect-error only a string is valid here
   notes.operations.save({ text: 3 })
+  // @ts-expect-error a saved event needs the note ID
+  emit("saved", { text: "milk" })
+  // @ts-expect-error the implementation must return the note
+  Notes.implement(() => Effect.succeed({ operations: { save: () => Effect.void }, outputs: { active: Effect.succeed([]) } }))
   // @ts-expect-error the handler has to return the note, not its ID
   const bad: HandleSave = () => Effect.succeed(7)
   // @ts-expect-error only the host can report this failure

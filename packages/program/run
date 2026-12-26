@@ -23,8 +23,8 @@ node --input-type=module -e '
   const url = import.meta.resolve("@kalfa/program")
   if (!url.endsWith("/node_modules/@kalfa/program/dist/index.js")) throw Error(url)
   console.log("Using the lab tarball:", url.split("/node_modules/").at(-1))'
-node_modules/.bin/tsc --strict --noEmit --module nodenext --target esnext --allowImportingTsExtensions \
-  --skipLibCheck --types node ./*.ts
+node_modules/.bin/tsc --strict --module nodenext --target esnext --allowImportingTsExtensions \
+  --skipLibCheck --types node --declaration --emitDeclarationOnly --outDir types ./*.ts
 node save.ts
 node failures.ts
 node contract.ts

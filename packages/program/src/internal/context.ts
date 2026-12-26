@@ -1,6 +1,5 @@
 import { Context, type Schema } from "effect"
 
-export type Cells = Readonly<Record<string, Schema.Json>>
 export class Location extends Context.Service<Location, {
   readonly path: readonly string[]
   readonly used: Set<string>

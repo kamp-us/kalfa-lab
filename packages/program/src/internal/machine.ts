@@ -11,9 +11,8 @@ const Model = Schema.Struct({
   cells: Cells,
   answers: Schema.Record(Schema.String, Answer),
 })
-export type Model = typeof Model.Type
-export type Call = typeof Call.Type
-export type Answer = typeof Answer.Type
+type Model = typeof Model.Type
+type Call = typeof Call.Type
 export const answerFor = (model: Model, id: string) =>
   Object.hasOwn(model.answers, id) ? model.answers[id] : undefined
 

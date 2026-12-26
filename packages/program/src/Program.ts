@@ -39,9 +39,14 @@ export type Setup<D extends Declaration, H extends Handlers<D> = Handlers<D>> = 
   readonly emit: <K extends keyof D["events"] & string>(name: K, data: D["events"][K]["Type"]) => Effect.Effect<void, never, Announce>
 }) => Effect.Effect<H, never, Location>
 
+export type Definition<Name extends string, D extends Declaration> = D & {
+  readonly name: Name
+  readonly implement: <H extends Handlers<D>>(setup: Setup<D, H>) => Setup<D, H>
+}
+
 export function make<const Name extends string, const D extends Declaration>(
   name: Name, spec: D & Record<Exclude<keyof D, keyof Declaration>, never>,
-) {
+): Definition<Name, D> {
   for (const key of Reflect.ownKeys(spec)) {
     if (typeof key !== "string" || !["args", "operations", "outputs", "events"].includes(key)) {
       throw new TypeError(`Unknown Program field: ${String(key)}`)
