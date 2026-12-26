@@ -17,13 +17,14 @@ export const addInitializer = <E, R>(body: Effect.Effect<void, E, R> &
   ([Extract<R, Construction | Announce>] extends [never] ? unknown : never)) =>
   Effect.map(registry<Registration<E, R>>(), register => register(body))
 
-export const prepare = <H, T extends Construction>(build: Effect.Effect<H, never, T>) =>
+export const prepare = <H, T extends Construction>(build: () => Effect.Effect<H, never, T>) =>
   Effect.gen(function* () {
     const jobs: Job<T>[] = []
     const context = Context.make(Location, { path: [], used: new Set<string>() }).pipe(
       Context.add(registry<T>(), job => { jobs.push(job) }),
     )
-    const handlers = yield* Effect.setContext(build, context)
+    const handlers = yield* Effect.setContext(Effect.suspend(build), context)
+    Object.freeze(jobs)
     const create = Effect.gen(function* () {
       const cells: Record<string, Schema.Json> = {}
       const state = Context.make(Read, key => cells[key]).pipe(

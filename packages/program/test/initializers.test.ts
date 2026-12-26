@@ -7,7 +7,7 @@ import { memoryJournal } from "@kampus/tea/mem"
 import type { StoreFailed } from "@kampus/tea/effect"
 import { Program, State } from "@kalfa/program"
 import { open } from "@kalfa/program/lab"
-import { Effect, Exit, Option, Schema, type Scope } from "effect"
+import { Effect, Option, Schema, type Scope } from "effect"
 import { Notes, NotesLive } from "./Notes.ts"
 import { ImportNotes, Markdown, Rules } from "./Import.ts"
 import { saveMilk } from "./caller.ts"
@@ -115,6 +115,9 @@ test("successful creation imports once, even when the sources change", async t =
   }))
   assert.deepEqual(reads, files)
   const before = await inspect()
+  const creations = before.filter(r => r.msg?._tag === "init_ok")
+  assert.equal(creations.length, 1)
+  assert.deepEqual(creations[0].msg.cells, { '["ids"]': 9, '["notes"]': imported, '["policy"]': true })
   const saved = before.filter(r => r.msg?._tag === "step_ok").flatMap(r => r.msg.value.events)
   assert.deepEqual(saved, [{ _tag: "event", name: "saved", data: { id: 9, text: "milk" } }])
   write("notes.md", "rice")
@@ -141,6 +144,9 @@ test("Policy rejection keeps the imported notes and IDs out of the journal", asy
   assert.equal(pending[0].owed.length, 1)
   assert.equal(pending[0].state.cells, null)
   assert(!JSON.stringify(pending).includes("cart"))
+  // Replacing the implementation with a valid Save but no import can't skip pending creation.
+  await assert.rejects(run(open(Notes, NotesLive, journal)), /initializers/)
+  assert.deepEqual(await inspect(), pending)
   write("notes.md", "rice\n ")
   assert.deepEqual(await run(Effect.flip(start)), { _tag: "InvalidNote" })
   assert.deepEqual(reads, [...files, "notes.md"])
@@ -167,7 +173,9 @@ test("a saved import survives a lost acknowledgement without reading the files a
       return { _tag: "journal_io", operation: "append", uncertain: true, message: "lost import acknowledgement" }
     },
   })
-  assert(Exit.isFailure(await run(Effect.exit(attempt))))
+  const error = await run(Effect.flip(attempt))
+  assert.equal(error._tag, "StoreFailed")
+  assert.equal(error.operation, "save")
   assert.equal(cuts, 1)
   assert.deepEqual(reads, files)
   const pending = await inspect()

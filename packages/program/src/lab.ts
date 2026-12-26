@@ -1,6 +1,6 @@
 /** Single-writer test host. Neither the author nor the caller imports this entry. */
-import { logState } from "@kampus/tea"
-import { run, type StoreFailed } from "@kampus/tea/effect"
+import { logState, StoreConflictError } from "@kampus/tea"
+import { run, StoreFailed } from "@kampus/tea/effect"
 import type { FencedJournal } from "@kampus/tea/persistence"
 import { Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect"
 import type { Client, Declaration, Handlers, OutcomeUnknown, Setup } from "./Program.js"
@@ -15,6 +15,7 @@ export interface Host<D extends Declaration> {
 }
 const same = Schema.toEquivalence(Schema.Json)
 const validId = Schema.is(Schema.NonEmptyString)
+const appendFailed = Schema.is(Schema.Struct({ _tag: Schema.Literal("journal_io"), operation: Schema.Literal("append") }))
 const isPending = Schema.is(Schema.TaggedStruct("OutcomeUnknown", {
   notebook: Schema.NonEmptyString, id: Schema.NonEmptyString,
 }))
@@ -41,7 +42,7 @@ export function open<D extends Declaration & { readonly name: string }, T extend
 ): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Effect.Services<Job<T>>, Read | Write>> {
   return Effect.gen(function* () {
     if (Object.keys(program.args).length) throw new Error("Only argument-free programs in this lab")
-    const { handlers: built, create } = yield* prepare(setup({
+    const { handlers: built, create } = yield* prepare(() => setup({
       args: {} as D["args"],
       emit: (name, data) => Effect.map(Announce, send => send(name, data)),
     }))
@@ -49,17 +50,35 @@ export function open<D extends Declaration & { readonly name: string }, T extend
 
     const store = storeFor(journal, program.name)
     let stopped = false
+    let failure: unknown
     const boot = yield* run(machine, {
       ctx: { notebook: crypto.randomUUID(), initialize: !!create }, store,
       interpret: {
-        init: () => create ?? Effect.die(new Error("Pending creation needs its initializers")),
+        init: () => Effect.gen(function* () {
+          // On wake tea applies surviving answers before it retries an unconfirmed command.
+          const current = yield* Effect.tryPromise({
+            try: () => logState(machine, store),
+            catch: cause => new StoreFailed({ operation: "load", cause }),
+          })
+          if (!current) throw new Error("Missing notebook")
+          if (current.cells !== null) return
+          if (!create) throw new Error("Pending creation needs its initializers")
+          return yield* create
+        }),
         step: execute(program, handlers),
       },
-      onError: () => { stopped = true },
+      onError: cause => { stopped = true; failure ??= cause },
     })
     const live = yield* boot.ready
     yield* live.idle()
-    if (live.getState().cells === null || stopped) throw new Error("Notebook creation did not finish")
+    // tea reports failures writing the follow-up message to onError, not ready.
+    if (stopped) {
+      if (failure instanceof StoreConflictError || (failure instanceof Error && appendFailed(failure.cause))) {
+        return yield* Effect.fail(new StoreFailed({ operation: "save", cause: failure }))
+      }
+      throw failure
+    }
+    if (live.getState().cells === null) throw new Error("Notebook creation did not finish")
     const { notebook } = live.getState()
     const scope = yield* Effect.scope
     const serial = yield* Semaphore.make(1)
@@ -117,8 +136,8 @@ export function open<D extends Declaration & { readonly name: string }, T extend
     )) as Client<D>["operations"]
     const outputs = Object.fromEntries(Object.entries(program.outputs).map(([name, schema]) => [name,
       serial.withPermit(Effect.gen(function* () {
-        if (stopped) throw new Error("Reopen the notebook before reading")
-        const cells = live.getState().cells!
+        const cells = live.getState().cells
+        if (stopped || cells === null) throw new Error("Reopen the notebook before reading")
         const value = yield* Effect.provideService(handlers.outputs[name]!, Read, key => cells[key])
         if (!Schema.is(schema)(value)) throw new TypeError(`Invalid output: ${name}`)
         return value

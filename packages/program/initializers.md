@@ -2,6 +2,34 @@
 
 Keep the ordinary [Notes callback](../../examples/notes/Notes.ts). It takes no state argument. `Program.addInitializer` belongs in the design. The question is what waiting to run its body buys us, not whether a compiler can see the result of arbitrary JavaScript.
 
+## Result
+
+Keep `Notes.implement` as a callback. [Notes and Policy](test/Import.ts) can share a notebook without passing state to `implement`. Notes uses the same private `insert` function for import and Save. Policy registers its own check inside `State.Struct`. Only Save emits a `saved` event.
+
+[The test](test/initializers.test.ts) removes Save after both registrations. The counts below cover the failed attempt only. The two files are real. The journal is in memory, with a counter on every driver method.
+
+| What the broken callback did | Callback runs | File reads | Journal calls |
+| --- | ---: | ---: | ---: |
+| Called its own JavaScript file reader | 1 | 2 | 0 |
+| Looked up the host's reader [before the fix](https://github.com/kamp-us/kalfa-lab/commit/c7ee5c2076669416f3e1f43a1e21a756292e0e26) | 1 | 2 | 0 |
+| Looked up the same reader after the fix | 1 | 0 | 0 |
+| Registered both initializers on a new notebook | 1 | 0 | 0 |
+| Registered both in a broken update to a live notebook | 1 | 0 | 0 |
+
+The original writer kept cart 7 and login 8 and saved milk 9. Moving validation after startup in a temporary copy read both files on a new notebook. On a live notebook it read the journal four times without changing the log. Checking only the final log would have missed that. Returning copies of notes and the active list passed.
+
+[Construction](src/internal/initializers.ts) gets the state path and a place to register work. It no longer inherits the host's file reader through `Effect.serviceOption`. [The host](src/lab.ts) checks the returned handlers before starting tea. This protects registered work. It cannot check a callback's return value before entering it or prevent direct JavaScript from reading files.
+
+[An independent test](test/open.test.ts) caught a getter that switched Save during initialization. [The first version](https://github.com/kamp-us/kalfa-lab/commit/67ffec80972b873255166851aeeb8c437592273a) returned 7 but stored `replacement` instead of `milk`. Now the host calls the function it checked. Holding an initializer also held the opening, and a malformed output never displaced the old writer.
+
+## What survives reopening
+
+The [tea machine](src/internal/machine.ts) starts one creation command. Both initializers share staged cells. A rejected Policy left one pending command and no notes or issued IDs. Opening with no initializers couldn't skip it. A retry with a blank line got `InvalidNote` before Policy ran. Correcting the files then imported rice 7. No extra notebook was created. TypeScript inferred both failures and both services, including the library's `Rules`. Save still declares only `InvalidNote`.
+
+A completed import did not read changed files on reopen. A new notebook did. [Losing the acknowledgement](https://github.com/kamp-us/kalfa-lab/commit/b3e727559b4fa3f8d5ae9d74d9221c670a83cd26) after the journal kept the import originally made reopening read both files again and fail on a changed policy. The first open now reports `StoreFailed`. On reopen tea applies the stored answer before retrying the unconfirmed command. Checking `logState` then sees the completed cells. Reopen returned cart and login with zero file reads and one confirmation.
+
+That check costs a state lookup when tea hands out the creation command. This experiment saves the whole result, not each read. Until the result survives, retry can read different files. The reader is an ordinary Effect service, not a durable Tool.
+
 ## Before the run
 
 The [older fixture](../../experiments/notes-save/fixtures/notes/fixture.ts) collected creation work, including a [second initializer in a library](../../experiments/notes-save/fixtures/notes/policy.ts). It did not check this package's opening path. The [existing missing Save test](test/contract.ts) sees an empty log. That would miss a file read or even a read of the journal.
