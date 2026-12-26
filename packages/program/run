@@ -26,3 +26,15 @@ node --input-type=module -e '
 node_modules/.bin/tsc --strict --noEmit --module nodenext --target esnext --allowImportingTsExtensions \
   --skipLibCheck --types node ./*.ts
 node save.ts
+node failures.ts
+node contract.ts
+node --test consumer.test.ts
+for side in before after; do
+  dir="$work/$side"
+  mkdir "$dir"
+  status=0
+  node restart.ts "$dir" "$side" stop || status=$?
+  test "$status" -eq 17 || { echo "Missed exit $side the answer: $status" >&2; exit 1; }
+  node restart.ts "$dir" "$side" recover
+  node restart.ts "$dir" "$side" repeat
+done
