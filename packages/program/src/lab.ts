@@ -2,7 +2,7 @@
 import { logState } from "@kampus/tea"
 import { run } from "@kampus/tea/effect"
 import type { FencedJournal } from "@kampus/tea/persistence"
-import { Effect, Exit, Schema, type Scope, Semaphore } from "effect"
+import { Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect"
 import type { Client, Declaration, Handlers, OutcomeUnknown, Setup } from "./Program.js"
 import { Announce, Location, Read } from "./internal/context.js"
 import { decode, encode, execute } from "./internal/execute.js"
@@ -47,6 +47,7 @@ export function open<D extends Declaration & { readonly name: string }>(
     const live = yield* boot.ready
     yield* live.idle()
     const { notebook } = live.getState()
+    const scope = yield* Effect.scope
     const serial = yield* Semaphore.make(1)
     yield* Effect.addFinalizer(() => Effect.sync(() => { stopped = true }))
 
@@ -67,7 +68,9 @@ export function open<D extends Declaration & { readonly name: string }>(
       catch: () => pending,
     })
 
-    const call = (operation: string, data: unknown, action: Action) => serial.withPermit(Effect.gen(function* () {
+    // A caller owns its wait, not tea's ongoing write. The notebook owns the turn
+    // until the answer is applied or the host stops accepting work.
+    const call = (operation: string, data: unknown, action: Action) => Effect.gen(function* () {
       const recovering = "lookup" in action
       const pending: OutcomeUnknown = recovering ? action.lookup : {
         _tag: "OutcomeUnknown", notebook, id: action.submit ?? crypto.randomUUID(),
@@ -93,7 +96,7 @@ export function open<D extends Declaration & { readonly name: string }>(
         Effect.mapError(() => ({ _tag: "ReplyUnreadable", id } as const)),
       )
       return answer.ok ? value : yield* Effect.fail(value)
-    }))
+    }).pipe(serial.withPermit, Effect.forkIn(scope, { startImmediately: true }), Effect.flatMap(Fiber.join))
     // Object.entries erases each key's relation to its schema. Restore it only at this boundary.
     const methods = (action: Action) => Object.fromEntries(Object.keys(program.operations).map(name =>
       [name, (data: unknown) => call(name, data, action)],

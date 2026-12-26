@@ -6,6 +6,33 @@ Run `sh packages/program/run` from the lab root with Node 26 and pnpm 12. The ru
 
 The [tea machine](src/internal/machine.ts) takes an operation directly. A tea command runs the [Effect handler](src/internal/execute.ts). Its result carries either the declared refusal, or the checked answer with writes and events. Tea owns the journal, outstanding commands, checkpoints and recovery. The [test host](src/lab.ts) supplies clients and looks up answers. This first slice supports one writer and argument-free programs. No Tools, transport or migration.
 
+## What recovery did
+
+The [six failures](test/failures.ts) use an in-memory journal. The caller sees the failing adapter. A separate reader counts records in the underlying journal. The last column counts visits to the Save handler across both hosts, before any caller retries.
+
+| Where storage failed | First answer | Notes on reopening | Handler runs |
+| --- | --- | --- | --- |
+| Before the input | `NotAccepted` | none | 0 |
+| Before the answer | `OutcomeUnknown` | 7 | 2 |
+| Wrote the answer, lost the acknowledgement | `OutcomeUnknown` | 7 | 1 |
+| Applied the answer, lost the acknowledgement | 7 | 7 | 1 |
+| Before confirming the command | 7 | 7 | 1 |
+| Applied the answer, then couldn't read the journal | `OutcomeUnknown` | 7 | 1 |
+
+The previous compatibility run called the handler twice on every accepted request. Here tea applies a saved answer on wake before it asks `loggedCmd.restore` what work remains. Returning `null` for an answered request lets tea confirm it without rerunning Save. Removing just that check brought back the second run after the lost acknowledgement. The stored note and reply were still correct. Counting only notes would have missed it.
+
+[Two file tests](test/restart.ts) also end a Node process immediately before or after writing the answer. The next process opens the notebook before making a call. A third process asks for 7 after saving 8. Only the missing answer required a rerun. Neither test simulates a power loss or an external side effect.
+
+## What broke
+
+- [A caller left](test/consumer.test.ts) after choosing 7 but before returning the note. Its wait released the lock on the notebook. The next Save chose 7 too and overwrote the first note. [The failing version](https://github.com/kamp-us/kalfa-lab/commit/bb60eafab3538b7a8a6cc8e2cc7a5886657d7e4c) reproduces this with the same command. Now the notebook holds the lock while tea works. The other Save gets 8 and both notes survive.
+- [Two other failures](https://github.com/kamp-us/kalfa-lab/commit/4965308df731a183f091074997bd9b63d269d965) involved the host. It called an accepted request `NotAccepted` when asked again after a write error. It now checks storage. An independent consumer also found that an empty test ID stopped unrelated saves. The host now rejects it before dispatch.
+- The [contract checks](test/contract.ts) caught raw resubmission creating another note in a replacement notebook. Read-only recovery checks the original notebook and call, even when another notebook already has the same ID and text. The host can still reject a missing handler only **after** running the setup callback. It opens no journal in that case.
+
+## What to keep
+
+Keep the small tea machine and the separate wait for each client. The caller gets the applied answer, even without a shared output. After 65 saves and a checkpoint, repeating the first ID returned 7. Changing the text gave `RequestConflict`. Neither added a record. This model keeps all replies, so its size grows with history. When a stopped host can't find an applied answer, it scans the journal to check whether tea accepted the request. The lab has no policy for expiring answers, copied notebooks, multiple writers or a storage driver that never returns. The test host and failure names aren't product API decisions.
+
 ## Before the run
 
 Use exactly [Notes.ts](../../examples/notes/Notes.ts) and [caller.ts](../../examples/notes/caller.ts) from the [author example](https://github.com/kamp-us/kalfa-lab/tree/95da60297b3bf525ac5809bbd9877ca985be7824/examples/notes). With only Effect installed the import fails: no `@kalfa/program`. Pack the lab code and load its compiled entry from a separate consumer. No product source, patch, alias or package download for Kalfa.
