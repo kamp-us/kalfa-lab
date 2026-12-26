@@ -1,5 +1,7 @@
 # Who gets the Save reply?
 
+This is the earlier live-only attempt. [The next candidate](../packed/README.md) reads the saved reply instead. It settled all six tested storage failures.
+
 Two callers saved `milk`. The first lab adapter returned the right IDs until we removed the shared `active` list. Both notes were still saved, but neither caller got its note. A private change to the disposable Kalfa source fixed that case. **A failed journal write still leaves the caller waiting.**
 
 From the repo root, run `sh experiments/notes-save/run --ownership` with the [baseline prerequisites](../README.md#reproduce) and `patch`. The command first runs the original public comparison. It then tests both reply paths on the same [pinned source](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/program). `GAP` and `OPEN` mean the runner reproduced failures. A passing replay does not mean the product supports typed replies.
