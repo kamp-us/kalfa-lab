@@ -1,0 +1,73 @@
+--- a/src/internal/parts.ts
++++ b/src/internal/parts.ts
+@@ -7,6 +7,7 @@
+
+ /** What a program is made of, with its types erased: the run is generic in none of them, since the public types carry them. */
+ export interface Parts {
++  readonly reply?: (id: import("../Step.ts").DeliveryId, result: import("effect").Exit.Exit<unknown, unknown>) => void;
+   readonly declaration?: Declaration;
+   readonly committed?: (given: object) => Effect.Effect<void, unknown, unknown>;
+   readonly name: string;
+--- a/src/internal/process.ts
++++ b/src/internal/process.ts
+@@ -281,7 +281,7 @@
+       });
+     // How the last step ended: well, or with a typed error it reported, each with its delivery; or it died with this `Cause`.
+     let ended:
+-      | { readonly _tag: "ok"; readonly delivery: StepDelivery }
++      | { readonly _tag: "ok"; readonly delivery: StepDelivery; readonly value?: unknown }
+       | {
+           readonly _tag: "refused";
+           readonly delivery: StepDelivery;
+@@ -400,6 +400,7 @@
+         recovered += 1;
+       }
+
++      let answer: unknown;
+       const again = booting;
+       const replay = again && lived.replay?.id === delivery.id ? lived.replay : undefined;
+
+@@ -408,7 +409,12 @@
+         Effect.flatMap((uses) =>
+           runStep(
+             names,
+-            (message, given) => entering(() => body(message, given)),
++            (message, given) => {
++              const work = entering(() => body(message, given));
++              return parts.reply && !again
++                ? Effect.tap(work, (value) => Effect.sync(() => { answer = value; }))
++                : work;
++            },
+             extras,
+             {
+               message: cmd.message,
+@@ -424,7 +430,7 @@
+         Effect.flatMap(
+           (exit): Effect.Effect<Ended, typeof dropped & { readonly refusal?: string }> => {
+             if (Exit.isSuccess(exit)) {
+-              ended ??= { _tag: "ok", delivery };
++              ended ??= { _tag: "ok", delivery, value: answer };
+
+               return Effect.succeed(
+                 replay ? { ...exit.value, replayed: true as const } : exit.value,
+@@ -597,7 +603,11 @@
+
+       switch (last._tag) {
+         case "ok":
+-          return Effect.andThen(committed, outputs(last.delivery.id));
++          return Effect.andThen(committed, () => {
++            if (parts.reply && last !== bootEnd && "value" in last)
++              parts.reply(last.delivery.id, Exit.succeed(last.value));
++            return outputs(last.delivery.id);
++          });
+         case "refused":
+           // A lost confirmation can replay a successful last step. Its saved answer still owns the output.
+           if (
+@@ -605,6 +615,7 @@
+             live.getState().refused === undefined
+           )
+             return outputs(last.delivery.id);
++          if (parts.reply && last !== bootEnd) parts.reply(last.delivery.id, Exit.failCause(last.cause));
+           return Effect.succeed([
+             { _tag: "refused", answers: last.delivery.id, cause: last.cause } as const,
+           ]);

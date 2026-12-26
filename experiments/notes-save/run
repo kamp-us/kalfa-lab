@@ -1,6 +1,10 @@
 #!/bin/sh
 # Compare two pinned dependency sets. Install and build only in scratch space.
 set -eu
+case $#:${1-} in
+  0:|1:--ownership) ;;
+  *) echo 'Usage: sh experiments/notes-save/run [--ownership]' >&2; exit 2 ;;
+esac
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 rev=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
 work=$(mktemp -d "${TMPDIR:-/tmp}/notes-save.XXXXXXXX")
@@ -43,3 +47,26 @@ check --ignoreConfig public.ts observe.ts
 node public.ts
 node observe.ts
 printf 'Save comparison reproduced. Public operation replies still missing.\n'
+
+if [ "${1-}" = --ownership ]; then
+  # All edits below are to the disposable source copy, after the public build.
+  probes=$here/ownership
+  for f in bridge.ts ownership.ts refuse.ts; do
+    test ! -e "$f"
+    cp "$probes/$f" .
+  done
+  trial() {
+    check --ignoreConfig ownership.ts refuse.ts
+    node ownership.ts "$1" "$2"
+  }
+  trial output active
+  cp source.ts original-source.ts
+  patch -s -f -F 0 -p1 < "$probes/without-active.patch"
+  trial output none
+  patch -s -f -F 0 -p1 < "$probes/step-result.patch"
+  trial step none
+  node refuse.ts
+  mv original-source.ts source.ts
+  trial step active
+  printf 'Ownership comparison reproduced. Journal failure still leaves the caller waiting.\n'
+fi
