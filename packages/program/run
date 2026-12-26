@@ -28,7 +28,7 @@ node_modules/.bin/tsc --strict --module nodenext --target esnext --allowImportin
 node save.ts
 node failures.ts
 node contract.ts
-node --test consumer.test.ts
+node --test ./*.test.ts
 for side in before after; do
   dir="$work/$side"
   mkdir "$dir"
