@@ -17,8 +17,13 @@ export interface Spec {
 }
 
 // Candidate host errors, separate from the author's declared error.
-export type Trouble = {
-  readonly _tag: "NotAccepted" | "OutcomeUnknown" | "ReplyUnreadable" | "RequestConflict";
+export interface UnknownOutcome {
+  readonly _tag: "OutcomeUnknown";
+  readonly notebook: string;
+  readonly id: DeliveryId;
+}
+export type Trouble = UnknownOutcome | {
+  readonly _tag: "NotAccepted" | "ReplyUnreadable" | "RequestConflict";
   readonly id: DeliveryId;
 };
 
