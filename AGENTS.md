@@ -1,5 +1,11 @@
 # Kalfa Lab
 
+## Challenge each Program change
+
+Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh packages/program/run` and `sh lab/run`. Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.
+
+Close the PR description with the result, the smallest case worth keeping, what to discard and the next change it informs. Give the builder a normal regression test for confirmed behavior. Keep generators, scoring and speculative APIs in `lab/`. Never weaken an agreed check to land a fix. Review a change in intent separately. Ask `@cansirin` tea-specific questions on the relevant PR as the lab agent.
+
 ## One PR per independently reviewable experiment
 
 Start with the question the PR should answer. Keep iterations on that PR until the experiment concludes. Open a new PR when a reviewer could accept or reject the next finding independently of the current one.

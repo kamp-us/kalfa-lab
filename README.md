@@ -4,6 +4,10 @@ How can humans and agents build the software they intended to build, with increa
 
 [One PR per independently reviewable experiment](AGENTS.md#one-pr-per-independently-reviewable-experiment). Keep each attempt and its result on that PR so the next reader can see what changed our minds.
 
+## Challenge the tests
+
+Run `sh lab/run` to compare handwritten and generated Save histories on the same packed Program. [How a miss becomes an ordinary test](lab/README.md) · [Round 1 results](lab/save/results.md)
+
 ## Program v1
 
 Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/caller.ts). Run `sh packages/program/run` to try [the standalone package](packages/program/README.md). It builds here on Effect and tea, without the product.
