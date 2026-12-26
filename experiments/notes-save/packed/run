@@ -56,12 +56,13 @@ cp "$here/Sequence.ts" "$here/lab.ts" src/
 cp "$here/operations.ts" src/internal/
 node_modules/.bin/tsc --noEmit -p tsconfig.build.json
 pack
-cp "$here/independent.test.ts" "$here/failures.ts" consumer/
+cp "$here/independent.test.ts" "$here/failures.ts" "$here/contract.ts" consumer/
 check
 cmp "$files/Notes.ts" consumer/Notes.ts
 cmp "$files/caller.ts" consumer/caller.ts
 node consumer/independent.test.ts
 node consumer/failures.ts
-pnpm exec vitest run src/Declaration.test.ts src/Declaration.types.test.ts src/Events.test.ts \
+node consumer/contract.ts
+nice -n 15 pnpm exec vitest run src/Declaration.test.ts src/Declaration.types.test.ts src/Events.test.ts \
   src/internal/recovery.test.ts src/Refused.test.ts --maxWorkers 1
-printf 'Packed candidate passed on the same Notes and caller. No product checkout changed.\n'
+printf 'Packed comparison reproduced, including the setup gap. No product checkout changed.\n'

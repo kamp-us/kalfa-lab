@@ -87,12 +87,16 @@ for (const [cut, expected, inputs, answers, applied] of cases) {
   })))
   const run = <A, E>(work: Effect.Effect<A, E, import("effect").Scope.Scope>) =>
     Effect.runPromise(Effect.scoped(work).pipe(Effect.timeout("5 seconds")))
-  const first = await run(Effect.gen(function* () {
+  const outcome = await run(Effect.gen(function* () {
     const host = yield* open(Notes, counted, store.journal)
     const result = yield* Effect.result(saveMilk(host.client(id)))
-    if (Result.isFailure(result) && "id" in result.failure) assert.equal(result.failure.id, id)
-    return Result.isSuccess(result) ? result.success : result.failure._tag
+    if (Result.isSuccess(result)) return result.success
+    assert("id" in result.failure)
+    assert.equal(result.failure.id, id)
+    return result.failure
   }))
+  const first = typeof outcome === "number" ? outcome : outcome._tag
+  const pending = typeof outcome === "object" && outcome._tag === "OutcomeUnknown" ? outcome : undefined
   const before = await Effect.runPromise(store.inspect)
   const initially = runs
   assert.equal(first, expected)
@@ -100,13 +104,34 @@ for (const [cut, expected, inputs, answers, applied] of cases) {
   assert.equal(initially, inputs)
   assert.equal(store.hits().hit, 1)
   if (cut === "unreadable") assert(store.hits().readErrors > 0)
+  if (pending) await run(Effect.gen(function* () {
+    // A replacement with the same name and no history must not recreate the note.
+    const other = memoryJournal({ fenced: true })
+    const replacement = yield* open(Notes, NotesLive, other)
+    const untouched = yield* Effect.promise(() => other.read(key, 0))
+    assert.equal(untouched._tag, "read")
+    const result = yield* Effect.flip(replacement.recover(pending).operations.save({ text: "milk" }))
+    assert.deepEqual(result, pending)
+    assert.deepEqual(yield* Effect.promise(() => other.read(key, 0)), untouched)
+    // The same call ID and payload may even exist in that other history.
+    yield* replacement.client().operations.save({ text: "bread" })
+    assert.equal(yield* saveMilk(replacement.client(id)), 8)
+    const populated = yield* Effect.promise(() => other.read(key, 0))
+    assert.equal(populated._tag, "read")
+    assert.deepEqual(yield* Effect.flip(replacement.recover(pending).operations.save({ text: "milk" })), pending)
+    assert.deepEqual(yield* Effect.promise(() => other.read(key, 0)), populated)
+  }))
   const after = await run(Effect.gen(function* () {
     const host = yield* open(Notes, counted, store.base)
     // Observe recovery before a caller arrives. Retrying must not create the missing work.
     const list = yield* host.client().outputs.active
     const reopened = yield* store.inspect
     assert.deepEqual(list, cut === "before input" ? [] : [note])
-    if (cut !== "before input") assert.equal(yield* saveMilk(host.client(id)), 7)
+    if (pending) {
+      const lookup = host.recover(pending).operations.save
+      assert.deepEqual(yield* lookup({ text: "milk" }), note)
+      assert.equal((yield* Effect.flip(lookup({ text: "rice" })))._tag, "RequestConflict")
+    } else if (cut !== "before input") assert.equal(yield* saveMilk(host.client(id)), 7)
     assert.deepEqual(yield* store.inspect, reopened)
     return reopened
   }))
