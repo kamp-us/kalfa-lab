@@ -2,42 +2,96 @@ import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { compare } from "../compare.ts"
-import { searches } from "./cases.ts"
+import { searches, type History } from "./cases.ts"
 import { expected, checks } from "./rules.ts"
 import { observe, valid } from "./observe.ts"
 import { controls } from "./controls.ts"
 import { blind } from "./blind.ts"
+import { prefixed, witnesses } from "./witnesses.ts"
 
 const { values: { record, replay } } = parseArgs({ options: {
   record: { type: "string" }, replay: { type: "string" },
 } })
-assert(!(record && replay), "choose --record or --replay")
-const versions = { ...controls, ...blind }
+assert(record === undefined || replay === undefined, "choose --record or --replay")
+assert(record !== "" && replay !== "", "provide a file path")
+if (replay) console.error("Replaying recorded observations only. No Save calls will run.")
+const { equivalent: leakedId, ...unseen } = blind
+const { original, ...known } = controls
+const versions = { original, prefixed, ...known, ...unseen, leakedId }
+type Name = keyof typeof versions
+const names = Object.keys(versions) as Name[]
 const evidence: Record<string, unknown> = replay ? JSON.parse(readFileSync(replay, "utf8")) : {}
 const errors: string[] = []
+const used = new Set<string>()
+
+async function trial(group: string, name: Name, history: History) {
+  const key = `${group}/${name}`
+  assert(!used.has(key), `duplicate trial ${key}`)
+  used.add(key)
+  const want = expected(history)
+  if (!replay) {
+    try { evidence[key] = await observe(history, versions[name]) }
+    catch (error) { console.error(key, error); evidence[key] = null }
+  }
+  const verdict = compare(want, evidence[key], valid, checks)
+  if (verdict.kind === "inconclusive") {
+    errors.push(`${key}: inconclusive: ${verdict.reason}`)
+    return
+  }
+  if (verdict.differences.length && (name === "original" || name === "prefixed")) {
+    errors.push(`${key}: unexpected difference ${JSON.stringify(verdict.differences[0])}`)
+  }
+  return verdict.differences
+}
+
+// Require the intended observation, not just any failure on a broken version.
+const required: Partial<Record<Name, keyof typeof checks>> = {
+  switched: "reader", splitCache: "reply", dedupText: "reader", wrongReply: "reply", leakedId: "reply",
+}
+const caught = new Set<Name>()
 for (const [strategy, histories] of Object.entries(searches)) {
-  console.log(`\n${strategy}: ${histories.length} histories, ${histories.length * 3} calls per version`)
-  for (const [name, version] of Object.entries(versions)) {
+  assert.equal(histories.length, 4, "round 1 budget changed")
+  console.log(`\n${strategy}: 4 histories, 12 Save calls per version. Each row lists failed checks.`)
+  const hits = new Set<Name>()
+  let complete = true
+  for (const name of names) {
     const detected = new Set<string>()
-    let incomplete = false
+    let gap = false
     for (const [i, history] of histories.entries()) {
-      const key = `${strategy}/${name}/${i + 1}`
-      if (!replay) {
-        try { evidence[key] = await observe(history, version) }
-        catch (error) { console.error(key, error); evidence[key] = null }
-      }
-      const verdict = compare(expected(history), evidence[key], valid, checks)
-      if (verdict.kind === "inconclusive") {
-        errors.push(`${key}: ${verdict.reason}`)
-        incomplete = true
-        continue
-      }
-      for (const diff of verdict.differences) detected.add(diff.check)
-      if (verdict.differences.length && (name === "original" || name === "equivalent")) {
-        errors.push(`${key}: ${JSON.stringify(verdict.differences[0])}`)
-      }
+      const differences = await trial(`${strategy}/${i + 1}`, name, history)
+      if (!differences) { gap = true; complete = false; continue }
+      for (const { check } of differences) detected.add(check)
     }
-    console.log(name.padEnd(18), incomplete ? "inconclusive" : [...detected].join(" ") || "no difference")
+    if (!gap && detected.size) {
+      hits.add(name)
+      const check = required[name]
+      if (check && detected.has(check)) caught.add(name)
+    }
+    console.log(name.padEnd(15), gap ? "inconclusive" : [...detected].join(" ") || "no difference")
+  }
+  const score = (group: object) =>
+    `${[...hits].filter(n => Object.hasOwn(group, n)).length}/${Object.keys(group).length}`
+  if (complete) console.log(`Caught: ${score(known)} known, ${score(unseen)} unseen.`,
+    `Differences on valid versions: ${score({ original, prefixed })}.`)
+}
+
+// A strategy can lose. The harness must still demonstrate each planted fault.
+for (const fault of Object.keys(required) as Name[]) {
+  if (!caught.has(fault)) errors.push(`No witness for ${fault}`)
+}
+console.log("\nOutside the score: three regression cases for distinct request IDs.")
+for (const fault of Object.keys(witnesses) as (keyof typeof witnesses)[]) {
+  for (const name of ["original", "prefixed", fault] as const) {
+    const diffs = await trial(`regression/${fault}`, name, witnesses[fault])
+    if (name !== fault) continue
+    const wrong = diffs?.find(d => d.step === 2 && d.check === "reader")
+    if (!wrong) errors.push(`Did not detect a missing second note for ${fault}`)
+    else console.log(fault, JSON.stringify(wrong.actual))
+  }
+}
+if (replay) {
+  for (const key of Object.keys(evidence)) {
+    if (!used.has(key)) errors.push(`unexpected recording: ${key}`)
   }
 }
 if (record) writeFileSync(record, JSON.stringify(evidence, null, 2) + "\n", { flag: "wx" })

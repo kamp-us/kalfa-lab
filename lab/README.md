@@ -1,0 +1,40 @@
+# How we challenge a change
+
+The [Save experiment](save/results.md) missed three faults. One reduced to two calls: save `milk` as `007`, then save `milk` as `7`. Both calls must create notes. A version that treated IDs as numbers returned the same note twice. [That example now runs in the ordinary package suite](../packages/program/test/consumer.test.ts). The research code stays here.
+
+```sh
+# From the repo root with Node 26 and pnpm 12
+sh packages/program/run   # Does the package still work?
+sh lab/run                # What can our checks miss?
+```
+
+A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers sequential Save calls and a reopen, not Find, Tools or concurrency.
+
+## One change, one research question
+
+1. **Pick the promise together.** Start with caller code and an observable outcome. Who can tell if it breaks? If two different outcomes both fit the wording, bring back that example for a decision. Don't let a test decide it by accident.
+2. **Try to beat the simplest check.** Before seeing the new faults, commit the prediction, baseline, budget and what would change the decision. Borrow a specific idea from the research. Change just the inputs, the check or the implementation in each comparison. Have someone else supply a plausible fault and a harmless rewrite. They can be a person or an agent.
+3. **Run both on the same build.** Count distinct faults caught, misses, false alarms and incomplete observations. Compare the work too: calls, elapsed time, extra code and human corrections. Keep the first score even if the answer key turns out to be wrong.
+4. **Send the smallest useful case back.** If the package broke an agreed promise, fix it and add an ordinary test. If the test missed it, improve the input, observer or rule that failed. If intent is unclear, keep it as a question. Treat old misses as regression cases, not new discoveries. A negative result can retire an idea.
+5. **Remove what didn't help.** No research helper in Program. Keep new code local until a second real feature needs it. Extract only what the two features actually share. End the PR with one sentence: *We kept ___ because ___, dropped ___, and the next change will test ___.* The next PR starts there.
+
+**Next: Find.** Save taught us to vary request identity, not just text. For Find, vary who is watching and when. Can two versions return the right answer and finish with the same list, yet only one briefly hides a note for another reader? Compare the final list with the full sequence of changes. A real Archive during the search must remain visible. This needs a way to observe deliveries, not just the snapshots used for Save.
+
+## Reproduce a run
+
+```sh
+dir=$(mktemp -d)
+sh lab/run --record "$dir/save.json"
+sh lab/run --replay "$dir/save.json"
+sh lab/run --against d449367ec063fb1e9454fcddd3f2b9c11e410417
+```
+
+`--record` creates a new file. `--replay` checks recorded observations without running Save. Recordings are for local diagnosis, not authenticated evidence. Don't commit scratch recordings. Keep small witnesses as code. Use the same harness revision for recording and replay.
+
+To review a new implementation, run `--against <candidate-commit>` from a **clean checkout of the reference revision**. It takes the candidate's package source, manifest and TypeScript config from local Git. The checks, Notes author file and frozen dependencies come from the reference checkout. A dependency change may need a separate comparison. Use trusted revisions only. This keeps a candidate's edits to its tests out of the comparison. It is not a sandbox or a merge rule.
+
+## Where the code lives
+
+[Inputs](save/cases.ts) choose the calls. [The observer](save/observe.ts) opens the packed package, records actual replies and reads the list from a second client. [Rules](save/rules.ts) describe the expected history without importing the implementation. [Compare](compare.ts) checks evidence before grading. [The runner](save/run.ts) knows which version is supposed to fail. The checks don't.
+
+For another behavior, start in its own folder. Reuse the pack step and comparison where they fit. Don't force three Save calls or this report format on the next experiment. Keep each scored round fixed. Never let an experiment silently replace an approved expectation.
