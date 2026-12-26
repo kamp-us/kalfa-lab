@@ -4,7 +4,16 @@ import { clientOf, type Host } from "../../experiments/notes-save/fixtures/notes
 import { Announce, Read, Write, emit, prepare } from "../../experiments/notes-save/fixtures/notes/fixture.ts"
 import { Notes, NotesLive } from "./Notes.ts"
 import { saveMilk } from "./caller.ts"
-import { CommitFailed } from "./lab.ts"
+import { CommitFailed, Program } from "./lab.ts"
+
+// Local validation choice, separate from the public four-map type check.
+// TypeScript can forget a field when a value is passed through a narrower type.
+const { args, operations, outputs, events } = Notes
+const declaration = { args, operations, outputs, events }
+const wider = { ...declaration, needs: [] }
+const narrowed: typeof declaration = wider
+assert.doesNotThrow(() => Program.make("AnotherNotebook", declaration))
+assert.throws(() => Program.make("AnotherNotebook", narrowed), TypeError)
 
 // The simulated host owns commit and event counts. The author cannot see them.
 const exercise = Effect.fn(function* (mode: "original" | "copy" | "wrong-id") {
