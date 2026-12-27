@@ -1,5 +1,7 @@
 # Would one blind Notes test catch a mistake the everyday test missed?
 
+Historical proposal only. No live pilot ran. The [original cases](README.md) are now examples, not unseen tests. Don't run this proposal on them.
+
 **Proposed, not cleared to run.** Prepare the comparison offline. No provider requests, account checks, new installs or paid calls. Merging a plan does not approve a run.
 
 ## Decide before testing the handoff
