@@ -6,9 +6,9 @@ import { fileJournal } from "@kampus/tea/node"
 import { open } from "@kalfa/program/lab"
 import { Effect } from "effect"
 import { Notes } from "../../examples/notes/Notes.ts"
-import { ImportNotes, Markdown, Rules } from "../../examples/notes/Import.ts"
+import { ImportNotes, Markdown, Rules } from "../../packages/program/test/Import.ts"
 import { begin, retry } from "./request.ts"
-import { routes } from "./routes.ts"
+import { byRequest, routes } from "./routes.ts"
 
 const [, , root, version, step] = process.argv
 assert(root && version && Object.hasOwn(routes, version))
@@ -18,19 +18,18 @@ const requests = join(root, "caller")
 const file = join(requests, step === "create-b" ? "b" : "a")
 const request = step === "retry-a" ? retry(file) : begin(file)
 
-// Only the controls consult earlier deliveries. The caller has no notebook path.
-function receive(id: string) {
-  const trace = join(root!, "deliveries")
-  const known = readFileSync(trace, "utf8").trim().split("\n").filter(Boolean)
-    .map(line => JSON.parse(line).folder as string)
-  const folder = route(id, known)
+// Only comparison versions need an ordered list of previously opened folders.
+function receive(root: string, id: string) {
+  const trace = join(root, "deliveries")
+  const folder = route === byRequest ? byRequest(id) : route(id,
+    readFileSync(trace, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line).folder))
   assert.match(folder, /^[a-zA-Z0-9_-]+$/)
   appendFileSync(trace, JSON.stringify({ id, folder }) + "\n")
-  const journal = fileJournal(join(root!, "books", folder), { fenced: true })
+  const journal = fileJournal(join(root, "books", folder), { fenced: true })
   return open(Notes, ImportNotes, journal).pipe(
     Effect.provideService(Markdown, path => {
-      const lines = readFileSync(join(root!, path), "utf8").split("\n")
-      appendFileSync(join(root!, "reads"), `${folder} ${path}\n`)
+      const lines = readFileSync(join(root, path), "utf8").split("\n")
+      appendFileSync(join(root, "reads"), `${folder} ${path}\n`)
       return lines
     }),
     Effect.provideService(Rules, lines => lines[0] === "allow"),
@@ -38,7 +37,7 @@ function receive(id: string) {
 }
 
 await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-  const host = yield* receive(request)
+  const host = yield* receive(root, request)
   if (step === "create-a") process.exit(17) // No reply. Caller and host both disappear.
   const client = host.client()
   const active = yield* client.outputs.active

@@ -44,11 +44,18 @@ async function inspect(root: string) {
     for (const message of messages) {
       assert.equal(rows.filter(r => r._tag === "applied" && r.sourceId === message.id).length, 1)
     }
-    const confirmations = rows.filter(r => r._tag === "confirmed")
     const calls = messages.filter(r => r.msg._tag === "call")
     const answers = messages.filter(r => r.msg._tag === "step_ok")
     assert.equal(messages.length, 1 + calls.length + answers.length)
-    assert.equal(confirmations.length, 1 + calls.length)
+    const owed = rows.flatMap(r => r.owed ?? []).map(cmd => cmd.id)
+    const confirmed = rows.filter(r => r._tag === "confirmed").map(r => r.event.id)
+    assert.equal(owed.length, 1 + calls.length)
+    assert.equal(new Set(owed).size, owed.length)
+    assert.deepEqual(confirmed, owed, "each command must have its own confirmation")
+    for (const call of calls) {
+      assert.equal(call.msg.operation, "save")
+      assert.deepEqual(call.msg.input, { text: "milk" })
+    }
     assert.deepEqual(answers.map(a => a.msg.cmd.id), calls.map(c => c.msg.id))
     for (const answer of answers) {
       assert.equal(answer.msg.cmd.operation, "save")
@@ -75,8 +82,8 @@ test("retry cannot create a request from missing or corrupt caller state", t => 
 })
 
 const expected = {
-  byRequest: "original", prefixed: "original", valid: "original",
-  latest: "second", perDelivery: "third", wrong: "third",
+  byRequest: "original", prefixed: "original", reuseName: "original",
+  latest: "second", perDelivery: "third", offByOne: "third",
 } satisfies Record<keyof typeof routes, string>
 
 for (const [version, want] of Object.entries(expected)) {
@@ -92,24 +99,34 @@ for (const [version, want] of Object.entries(expected)) {
       else assert.deepEqual(JSON.parse(child.stdout), imported)
       return inspect(root)
     }
+    function deliveries(want: string[]) {
+      const sent = read("deliveries").trim().split("\n").map(line => JSON.parse(line))
+      assert.deepEqual(sent.map(d => d.id), want)
+      return sent.map(d => d.folder)
+    }
+
     const first = await deliver("create-a")
     const a = read("caller/a")
     assert.equal(first.ids.size, 1)
     assert.deepEqual(first.saves, [])
-    const original = [...first.ids.values()][0]!
+    const [one] = deliveries([a])
+    const original = first.ids.get(one)
+    assert(original)
+
     const second = await deliver("create-b")
     const b = read("caller/b")
     assert.notEqual(a, b)
     assert.equal(second.ids.size, 2)
     assert.deepEqual(second.saves, [])
-    const other = [...second.ids.values()].find(id => id !== original)!
-    const last = await deliver("retry-a")
-    const sent = read("deliveries").trim().split("\n").map(line => JSON.parse(line))
-    assert.deepEqual(sent.map(d => d.id), [a, b, a])
-    const [one, two, three] = sent.map(d => d.folder)
-    assert.equal(first.ids.get(one), original)
+    const [firstAgain, two] = deliveries([a, b])
+    assert.equal(firstAgain, one)
     assert.equal(second.ids.get(one), original)
-    assert.equal(second.ids.get(two), other)
+    const other = second.ids.get(two)
+    assert(other && other !== original)
+
+    const last = await deliver("retry-a")
+    const [aFolder, bFolder, three] = deliveries([a, b, a])
+    assert.deepEqual([aFolder, bFolder], [one, two])
     assert.equal(last.ids.get(one), original)
     assert.equal(last.ids.get(two), other)
     const result = last.ids.get(three)

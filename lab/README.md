@@ -7,7 +7,8 @@ Run `sh check` from the repo root before review. It runs the package tests, the 
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does the package still work?
-sh lab/run                # Desk, Save, Search and the offline grader checks
+sh lab/run                # Creation, Desk, Save, Search and the offline grader checks
+sh lab/run create         # Lose A’s creation reply, create B, then retry A
 sh lab/run desk           # Handwritten Undo and the library on the same Desk
 sh lab/run eval           # Just the Save test grader, no model calls
 sh lab/run blind          # Check the Notes controls, no model calls
@@ -33,6 +34,8 @@ The Find experiment keeps its historical name and command. The Notes operation i
 [Blind Notes preparation](blind/README.md). A worker chooses a sequence and a last result to check. The everyday example caught 0/3 hidden mistakes. That's a baseline, not a worker score. Keep this repo away from study participants.
 
 [Desk Undo](desk/README.md). Offer Undo on the message for a specific Archive. Two notes have the same text. Click both actions in either order, then try an old button after archiving the same note again.
+
+[Creation retry](create/README.md). The caller and host both restart. Counting imports alone cannot tell whether a retry opened the wrong notebook. Save through the returned client and locate that edit in the journals.
 
 ## Reproduce a run
 

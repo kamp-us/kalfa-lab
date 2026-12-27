@@ -40,8 +40,10 @@ mkdir "$work/lab/eval"
 cp "$root/lab/eval/"*.ts "$work/lab/eval/"
 create=''
 if [ "$#" -eq 0 ] || [ "$1" = create ]; then
-  mkdir "$work/lab/create"
-  cp "$pkg/test/Import.ts" "$work/examples/notes/"
+  mkdir -p "$work/lab/create" "$work/packages/program/test"
+  cp "$pkg/test/Import.ts" "$work/packages/program/test/"
+  # Import.ts expects the same author file beside it as in packages/program/run.
+  ln -s ../../../examples/notes/Notes.ts "$work/packages/program/test/Notes.ts"
   cp "$root/lab/create/"*.ts "$work/lab/create/"
   create='lab/create/*.ts'
 fi
