@@ -115,32 +115,6 @@ test('a caller leaving cannot give a second Save the unfinished notebook', async
   checkWork(await audit(journal), 2, [{ id: 7, text: 'first' }, milk(8)])
 })
 
-test('a queued Save keeps the input it received even if its caller leaves', async () => {
-  const journal = memory()
-  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-  const held: FencedJournal = { ...journal, async appendFenced(stream, records, expected) {
-    if (records.some(r => JSON.parse(r).record.msg?.id === 'first')) {
-      entered.resolve()
-      await release.promise
-    }
-    return journal.appendFenced(stream, records, expected)
-  } }
-  await session(held, host => Effect.gen(function* () {
-    const first = yield* Effect.forkChild(saveMilk(host.client('first')))
-    yield* Effect.promise(() => entered.promise)
-    const input = { text: 'milk' }
-    try {
-      const waiter = yield* Effect.forkChild(host.client('second').operations.save(input), { startImmediately: true })
-      yield* Fiber.interrupt(waiter)
-      input.text = 'rice'
-    } finally { release.resolve() }
-    assert.equal(yield* Fiber.join(first), 7)
-    assert.deepEqual(yield* host.client().outputs.active, [milk(7), milk(8)])
-    assert.equal(yield* saveMilk(host.client('second')), 8)
-  }).pipe(Effect.timeout('4 seconds')))
-  checkWork(await audit(journal), 2, [milk(7), milk(8)])
-})
-
 test('old request survives checkpoint, subsequent changes, conflict and reopen', async t => {
   const journal = memory()
   const notes = Array.from({ length: 65 }, (_, i) => milk(7 + i))
@@ -216,6 +190,32 @@ for (const mode of ['wrong', 'reordered'] as const) {
     else compare()
   })
 }
+
+test('a queued Save keeps the input it received even if its caller leaves', async () => {
+  const journal = memory()
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const held: FencedJournal = { ...journal, async appendFenced(stream, records, expected) {
+    if (records.some(r => JSON.parse(r).record.msg?.id === 'first')) {
+      entered.resolve()
+      await release.promise
+    }
+    return journal.appendFenced(stream, records, expected)
+  } }
+  await session(held, host => Effect.gen(function* () {
+    const first = yield* Effect.forkChild(saveMilk(host.client('first')))
+    yield* Effect.promise(() => entered.promise)
+    const input = { text: 'milk' }
+    try {
+      const waiter = yield* Effect.forkChild(host.client('second').operations.save(input), { startImmediately: true })
+      yield* Fiber.interrupt(waiter)
+      input.text = 'rice'
+    } finally { release.resolve() }
+    assert.equal(yield* Fiber.join(first), 7)
+    assert.deepEqual(yield* host.client().outputs.active, [milk(7), milk(8)])
+    assert.equal(yield* saveMilk(host.client('second')), 8)
+  }).pipe(Effect.timeout('4 seconds')))
+  checkWork(await audit(journal), 2, [milk(7), milk(8)])
+})
 
 test('a bad test ID cannot disable unrelated requests', async () => {
   const journal = memory()
