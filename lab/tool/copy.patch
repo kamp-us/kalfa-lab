@@ -1,0 +1,5 @@
+--- a/packages/program/src/internal/tool.ts
++++ b/packages/program/src/internal/tool.ts
+@@ -64 +64 @@
+-        return kept.outcome
++        return structuredClone(kept.outcome)

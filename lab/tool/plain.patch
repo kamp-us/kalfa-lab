@@ -1,0 +1,5 @@
+--- a/packages/program/src/internal/tool.ts
++++ b/packages/program/src/internal/tool.ts
+@@ -45 +45 @@
+-      return yield* Effect.fail(yield* Effect.orDie(decode(spec.error, outcome.value)))
++      return yield* Effect.fail(outcome.value as E)

@@ -1,0 +1,5 @@
+--- a/packages/program/test/theme-child.ts
++++ b/packages/program/test/theme-child.ts
+@@ -40 +40 @@
+-    yield* theme.set(value)
++    if (phase !== "open") yield* theme.set(value)

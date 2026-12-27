@@ -7,7 +7,11 @@ export TMPDIR
 work=$(mktemp -d "$TMPDIR/first-read.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
-pkg="$here/../../packages/program"
+# This deliberately rejected patch targets the Program before creation Tools.
+ref=c6088ab631834c9dcc853c975c0434c3f9f959d8
+git -C "$here/../.." archive "$ref" packages/program examples/notes/Notes.ts > "$work/old.tar"
+tar -xf "$work/old.tar" -C "$work"
+pkg="$work/packages/program"
 mkdir -p "$work/build/test"
 cp -R "$pkg/src" "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$pkg/tsconfig.json" "$work/build/"
 cp "$pkg/test/Import.ts" "$work/build/test/"
@@ -28,7 +32,7 @@ for version in current proposed; do
 done
 cd "$work"
 mv build/node_modules .
-rm -rf build
+rm -rf build packages examples old.tar
 cp "$here/check.mjs" .
 # These tarballs share a name and version. One TS invocation would reuse the first declaration.
 for version in current proposed; do

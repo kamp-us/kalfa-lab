@@ -1,0 +1,5 @@
+--- a/packages/program/src/internal/tool.ts
++++ b/packages/program/src/internal/tool.ts
+@@ -61 +61 @@
+-        if (kept._tag !== "tool_answer" || kept.name !== name || !same(kept.input, input)) {
++        if (kept._tag !== "tool_answer" || kept.name !== name) {
