@@ -108,6 +108,15 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
     const readLog = () => journal.read('["Desk","log"]', 0)
     const before = structuredClone(await readLog())
     assert.equal(before._tag, "read")
+    const clicks = before.entries.map(e => JSON.parse(e.record).record.msg)
+      .filter(m => m?._tag === "step_ok" && m.cmd.operation === "undoNotes")
+    assert.deepEqual(clicks.map(c => c.cmd.input), [target, target, target])
+    assert.equal(clicks[0].cmd.id, "undo-41")
+    assert.equal(new Set(clicks.map(c => c.cmd.id)).size, 3)
+    assert.deepEqual(clicks[0].value.events, [{ _tag: "event", name: "undone", data: target }])
+    for (const click of clicks.slice(1)) {
+      assert.deepEqual(click.value, { reply: "Changed", events: [], writes: {} })
+    }
     await run(Effect.gen(function* () {
       const host = yield* start
       assert.equal(yield* host.client("undo-41").operations.undoNotes(target), "Undone")
@@ -132,7 +141,16 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       })
       yield* other.operations.type("")
       // Observe this policy choice without treating it as a required shortcut behavior.
-      console.log(`${name}: type x, erase it, press the held Undo Save: ${yield* held.run}`)
+      const result = yield* held.run
+      console.log(`${name}: type x, erase it, press the held Undo Save: ${result}`)
+      const view = yield* Effect.all(other.outputs)
+      if (result === "Undone") {
+        assert.deepEqual(view, { active: [], pins: [], draft: "milk", nextInNotes: empty })
+      } else {
+        assert.deepEqual(view.active, [milk])
+        assert.deepEqual(view.pins, [7])
+        assert.equal(view.draft, "")
+      }
     }))
     const log = await journal.read('["Desk","log"]', 0)
     assert.equal(log._tag, "read")

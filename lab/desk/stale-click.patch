@@ -1,0 +1,6 @@
+--- a/examples/desk/button.ts
++++ b/examples/desk/button.ts
+@@ -12 +12,2 @@
+-      run: desk.operations.undoNotes({ edit }),
++      run: Effect.flatMap(desk.outputs.nextInNotes, latest =>
++        desk.operations.undoNotes({ edit: latest._tag === "Ready" ? latest.edit : edit })),

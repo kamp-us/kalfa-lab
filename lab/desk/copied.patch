@@ -1,0 +1,5 @@
+--- a/examples/desk/button.ts
++++ b/examples/desk/button.ts
+@@ -12 +12 @@
+-      run: desk.operations.undoNotes({ edit }),
++      run: desk.operations.undoNotes(structuredClone({ edit })),

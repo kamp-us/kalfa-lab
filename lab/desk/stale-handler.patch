@@ -1,0 +1,5 @@
+--- a/examples/desk/Undo.ts
++++ b/examples/desk/Undo.ts
+@@ -47 +47 @@
+-      if (!entry || entry.edit !== edit) return "Changed" as const
++      if (!entry) return "Changed" as const
