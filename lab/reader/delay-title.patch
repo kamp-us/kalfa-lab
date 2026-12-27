@@ -1,0 +1,18 @@
+--- a/packages/program/test/Reader.ts
++++ b/packages/program/test/Reader.ts
+@@ -22,0 +23 @@
++  let pending = ""
+@@ -25 +26 @@
+-    yield* title.set(heading ?? "")
++    pending = heading ?? ""
+@@ -27 +28 @@
+-  return title.get
++  return { get: title.get, commit: () => title.set(pending) }
+@@ -38 +39 @@
+-    beforeBody(yield* title)
++    beforeBody(yield* title.get)
+@@ -39,0 +41 @@
++    yield* title.commit()
+@@ -42 +44 @@
+-  return { operations: {}, outputs: { title, lines: lines.get } }
++  return { operations: {}, outputs: { title: title.get, lines: lines.get } }

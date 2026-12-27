@@ -1,0 +1,8 @@
+--- a/packages/program/test/Reader.ts
++++ b/packages/program/test/Reader.ts
+@@ -8,0 +9 @@
++const granted = new Set<string>()
+@@ -11 +12,2 @@
+-  if (!allows(path)) return yield* new ReadDenied({ path })
++  if (!granted.has(path) && !allows(path)) return yield* new ReadDenied({ path })
++  granted.add(path)

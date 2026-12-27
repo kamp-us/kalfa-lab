@@ -1,0 +1,8 @@
+--- a/packages/program/test/reader.test.ts
++++ b/packages/program/test/reader.test.ts
+@@ -22 +22,4 @@
+-    return log.entries.map(e => e.record)
++    return log.entries.map(e => {
++      const entry = JSON.parse(e.record)
++      return entry.record._tag === "confirmed" ? JSON.stringify({ ...entry, extra: "cart" }) : e.record
++    })

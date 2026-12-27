@@ -1,0 +1,8 @@
+--- a/packages/program/test/Reader.ts
++++ b/packages/program/test/Reader.ts
+@@ -8,0 +9 @@
++let first: readonly string[] | undefined
+@@ -13 +14,2 @@
+-  return load(path)
++  const latest = load(path)
++  return first ??= latest
