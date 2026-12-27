@@ -30,10 +30,19 @@ async function trial(group: string, name: Name, history: History) {
   used.add(key)
   const want = expected(history)
   if (!replay) {
-    try { evidence[key] = await observe(history, versions[name]) }
+    try {
+      const rows = await observe(history, versions[name])
+      evidence[key] = rows.map((row, index) => ({ trial: key, step: index + 1, row }))
+    }
     catch (error) { console.error(key, error); evidence[key] = null }
   }
-  const verdict = compare(want, evidence[key], valid, checks)
+  // Equal calls can belong to different versions, or repeat on either side of a restart.
+  // Check the labels here so the rules still see only calls, replies and reader lists.
+  const recording = evidence[key]
+  const rows = Array.isArray(recording) ? recording.map((entry, index) =>
+    entry?.trial === key && entry.step === index + 1 ? entry.row : undefined,
+  ) : undefined
+  const verdict = compare(want, rows, valid, checks)
   if (verdict.kind === "inconclusive") {
     errors.push(`${key}: inconclusive: ${verdict.reason}`)
     return

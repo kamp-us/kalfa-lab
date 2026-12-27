@@ -2,7 +2,8 @@
 # Freeze the observer, author and toolchain here. Change only the package under test.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/kalfa-lab.XXXXXXXX")
+tmp=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+work=$(mktemp -d "$tmp/kalfa-lab.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 pkg="$root/packages/program"
