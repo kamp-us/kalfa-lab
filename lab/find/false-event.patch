@@ -1,0 +1,10 @@
+--- a/examples/notes/find/Notes.ts
++++ b/examples/notes/find/Notes.ts
+@@ -40,2 +40,5 @@
+-    const search = ({ text }: typeof Text.Type) =>
+-      Effect.map(notes.get, all => all.filter(note => note.text.includes(text)))
++    const search = Effect.fn(function* ({ text }: typeof Text.Type) {
++      const matches = (yield* notes.get).filter(note => note.text.includes(text))
++      for (const note of matches) yield* emit("saved", note)
++      return matches
++    })
