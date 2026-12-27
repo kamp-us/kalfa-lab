@@ -1,5 +1,9 @@
 # Kalfa Lab
 
+## Check tea before implementation
+
+Check `npm view @kampus/tea@latest version dist.integrity --prefer-online` before basing a new implementation on tea. Use the latest published npm release, pin it in the package and lockfile, and verify the packed consumer. Recheck recovery when upgrading. Keep historical comparisons pinned so their results can be replayed.
+
 ## Challenge each Program change
 
 Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh check` from the repo root. It includes the separate Save replay test that caught [misplaced recordings](lab/retros/first-six.md). Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.
