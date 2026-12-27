@@ -2,7 +2,7 @@
 
 **Keep the interruption test. Don't apply the patch.** Recording the first read kept the original notes across a restart. It also put their text in the notebook journal **before** Policy accepted the import. The [current rejection test](../../packages/program/test/initializers.test.ts) expects that journal not to contain `cart`.
 
-Run `sh experiments/first-read/run` from the root (Node 26, pnpm 12, `patch`). This is separate from `sh check`. It builds two temporary tarballs from the same locked inputs. [Current Notes import](../../packages/program/test/Import.ts) · [Disposable change](source.patch) · [Prediction](prediction.md) · [Parent checks](check.mjs) · [Child process](attempt.ts)
+Run `sh experiments/first-read/run` from the root (Node 26, pnpm 12, `patch`, Git history through [the last pre-Tool Program](https://github.com/kamp-us/kalfa-lab/commit/c6088ab631834c9dcc853c975c0434c3f9f959d8)). The [current Tool example](../../lab/tool/README.md) is separate. This is separate from `sh check`. It builds two temporary tarballs from the same locked inputs. [Current Notes import](../../packages/program/test/Import.ts) · [Disposable change](source.patch) · [Prediction](prediction.md) · [Parent checks](check.mjs) · [Child process](attempt.ts)
 
 ## What the caller got
 

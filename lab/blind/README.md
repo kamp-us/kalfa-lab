@@ -16,6 +16,8 @@ The [assignment and prediction](https://github.com/kamp-us/kalfa-lab/commit/42b2
 
 ## Replay locally
 
+Calibration runs on the current Program. For a file submission or offline rehearsal, use [the pre-Tool checkout](https://github.com/kamp-us/kalfa-lab/tree/c6088ab631834c9dcc853c975c0434c3f9f959d8). Those modes reject changes to the original Program source, including the addition of creation Tools.
+
 ```sh
 sh lab/run blind                   # Controls and baseline, also in sh check
 sh lab/run blind /tmp/answer.json  # One JSON submission, never code

@@ -4,7 +4,7 @@ Build `@kalfa/program` here first. The [previous comparison](../../experiments/n
 
 Run `sh packages/program/run` from the lab root with Node 26 and pnpm 12. The runner packs just this package and removes the build folder before it checks and runs Notes. It reuses the build dependencies, so this checks the packed exports, not a fresh consumer install. The first run gave `7`, `InvalidNote`, `8`. A second reader saw both notes, and a new host on the same in-memory journal did too.
 
-The [tea machine](src/internal/machine.ts) takes an operation directly. A tea command runs the [Effect handler](src/internal/execute.ts). Its result carries either the declared refusal, or the checked answer with writes and events. Tea owns the journal, outstanding commands, checkpoints and recovery. The [test host](src/lab.ts) supplies clients and looks up answers. This first slice supports one writer and argument-free programs. No Tools, transport or migration.
+The [tea machine](src/internal/machine.ts) takes an operation directly. A tea command runs the [Effect handler](src/internal/execute.ts). Its result carries either the declared refusal, or the checked answer with writes and events. Tea owns the journal, outstanding commands, checkpoints and recovery. The [test host](src/lab.ts) supplies clients and looks up answers. This first slice supports one writer and argument-free programs. The Lab host can [recover one Tool read during creation](../../lab/tool/README.md). No operation Tools, transport or migration.
 
 ## Can missing Save stop an import?
 
