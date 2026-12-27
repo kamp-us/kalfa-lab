@@ -45,11 +45,22 @@ For the next new feature, Undo, prepare a button for edit 41, make edit 42, then
 
 Use Node 26 and pnpm 12. Export each pinned revision into a separate empty directory with `git archive <revision> | tar -x -C <directory>`. Run the original first, then repeat after changing only the indicated line in the disposable copy.
 
-1. At `fefafd2`, remove `entry?.trial === key &&` from `lab/save/run.ts`. Run the three commands in the table above.
+1. At `fefafd2`, replace `entry?.trial === key && entry.step === index + 1` with `entry?.step === index + 1` in `lab/save/run.ts`. Run the three commands in the table above.
 2. At `e2fd36e`, save this input as `plan.json` at the root of the copy. In `packages/program/src/lab.ts`, replace `return answer.ok ? value : yield* Effect.fail(value)` with `return answer.ok && !/^\d+$/.test(id) ? value : yield* Effect.fail(value)`. Compare `sh packages/program/run` and `sh lab/run eval plan.json` before and after. The grader reports `gated`, `swapped` and `latest` on both. The package goes from 20 passing tests to 19 passing and one failing.
 
 ```json
 {"events":false,"outputs":false,"calls":[["007","milk"],["7","milk"],["007","milk"]],"expect":[{"id":7,"text":"milk"},{"id":8,"text":"milk"},{"id":7,"text":"milk"}]}
+```
+
+To check the merge results from a checkout with full history, run this separately. It compares each merge with what Git produces from the same two parents. The count shows how many files differ from the PR branch alone. This check cannot tell you whether anyone reviewed those files.
+
+```sh
+for merge in $(git rev-list --merges --first-parent -n 6 fefafd2); do
+  tree=$(git merge-tree --write-tree "$merge^1" "$merge^2") || exit 1
+  test "$tree" = "$(git rev-parse "$merge^{tree}")" || exit 1
+  printf '%s: ' "$merge"
+  git diff --name-only "$merge^2" "$merge" | wc -l
+done
 ```
 
 ## What six merges don't prove
