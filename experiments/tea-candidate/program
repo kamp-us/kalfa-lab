@@ -46,12 +46,15 @@ for version in pair triple; do
   )
 done
 # Same temporary three-position host, different author. Don't change the fixed trial.
-mkdir triple/conditional
-cp "$here/../conditional-read/attempt.ts" "$here/../conditional-read/check.mjs" triple/conditional/
-(
-  cd triple/conditional &&
-    ../node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext --skipLibCheck --types node --noEmit attempt.ts &&
-    node check.mjs
-)
+for trial in conditional-read remember-preview; do
+  mkdir "triple/$trial"
+  cp "$here/../$trial/attempt.ts" "$here/../$trial/check.mjs" "triple/$trial/"
+  cp "$here/../conditional-read/journal.mjs" "triple/$trial/"
+  (
+    cd "triple/$trial" &&
+      ../node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext --skipLibCheck --types node --noEmit attempt.ts &&
+      node check.mjs
+  )
+done
 cd single
 sh "$pkg/check-consumer"
