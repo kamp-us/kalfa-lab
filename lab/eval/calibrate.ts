@@ -11,11 +11,13 @@ const all = ["gated", "swapped", "latest"]
 
 export async function calibrate() {
   // Same payload, wrong outcome. Even a correct proposal can't grade this reference.
-  const [saved, conflict, retry] = expected([["007", "milk"], ["007", "tea"], ["007", "milk"]])
-  assert.throws(() => referenceReply(Result.fail(seven), saved!), /reference Save outcome/)
-  assert.throws(() => referenceReply(Result.succeed({ _tag: "RequestConflict", id: "007" }), conflict!), /reference Save outcome/)
-  assert.throws(() => referenceReply(Result.fail(seven), retry!), /reference Save outcome/)
-  console.log("Rejected the right replies delivered as the wrong outcome.")
+  const [saved, conflict, invalid] = expected([["007", "milk"], ["007", "tea"], ["7", " "]])
+  assert(saved && conflict && invalid)
+  assert.throws(() => referenceReply(Result.fail(seven), saved), /reference Save outcome/)
+  assert.throws(() => referenceReply(Result.succeed(conflict.reply), conflict), /reference Save outcome/)
+  assert.throws(() => referenceReply(Result.succeed(invalid.reply), invalid), /reference Save outcome/)
+  assert.throws(() => referenceReply(Result.succeed(eight), saved), assert.AssertionError)
+  console.log("Rejected wrong outcomes and a wrong note before scoring.")
 
   for (const events of [true, false]) for (const outputs of [true, false]) {
     const result = await grade(JSON.stringify({ ...silent, events, outputs }))

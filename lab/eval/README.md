@@ -7,7 +7,24 @@ sh lab/run eval                  # Handwritten checks, no model or Squad depende
 sh lab/run eval /tmp/answer.json # Grade one answer as data. Nothing in it executes.
 ```
 
-The worker supplies three calls and their expected replies. The notebook reopens before the third. The [grader](grade.ts) runs the plan on the packed Program, compares actual caller replies with the [independent Save rule](../save/rules.ts), and checks the applied writes and events in tea. A broken reference, missing evidence or timeout stops the run. An invalid plan earns no credit. An expectation that rejects the original or a copy with reordered fields is a false alarm, even if it would reject every broken version too.
+The worker supplies three calls and their expected replies. The notebook reopens before the third. The [grader](grade.ts) runs the plan on the packed Program, compares actual caller replies with the [independent Save rule](../save/rules.ts), and checks the applied writes and events in tea. A mismatch in the checked outcomes, replies, writes or events stops the run before scoring. So does a timeout. An invalid plan earns no credit. An expectation that rejects the original or a copy with reordered fields is a false alarm, even if it would reject every broken version too.
+
+## When a correct note is still a failed Save
+
+The [retro](../retros/first-six.md) found that the old grader accepted note 7 even when the caller received it **as an error**. The [Save comparison](../save/observe.ts) already kept the distinction. The grader had its own code that discarded it. The [new check](grade.ts) compares each Effect result with the independent rule before converting it to a worker reply. A bad reference stops the run. It does not count against the worker.
+
+I changed only what the packed host returned, leaving the notes and events alone. Each row used a fresh copy. The old grader here is [the draft combined with main](https://github.com/kamp-us/kalfa-lab/commit/736d69c2740430cf4248eed9e9a4c6fedf81bed5), before this fix.
+
+| Planted change | Old grader | New grader |
+| --- | --- | --- |
+| Numeric IDs return the saved note as an error | Scored 3/3 | Stopped, no score |
+| Only the retry after reopen returns the saved note as an error | Scored 3/3 | Stopped, no score |
+| Only the retry after reopen returns `InvalidNote` as a success | Scored 0/3 | Stopped, no score |
+| A changed request returns `RequestConflict` as a success | Scored 0/3 | Stopped, no score |
+
+For the first two rows use the [numeric plan](../retros/first-six.md#how-to-repeat-the-two-challenges). For the last two use `refused` in [calibrate.ts](calibrate.ts). The unchanged host still scores 3/3 and 0/3 respectively. Both are legitimate scores. Neither measures a model.
+
+To reproduce the first row on either revision, export it into an empty directory. In `packages/program/src/lab.ts`, replace `return known.ok ? value : yield* Effect.fail(value)` with `return known.ok && !/^\d+$/.test(id) ? value : yield* Effect.fail(value)`. Run `sh lab/run eval plan.json` with the numeric plan. The fixed command exits 1 with `Wrong reference Save outcome`. `sh check` includes the [smaller regression cases](calibrate.ts) without modifying Program.
 
 ## The first prediction was wrong
 
@@ -15,7 +32,7 @@ The [prediction](prediction.md) said that making the stored reply depend on `sav
 
 Then I [kept the handler's own reply but stored null if no event arrived](gate.patch). The caller gets `ReplyUnreadable` in that case. All 19 original tests, both restart probes and both Lab comparisons passed. The old no-output check still emits events. This is a hole in the tests, not a bug found in Program.
 
-[The new package test](../../packages/program/test/consumer.test.ts) turns off both declarations. A and B each save milk. Reopen, then repeat A. The real package returns 7, 8, 7 and records two calls and no events. The second planted version fails on A with `ReplyUnreadable`, 19/20 tests pass. No changes to Program or the author files.
+[The new package test](../../packages/program/test/consumer.test.ts) turns off both declarations. A and B each save milk. Reopen, then repeat A. The real package returns 7, 8, 7 and records two calls and no events. The second planted version fails on A with `ReplyUnreadable` (19/20 tests passed on the [original draft](https://github.com/kamp-us/kalfa-lab/commit/e06de68f2fee285a7fcf40aa6709f50b49e9037d)). No changes to Program or the author files.
 
 Reproduce from the PR checkout. Use a fresh directory each time. First use `event.patch`, then `gate.patch`. To see the new check fail, use `gate.patch` with `ref=HEAD` and run the package suite first.
 
@@ -37,7 +54,7 @@ This is a handwritten answer, not part of any prompt:
 {"events":false,"outputs":false,"calls":[["a","milk"],["b","milk"],["a","milk"]],"expect":[{"id":7,"text":"milk"},{"id":8,"text":"milk"},{"id":7,"text":"milk"}]}
 ```
 
-After checking the real notebook, replay its replies through five local delivery variants. The original and reordered copy must pass. Then count differences for three planted mistakes. These are **simulated deliveries**, not five Program builds or a network. Only the two patches above were also tried inside Program.
+After checking the real notebook, replay its replies through five local delivery variants. The original and reordered copy must pass. Then count differences for three planted mistakes. These are **simulated deliveries**, not five Program builds or a network. The two event patches above test real changes inside Program. The four outcome changes separately test whether the grader rejects a broken reference.
 
 | Same calls, same assertions | Require event | Swap first two distinct successes | Third call gets latest instead of first |
 | --- | --- | --- | --- |

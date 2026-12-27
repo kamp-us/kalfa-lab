@@ -20,7 +20,9 @@ const Plan = Schema.Struct({
 type Plan = typeof Plan.Type
 const decode = Schema.decodeUnknownSync(Plan, { onExcessProperty: "error" })
 
+// Check the Effect outcome before reducing a result to the worker's reply format.
 export function referenceReply<A, E>(result: Result.Result<A, E>, want: Observation) {
+  assert.equal(result._tag, want.outcome, `Wrong reference Save outcome: expected ${want.outcome}, got ${result._tag}`)
   const value = Result.isSuccess(result) ? result.success : result.failure
   assert.deepEqual(value, want.reply)
   return structuredClone(value)
@@ -55,7 +57,7 @@ async function observe(plan: Plan) {
     return [...start, ...yield* session(2)]
   }).pipe(Effect.timeout("5 seconds")))
 
-  // A broken fixture or changed package must not earn a proposal a detection.
+  // Check the order again after joining the two sessions.
   assert.deepEqual(rows, want.map(row => row.reply))
   const log = await journal.read('["Notes","log"]', 0)
   assert.equal(log._tag, "read")
