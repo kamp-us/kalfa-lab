@@ -30,7 +30,7 @@ function checked(program: Declaration, { operations, outputs }: Handlers<Declara
       return [name, handler]
     })),
     outputs: Object.fromEntries(Object.keys(program.outputs).map(name => {
-      const output = Object.hasOwn(outputs, name) && outputs[name]
+      const output = outputs[name]
       if (!Effect.isEffect(output)) throw new TypeError(`Missing output: ${name}`)
       return [name, output]
     })),
@@ -93,8 +93,10 @@ export function open<D extends Declaration & { readonly name: string }, T extend
         const answer = answerFor(stored, pending.id)
         if (answer) return answer
         const { records } = await store.readLog()
-        if (records.some(({ record }) => record._tag === "message" && record.msg._tag === "call" && record.msg.id === pending.id)) {
-          throw new Error("Accepted but not settled")
+        for (const { record } of records) {
+          if (record._tag === "message" && record.msg._tag === "call" && record.msg.id === pending.id) {
+            return record.msg // Its input is known even when the answer isn't.
+          }
         }
         return undefined
       },
@@ -114,22 +116,26 @@ export function open<D extends Declaration & { readonly name: string }, T extend
       const rejected = { _tag: "NotAccepted", id } as const
       if (!validId(id)) return yield* Effect.fail(rejected)
       const conflict = { _tag: "RequestConflict", id } as const
+      // Queue an encoded copy, never the caller's mutable object.
       const input = yield* encode(op.input, data).pipe(Effect.mapError(() => recovering ? conflict : rejected))
-      let answer = answerFor(live.getState(), id)
-      if (!answer && !recovering && !stopped) {
-        const sent = yield* Effect.exit(live.dispatch({ _tag: "call", id, operation, input }, { id }))
-        answer = answerFor(live.getState(), id)
-        if (Exit.isFailure(sent) || !answer) stopped = true
-      }
-      // A closed host can refuse new work, but cannot erase what it already accepted.
-      if (!answer && stopped) answer = yield* afterFailure(pending)
-      if (!answer) return yield* Effect.fail(recovering ? pending : rejected)
-      if (answer.operation !== operation || !same(answer.input, input)) return yield* Effect.fail(conflict)
-      const value = yield* decode(answer.ok ? op.success : op.error, answer.reply).pipe(
-        Effect.mapError(() => ({ _tag: "ReplyUnreadable", id } as const)),
-      )
-      return answer.ok ? value : yield* Effect.fail(value)
-    }).pipe(serial.withPermit, Effect.forkIn(scope, { startImmediately: true }), Effect.flatMap(Fiber.join))
+      const turn = Effect.gen(function* () {
+        let answer = answerFor(live.getState(), id)
+        if (!answer && !recovering && !stopped) {
+          const sent = yield* Effect.exit(live.dispatch({ _tag: "call", id, operation, input }, { id }))
+          answer = answerFor(live.getState(), id)
+          if (Exit.isFailure(sent) || !answer) stopped = true
+        }
+        const known = answer ?? (stopped ? yield* afterFailure(pending) : undefined)
+        if (!known) return yield* Effect.fail(recovering ? pending : rejected)
+        if (known.operation !== operation || !same(known.input, input)) return yield* Effect.fail(conflict)
+        if (!("reply" in known)) return yield* Effect.fail(pending)
+        const value = yield* decode(known.ok ? op.success : op.error, known.reply).pipe(
+          Effect.mapError(() => ({ _tag: "ReplyUnreadable", id } as const)),
+        )
+        return known.ok ? value : yield* Effect.fail(value)
+      })
+      return yield* turn.pipe(serial.withPermit, Effect.forkIn(scope, { startImmediately: true }), Effect.flatMap(Fiber.join))
+    })
     // Object.entries erases each key's relation to its schema. Restore it only at this boundary.
     const methods = (action: Action) => Object.fromEntries(Object.keys(program.operations).map(name =>
       [name, (data: unknown) => call(name, data, action)],

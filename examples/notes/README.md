@@ -43,6 +43,6 @@ The private host returned `OutcomeUnknown` when the notebook accepted Save but t
 
 ## What the first check missed
 
-The first check rejected `needs` but let the declaration grow an optional fifth map, `experimental`. It also failed when only the wording of an error changed. Now the type check compares the complete set of supported keys against the four agreed names. Adding the fifth map fails. Rewording the diagnostic passes.
+The first check rejected `needs` but let the declaration grow an optional fifth map, `experimental`. It also failed when only the wording of an error changed. The simulated draft’s [type check](types.ts) now compares all supported keys against the four agreed names. Adding a fifth map fails. Rewording the diagnostic passes. The [packed comparison](../../experiments/notes-save/packed/contract.ts) rejects `needs` specifically. Its no-output test still emits `saved`, so that test alone does not prove Save works without events.
 
 The [earlier runtime callback](../../experiments/notes-save/ownership/README.md) left a caller waiting when the journal failed. The [packed comparison](../../experiments/notes-save/packed/README.md) uses this author file and reads the original answer from the journal. It tests one writer in memory, not a deployed product.

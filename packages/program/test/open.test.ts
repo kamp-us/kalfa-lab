@@ -60,6 +60,24 @@ test('open stays pending until the initializer completes', () =>
     assert.equal(yield* saveMilk(host.client()), 7)
   })))
 
+test('an inherited output getter works and is read only once', () =>
+  run(Effect.gen(function* () {
+    let reads = 0
+    const setup = Notes.implement(Effect.fn(function* (env) {
+      const h = yield* NotesLive(env)
+      class Outputs {
+        get active() { reads++; return h.outputs.active }
+      }
+      return { operations: h.operations, outputs: new Outputs() }
+    }))
+    const host = yield* open(Notes, setup, memoryJournal({ fenced: true }))
+    const client = host.client()
+    assert.deepEqual(yield* client.outputs.active, [])
+    assert.equal(yield* saveMilk(client), 7)
+    assert.deepEqual(yield* client.outputs.active, [{ id: 7, text: 'milk' }])
+    assert.equal(reads, 1)
+  })))
+
 test('dispatch uses the save function checked before initialization', () =>
   run(Effect.gen(function* () {
     let switched = false

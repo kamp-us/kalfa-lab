@@ -48,6 +48,9 @@ const trial = Effect.fn(function* (mode: "reverse" | "copy" | "swapped") {
   const held = host.held;
   if (missing) {
     assert.deepStrictEqual(held, [{ id: ids[1], kind: "failure", error: expected[1] }]);
+    assert.equal(yield* host.release(held[0]), true);
+    assert.deepStrictEqual(yield* done, [false, true, false]);
+    assert.deepStrictEqual(yield* Effect.flip(calls[1].reply), { _tag: "InvalidNote" });
     console.log("GAP: two commits and two saved events, but only the blank Save has a reply");
     return;
   }

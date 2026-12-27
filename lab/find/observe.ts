@@ -5,21 +5,25 @@ import { open } from "@kalfa/program/lab"
 import { Notes, NotesLive } from "../../examples/notes/find/Notes.ts"
 import type { Delivery, Rows, Stage } from "./challenge.ts"
 
-export type Trial = { text: string; archive: 7 | 8 }
+export type Trial = { readonly pair: string; readonly text: string; readonly archive: 7 | 8 }
 export type Version = { deliver: Delivery; answer?: (matches: Rows) => Rows }
 
 // The receiver numbers every delivery, including unchanged values. A window ends
 // with the receiver's own snapshot, independent of what the recorder retained.
-function reader(initial: Rows) {
-  let current = { sequence: 0, rows: initial }
-  function receive(rows: Rows) {
-    current = { sequence: current.sequence + 1, rows: structuredClone(rows) }
-    return current
+function reader(initial: Rows, run: string) {
+  let current = { sequence: 0, rows: structuredClone(initial) }
+  return (call: Stage, messages: readonly Rows[]) => {
+    const deliveries = messages.map(rows => {
+      current = { sequence: current.sequence + 1, rows: structuredClone(rows) }
+      return { run, call, ...current }
+    })
+    return { run, call, deliveries, end: structuredClone(current) }
   }
-  return (call: Stage, messages: readonly Rows[]) => ({ call, deliveries: messages.map(receive), end: current })
 }
 
-export function observe(trial: Trial, version: Version, search: boolean) {
+export function observe(request: Trial, version: Version, withSearch: boolean) {
+  const trial = { ...request }
+  const run = `${trial.pair}/${withSearch ? "search" : "baseline"}`
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const host = yield* open(Notes, NotesLive, memoryJournal({ fenced: true }))
     const editor = host.client().operations
@@ -28,11 +32,11 @@ export function observe(trial: Trial, version: Version, search: boolean) {
     yield* editor.save({ text: "cart" })
     yield* editor.save({ text: "login" })
     const start = yield* other
-    const receive = reader(start)
+    const receive = reader(start, run)
 
-    // Hold delivery locally, AFTER the actual Find call. Don't block the writer.
+    // Hold delivery locally, AFTER the actual Search call. Don't block the writer.
     const release = yield* Deferred.make<void>()
-    const matches = search ? yield* me.find({ text: trial.text }) : undefined
+    const matches = withSearch ? yield* me.search({ text: trial.text }) : undefined
     const pending = yield* Effect.forkChild(Effect.gen(function* () {
       yield* Deferred.await(release)
       return matches && version.answer ? version.answer(matches) : matches

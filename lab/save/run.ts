@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
-import { parseArgs } from "node:util"
+import { isDeepStrictEqual as same, parseArgs } from "node:util"
 import { compare } from "../compare.ts"
 import { searches, type History } from "./cases.ts"
 import { expected, checks } from "./rules.ts"
@@ -30,10 +30,19 @@ async function trial(group: string, name: Name, history: History) {
   used.add(key)
   const want = expected(history)
   if (!replay) {
-    try { evidence[key] = await observe(history, versions[name]) }
+    try {
+      const rows = await observe(history, versions[name])
+      evidence[key] = rows.map((row, index) => ({ trial: key, step: index + 1, row }))
+    }
     catch (error) { console.error(key, error); evidence[key] = null }
   }
-  const verdict = compare(want, evidence[key], valid, checks)
+  // Equal calls can belong to different versions, or repeat on either side of a restart.
+  // Check the labels here so the rules still see only calls, replies and reader lists.
+  const recording = evidence[key]
+  const rows = Array.isArray(recording) ? recording.map((entry, index) =>
+    entry?.trial === key && entry.step === index + 1 ? entry.row : undefined,
+  ) : undefined
+  const verdict = compare(want, rows, valid, checks)
   if (verdict.kind === "inconclusive") {
     errors.push(`${key}: inconclusive: ${verdict.reason}`)
     return
@@ -85,7 +94,10 @@ for (const fault of Object.keys(witnesses) as (keyof typeof witnesses)[]) {
     const diffs = await trial(`regression/${fault}`, name, witnesses[fault])
     if (name !== fault) continue
     const wrong = diffs?.find(d => d.step === 2 && d.check === "reader")
-    if (!wrong) errors.push(`Did not detect a missing second note for ${fault}`)
+    const firstOnly = expected(witnesses[fault])[0]!.active
+    if (!wrong || !valid(wrong.actual) || !same(wrong.actual.active, firstOnly)) {
+      errors.push(`Did not detect a missing second note for ${fault}`)
+    }
     else console.log(fault, JSON.stringify(wrong.actual))
   }
 }

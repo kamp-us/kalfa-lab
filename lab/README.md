@@ -2,6 +2,8 @@
 
 The [Save experiment](save/results.md) missed three faults. One reduced to two calls: save `milk` as `007`, then save `milk` as `7`. Both calls must create notes. A version that treated IDs as numbers returned the same note twice. [That example now runs in the ordinary package suite](../packages/program/test/consumer.test.ts). The research code stays here.
 
+Run `sh check` from the repo root before review. It runs the package tests, the Lab comparisons and the separate [Save replay test](save/replay.test.mjs) in order. It stops at the first failure. For a faster check while editing, run one part:
+
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does the package still work?
@@ -11,6 +13,8 @@ sh lab/run find           # Just Find, Archive and the second reader
 ```
 
 A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers Save, Find, Archive and reopening. Reader delivery is simulated, not an installed room.
+
+The Find experiment keeps its historical name and command. The Notes operation is `search({ text })`: it returns a list of matches, not a single note.
 
 ## One change, one research question
 
@@ -31,11 +35,14 @@ dir=$(mktemp -d)
 sh lab/run --record "$dir/save.json"
 sh lab/run --replay "$dir/save.json"
 sh lab/run --against d449367ec063fb1e9454fcddd3f2b9c11e410417
+node --test lab/save/replay.test.mjs  # Can misfiled results get credit?
 ```
 
 `--record` and `--replay` apply only to Save. Find checks every pair again after a JSON round trip during the run. `--record` creates a new file. `--replay` checks recorded observations without running Save. Recordings are for local diagnosis, not authenticated evidence. Don't commit scratch recordings. Keep small witnesses as code. Use the same harness revision for recording and replay.
 
 To review a new implementation, run `--against <candidate-commit>` from a **clean checkout of the reference revision**. It takes the candidate's package source, manifest and TypeScript config from local Git. The checks, Notes author file and frozen dependencies come from the reference checkout. A dependency change may need a separate comparison. Use trusted revisions only. This keeps a candidate's edits to its tests out of the comparison. It is not a sandbox or a merge rule.
+
+An observation must identify its trial, position and whether Save succeeded or failed. Use the old revision for older recordings; don't guess missing fields.
 
 ## Where the code lives
 

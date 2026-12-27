@@ -7,7 +7,9 @@ case $#:${1-} in
 esac
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 rev=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
-work=$(mktemp -d "${TMPDIR:-/tmp}/notes-save.XXXXXXXX")
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/notes-save.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 mkdir -p "$work/draft/notes" "$work/draft/search" "$work/draft/patches" "$work/product"

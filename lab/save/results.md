@@ -35,6 +35,22 @@ Run `sh lab/run` from the repo root. Compare `--against 80e6b7a` with `--against
 
 The first comparison needed 216 calls. The corrected comparison and follow-ups needed 267. Building, type-checking and recording that run took about 1.5 seconds with cached dependencies. The harness took about ten minutes to build and check, including one correction to the proposed answer key. This is not a measure of human review time. The first attempt at rerunning the ordinary suite on the altered package omitted the caller file and stopped before testing. The counts above use the complete rerun.
 
+## What review changed about replay
+
+In [the earlier Save review](https://github.com/kamp-us/kalfa-lab/pull/3), sorting two IDs hid which caller received which note. This time we asked if a recording could give credit to the wrong version. The original replay rejected a swap between different calls. It [accepted a swap](https://github.com/kamp-us/kalfa-lab/commit/2ce28e32b075a25fe327522a3a70b31c6c235c1b) between `examples/1/wrongReply` and `examples/1/foldCase`, which ran the same three calls. The handwritten score jumped from 0/3 to 1/3 unseen faults without running a single new Save.
+
+`node --test lab/save/replay.test.mjs` now checks that an untouched replay matches the run and that both misplaced recordings are inconclusive. Each observation carries its trial and position. All 89 original histories matched after removing the new labels. Scores did not change. This catches misplaced records, not someone rewriting both labels and contents. Old unlabeled files must be replayed with the old harness.
+
+## What the independent reviewer still caught
+
+The swap check preserved *whose* answer this was. It didn't preserve whether Save succeeded. In a disposable copy of the host at `6c963ab`, we changed the last line of the call to `return answer.ok && !/^\d+$/.test(id) ? value : yield* Effect.fail(value)`. The Save still wrote the note but returned it as an error. The ordinary `007` test failed. The Lab ran green and wrote a byte-for-byte identical recording. This was a planted host change, not a bug found in the real host.
+
+[The new checks failed first](https://github.com/kamp-us/kalfa-lab/commit/b098fd256328fa538985786326a00ece9873856e). Now the observer saves the actual Effect result tag. Returning a note as an error or an error as a success invalidates the evidence before scoring. The planted version fails the command with `regression/numericKeys/original: inconclusive`. It earns no detection credit. The reviewer also noticed that **any** different list could stand in for a missing second note. A replay with both notes in reverse order used to pass. The three collision cases now require exactly the first note at that step.
+
+All 267 calls, replies and lists matched the earlier recording after removing the new metadata. No extra discoveries. Run `sh lab/run` and `node --test lab/save/replay.test.mjs` for the observer and replay checks. Recheck this distinction in later graders that flatten successful and failed replies.
+
+Next review: if two readers see the same list, can we tell whose delivery we recorded? Don't assume this fix for Save answers that question.
+
 ## What to try next
 
 The full reply caught `leakedId` when the list didn't. In these two searches the second reader did **not** add a distinct detection over full reply equality. Don't declare it universally necessary. For Find, try an implementation that returns the right private reply but changes the other reader's list briefly. That is where a better observer could earn its cost.

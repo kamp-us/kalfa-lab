@@ -10,6 +10,6 @@ export const versions = {
     ? [[{ id: 7, text: "cart" }, { id: 8, text: "login" }], active] : [active] },
   wrongReply: { ...original, answer: () => [] },
   frozen: { deliver: () => [] },
-  // An editor bug, not a Find bug. Both runs go blank during Archive.
+  // An editor bug, not a Search bug. Both runs go blank during Archive.
   editorFlash: { deliver: (stage, active) => stage === "archived" ? [[], active] : [active] },
 } satisfies Record<string, Version>

@@ -30,6 +30,34 @@ A completed import did not read changed files on reopen. A new notebook did. [Lo
 
 That check costs a state lookup when tea hands out the creation command. This experiment saves the whole result, not each read. Until the result survives, retry can read different files. The reader is an ordinary Effect service, not a durable Tool.
 
+## What happens if the program changes while creation is pending?
+
+**Open decision.** The original test removed every initializer. That proves the host notices an empty list, not that it remembers which work it owes. The [replacement probe](test/replacement.ts) uses an in-memory file service with two notes and a policy that always says no. After `PolicyRejected`, try a different implementation of the same Notes declaration, then return to the original. Run `sh packages/program/run --replacement`.
+
+| Replacement | Replacement opens? | Original on return | Original reads on return | Recorded creations |
+| --- | --- | --- | ---: | ---: |
+| No initializers | No | `PolicyRejected` | 2 | 0 |
+| One unrelated initializer | Yes | Empty notebook | 0 | 1 |
+| Two unrelated initializers | Yes | Empty notebook | 0 | 1 |
+
+Each case had one birth. Even matching the original count of two jobs did not protect the unfinished import. This is an all-or-nothing result **within one attempt**, not preservation of the original import across code changes. The probe reports what happens without making it a requirement. We haven't decided whether a replacement may finish an earlier attempt. No production software is involved.
+
+## What did the review catch?
+
+Reading a handler once is enough. I also required outputs to be own properties, which broke a class with a perfectly valid inherited `active` getter. [The regression](https://github.com/kamp-us/kalfa-lab/commit/e9a07034d39fd4299bb53c164e9b21e0f59f401b) failed with `Missing output: active`. The host now reads the getter once, checks that it returned an Effect, and uses that same Effect before and after Save.
+
+I had tested six ways storage could fail during Save, but only one during creation. The [creation tests](test/initializers.test.ts) now interrupt the extra journal read and each side of writing the answer, applying it and confirming delivery. All seven return `StoreFailed` instead of a client. A failure reading state reports `load`; an append failure reports `save`. With no saved answer, retry reads both files and observes the new policy. With a saved answer, it reads neither. Each history ends with one creation answer, one application and one confirmation.
+
+## Can we avoid the extra journal read?
+
+[Can suggested](https://github.com/kamp-us/kalfa-lab/pull/4#discussion_r5063668317) numbering the whole import as answer 1 for new commands. `sh experiments/import-recovery/run` builds a temporary [alternative](../../experiments/import-recovery/numbered.patch) on the same npm tea 0.44.0. It keeps `logState` for old `init` commands. A new `import` command uses `Cmd.answers(ctx)` to save and look up the numbered answer. Both require the final applied cells before opening the notebook.
+
+- A fresh creation used six journal reads with `logState` and two with the numbered answer. Both read the two source files. The alternative passed the seven original initializer tests and five additional write failures. The read failure after birth is specific to `logState`; the alternative never made that read.
+- [The comparison](../../experiments/import-recovery/check.mjs) also uses an in-memory file service to change `cart` to `rice` and forbid the import between attempts. It checks a normal open and six write failures. Old to old, new to new and old to new all kept `cart` without rereading when the answer survived. The new build also passed with checkpoints requested after every applied message. We observed a real checkpoint before reopening after the lost application acknowledgement. This is **one complete answer**. It does not establish that a sequence of partial answers survives a checkpoint while work remains unfinished.
+- As a control, the new handler also tried to read old, unnumbered answers. It reread the sources and hit `PolicyRejected` in four cases: lost answer acknowledgement, before application, lost application acknowledgement and before confirmation. The old answer had survived in all four. Don't change how an existing command records answers in place.
+
+Keep the single `logState` path for this experiment. The alternative saves four journal reads at creation but needs two recovery paths to handle both formats. We haven't measured a user-visible delay. Nothing here decides what a different Notes implementation ought to import.
+
 ## Before the run
 
 The [older fixture](../../experiments/notes-save/fixtures/notes/fixture.ts) collected creation work, including a [second initializer in a library](../../experiments/notes-save/fixtures/notes/policy.ts). It did not check this package's opening path. The [existing missing Save test](test/contract.ts) sees an empty log. That would miss a file read or even a read of the journal.
