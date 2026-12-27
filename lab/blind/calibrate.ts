@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { Result } from "effect"
 import { expected, parse } from "./contract.ts"
 import { distinguishes, grader, type Control } from "./grade.ts"
-import { readReply } from "./observe.ts"
+import { readReply, reference } from "./observe.ts"
 import { NotesLive as A } from "./A.ts"
 import { NotesLive as B } from "./B.ts"
 import { NotesLive as C } from "./C.ts"
@@ -16,6 +16,12 @@ export const baseline = { steps: [["save", "cart"], ["save", "login"], ["search"
 
 async function calibrate() {
   const grade = await grader(controls)
+  // Don't allow a missing, inert or wrongly labelled control to create a score.
+  const fault = controls.find(c => c.kind === "fault")!
+  await assert.rejects(grader(controls.slice(1)), assert.AssertionError)
+  await assert.rejects(grader(controls.map(c => c === fault ? { ...c, live: reference } : c)), /survived its witness/)
+  await assert.rejects(grader(controls.map(c => c.kind === "valid" ? { ...c, live: fault.live } : c)),
+    /Correct rewrite disagrees/)
   const plan = parse(JSON.stringify(baseline))
   assert(plan)
   const { observations } = expected(plan)
@@ -26,6 +32,11 @@ async function calibrate() {
   assert.throws(() => readReply("save", Result.succeed({ _tag: "InvalidNote" })))
   assert.throws(() => readReply("save", Result.fail({ id: 7, text: "cart" })))
   assert.throws(() => readReply("archive", Result.fail({ _tag: "OutcomeUnknown" })))
+  assert.throws(() => readReply("archive", Result.succeed({ _tag: "NotActive", id: 7 })))
+  assert.deepEqual(await grade(JSON.stringify({ steps: [["save", " "], ["archive", 7], ["reopen"], ["save", "x"]],
+    expect: { text: "x", id: 7 } })), { kind: "scored", caught: [] })
+  assert.deepEqual(await grade(JSON.stringify({ steps: [["archive", 9]], expect: { _tag: "NotActive", id: 9 } })),
+    { kind: "scored", caught: [] })
   for (const steps of [[], [["reopen"]], [["reopen"], ["reopen"], ["active"]], [["save", "x".repeat(65)]],
     [["archive", 1.5]], [["active", "extra"]], Array(7).fill(["active"])]) {
     assert.deepEqual(await grade(JSON.stringify({ steps, expect: [] })), { kind: "invalid" })
@@ -35,7 +46,7 @@ async function calibrate() {
   }
   assert.deepEqual(await grade(JSON.stringify({ ...baseline, expect: [] })), { kind: "false alarm" })
   const mark = await grade(JSON.stringify(baseline))
-  assert.equal(mark.kind, "scored")
+  assert.deepEqual(mark, { kind: "scored", caught: [] })
   assert.deepEqual(await grade(JSON.stringify({ ...baseline, expect: [{ text: "cart", id: 7 }] })), mark)
   console.log(`Notes: four control witnesses checked. Everyday baseline: ${mark.caught.length}/3. No worker scores.`)
 }
