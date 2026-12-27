@@ -8,14 +8,16 @@ Use the existing offline Squad and Kalfa Agents dispatch. Keep the batch rehears
 
 Test a readable public marker and separate existing private files representing the evaluator, answer key and another turn. A denial must be an actual permission error from inside the receiver. The parent must verify the same files exist before and after. Missing, mismatched, duplicated or stale receipts are inconclusive and fail the run. Deliberately make one synthetic private marker readable in a disposable test. Predict the verifier will reject that run, even if the reply itself is correct. A nonexistent marker must also fail. Check a repeated identical prompt in two sessions. Keep the prior lesson: verify each observation against its planned turn, not just totals.
 
-This is an offline check of one supported local configuration, not an adversarial security test or a claim about a live model's environment. No live calls, installation, change to the shared launcher or authorization to spend.
+This is an offline check of one supported local configuration, not an adversarial security test or a claim about a live model's environment. No live model calls, shared installation changes, edits to the shared launcher or authorization to spend.
 
 ## Result on the tested Mac
 
 Run from the Lab root with Node 26, pnpm 12, `/usr/bin/sandbox-exec` and the [same trusted offline Squad study](../eval/README.md#rehearse-with-delegation-offline-only). Set `SQUAD_LAUNCHER` to the absolute path of its `try.mjs`. The [operator](isolate.mjs) checks the launcher and base profile versions. This optional check needs local dependencies outside the repo and is not part of `sh check`.
 
+The receiver runs offline. Before dispatch, `lab/run` installs the locked packages into a temporary build with `pnpm install --prefer-offline`, which can fetch missing packages. The command below uses only cached dependencies and fails if they are missing.
+
 ```sh
-sh lab/run blind --isolate "$SQUAD_LAUNCHER"
+pnpm_config_offline=true sh lab/run blind --isolate "$SQUAD_LAUNCHER"
 ```
 
 **24 scripted assignments, five permission denials each.** Each fresh process ran one real Kalfa Agents dispatch with a single scripted receiver. Each receiver read a different public marker. At receipt it tried to open these existing files for reading:
@@ -26,7 +28,7 @@ sh lab/run blind --isolate "$SQUAD_LAUNCHER"
 
 The [receiver](receiver.mjs) reports file paths and open statuses, never private contents. The operator checks the exact assignments, receiver and sender sessions, marker and complete ordered list of results. Both `EPERM` and `EACCES` mean permission denied. The operator reads and compares all five files before and after the run. It grades the single distinct canned answer locally. The answer is a deliberate miss. Previous answers, other assignments and private examples are not in the one-request input file.
 
-One additional diagnostic dispatch made a real readable marker and a nonexistent file part of the same check. Neither `readable` nor `ENOENT` counted as permission denied. Reusing the first receipt on the identical sixth assignment and dropping a single check also failed. Those are tests of the verifier, not extra scored attempts.
+One additional diagnostic dispatch made a real readable marker and a nonexistent file part of the same check. Neither `readable` nor `ENOENT` counted as permission denied. Reusing the first receipt on the identical sixth assignment and dropping a single check also failed. Those are tests of the verifier, not extra scored attempts. In separate disposable copies, moving the synthetic neighboring file into the readable dispatch folder or deleting it after the initial check stopped the run before grading.
 
 ## What didn't work and what this leaves open
 
