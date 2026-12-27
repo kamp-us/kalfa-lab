@@ -23,7 +23,7 @@ export function make<P, A, E, R>(name: string, spec: {
   readonly success: Schema.Codec<A, unknown>
   readonly error: Schema.Codec<E, unknown>
   // Retrying skips execute. Staged writes belong in the initializer itself.
-  readonly execute: (input: P) => Effect.Effect<A, E, R> &
+  readonly execute: (input: NoInfer<P>) => Effect.Effect<NoInfer<A>, NoInfer<E>, R> &
     ([Extract<R, Construction | Announce | Read | Write | CreationTool>] extends [never] ? unknown : never)
 }) {
   if (!name.length) throw new Error("Missing Tool name")

@@ -50,6 +50,12 @@ const start = open(Settings, setup, {
   appendFenced: async (key, rows, expected) => {
     const answer = rows.some(row => JSON.parse(row).record.msg?._tag === "tool_answer")
     if (answer && phase === "before") process.exit(17)
+    if (answer && (phase === "reject" || phase === "lost")) {
+      const lost = phase === "lost"
+      if (lost) assert.equal((await journal.appendFenced(key, rows, expected))._tag, "appended")
+      trace(["append", phase])
+      return { _tag: "journal_io", operation: "append", uncertain: lost, message: phase }
+    }
     const result = await journal.appendFenced(key, rows, expected)
     if (answer && phase === "after" && result._tag === "appended") process.exit(18)
     return result
@@ -66,6 +72,12 @@ const start = open(Settings, setup, {
 )
 
 await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  if (phase === "reject" || phase === "lost") {
+    const error = yield* Effect.flip(start)
+    assert.equal(error._tag, "StoreFailed")
+    assert.equal(error.operation, "save")
+    return
+  }
   if (phase === "deny") {
     const error = yield* Effect.flip(start)
     assert(error instanceof ReadDenied)

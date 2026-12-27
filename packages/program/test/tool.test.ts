@@ -50,6 +50,16 @@ const types = Effect.gen(function* () {
     // @ts-expect-error Tool execution can't stage Program writes
     execute: () => number.set(7),
   })
+  Tool.make("WrongError", {
+    parameters: Schema.String, success: Schema.Int, error: Schema.Never,
+    // @ts-expect-error an executor cannot widen the declared error
+    execute: () => Effect.fail(new Paused()),
+  })
+  Tool.make("WrongSuccess", {
+    parameters: Schema.String, success: Schema.Literal("dark"), error: Schema.Never,
+    // @ts-expect-error an executor cannot widen the declared success
+    execute: () => Effect.succeed("light" as const),
+  })
   const read = Tool.make("Read", {
     parameters: Schema.String, success: Schema.Int, error: Schema.Never,
     execute: value => Effect.succeed(value.length),

@@ -62,6 +62,29 @@ function fixture(t: TestContext) {
   return { source, write, run, inspect, saved, recover }
 }
 
+test("a fresh creation reads once and the next open needs no file", async t => {
+  const { write, recover } = fixture(t)
+  write("dark")
+  await recover([], [read[1], dark], "dark")
+})
+
+for (const cut of ["reject", "lost"]) {
+  test(`Tool append: ${cut}`, async t => {
+    const { write, run, inspect, saved, recover } = fixture(t)
+    write("light")
+    run(cut, [...read, ["append", cut]])
+    write("dark")
+    if (cut === "lost") {
+      const pending = await saved({ _tag: "success", value: "light" })
+      await recover(pending, [["staged", "light"]], "light")
+    } else {
+      const pending = await inspect()
+      assert.deepEqual(pending.map(record).map(row => row._tag), ["birth"])
+      await recover(pending, [read[1], dark], "dark")
+    }
+  })
+}
+
 test("only a saved Tool answer survives; permission and input still matter", async t => {
   const { source, write, run, inspect, saved, recover } = fixture(t)
   run("deny", [deny])
