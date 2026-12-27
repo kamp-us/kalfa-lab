@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/program.patch
++++ b/experiments/tea-candidate/program.patch
+@@ -51 +51 @@
+-+        return yield* Effect.failCause(initFailure)
+++        return yield* Effect.fail(Cause.squash(initFailure) as StoreFailed | Effect.Error<Job<T>>)

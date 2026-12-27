@@ -20,6 +20,8 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 ## Program v1
 
+[Run Program on the packed tea candidate](experiments/tea-candidate/program.md) with `sh experiments/tea-candidate/run --program`. This checks the existing package and the two-read experiment. `sh check` stays on published npm dependencies.
+
 Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/caller.ts). Run `sh packages/program/run` to try [the standalone package](packages/program/README.md). It builds here on Effect and tea, without the product.
 
 [Add Search and Archive](examples/notes/find/Notes.ts) and use `Schema.TaggedError` for domain failures without changing the runtime. Run `sh lab/run find` to try the two-reader case.

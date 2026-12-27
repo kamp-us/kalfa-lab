@@ -62,6 +62,9 @@ for (const lost of [false, true]) {
   test(`second confirmation attempt ${lost ? "lost its acknowledgement" : "never landed"}`, async () => {
     const { journal, start, inspect, calls } = fixture()
     const confirmations: number[] = []
+    // An assertion thrown in the write itself can become the expected StoreFailed.
+    const witnesses: Awaited<ReturnType<typeof inspect>>[] = []
+    const writes: string[] = []
     const cut: FencedJournal = {
       ...journal,
       async appendFenced(key, lines, expected) {
@@ -69,13 +72,9 @@ for (const lost of [false, true]) {
         const confirm = rows.find(r => r._tag === "confirmed")
         if (!confirm) return journal.appendFenced(key, lines, expected)
         confirmations.push(confirm.event.id)
-        const before = await inspect()
         if (confirmations.length === 2) {
-          const answer = before.find(r => r.msg?._tag === "init_ok")
-          assert(answer)
-          assert.deepEqual(answer.msg.cells, { '["title"]': "original" })
-          assert.deepEqual(before.filter(r => r._tag === "applied").map(r => r.sourceId), [answer.id])
-          if (lost) assert.equal((await journal.appendFenced(key, lines, expected))._tag, "appended")
+          witnesses.push(await inspect())
+          if (lost) writes.push((await journal.appendFenced(key, lines, expected))._tag)
         }
         return { _tag: "journal_io", operation: "append", uncertain: lost && confirmations.length === 2, message: "cut" }
       },
@@ -91,7 +90,19 @@ for (const lost of [false, true]) {
       const id = rows[0].owed[0].id
       assert(Number.isSafeInteger(id) && id > 0)
       assert.deepEqual(confirmations, phase === "original" ? [id] : [id, id])
-      assert.deepEqual(rows.filter(r => r._tag === "confirmed").map(r => r.event.id), lost && phase === "retry" ? [id] : [])
+      const landed = lost && phase === "retry"
+      assert.deepEqual(writes, landed ? ["appended"] : [])
+      assert.deepEqual(rows.filter(r => r._tag === "confirmed").map(r => r.event.id), landed ? [id] : [])
+      if (phase === "retry") {
+        assert.equal(witnesses.length, 1)
+        const before = witnesses[0]
+        assert(before)
+        assert.deepEqual(before.map(r => r._tag), ["birth", "message", "applied"])
+        assert.equal(before[1].id, JSON.stringify(["answer", id, 0]))
+        assert.deepEqual(before[1].msg, { _tag: "init_ok", cells: { '["title"]': "original" } })
+        assert.equal(before[2].sourceId, before[1].id)
+        assert.deepEqual(before, landed ? rows.slice(0, -1) : rows)
+      }
     }
     for (const phase of ["finish", "reopen"]) {
       const exit = await start(phase, Effect.void)
