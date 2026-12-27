@@ -28,7 +28,7 @@ save: edits.record("Save", operations.save),
 archive: edits.record("Archive", operations.archive),
 ```
 
-Both approaches passed the same four scenarios each. The library adds code overall for a single consumer. Keep it as an example, not a new Program API. It wraps only operations the author selects. It does not infer which state is safe to reverse. Note IDs and edit IDs advance independently. The two histories use different private storage paths. Do not switch implementations on a running notebook.
+Both approaches passed the same five scenarios each. The library adds code overall for a single consumer. Keep it as an example, not a new Program API. It wraps only operations the author selects. It does not infer which state is safe to reverse. Note IDs and edit IDs advance independently. The two histories use different private storage paths. Do not switch implementations on a running notebook.
 
 **Open choice:** while the draft contains `x`, the old Save button returns `Blocked` and cannot overwrite the draft. Type `x`, erase it, then click: both candidates returned `Undone` and restored `milk`. That compares current contents. A rule that remembers intervening typing would make a different choice. This is about an explicit button, not keyboard Undo. The tests check the data matches the reply without choosing that policy for the user.
 
@@ -40,8 +40,10 @@ Run `sh lab/run desk` from the repo root, or `sh check` for the combined checks.
 | --- | --- |
 | [Read the target again on click](stale-click.patch) | Both implementations undid a later edit. |
 | [Ignore the target in the library](stale-handler.patch) | The library accepted an old button. |
-| [Ignore mismatches only when the latest edit is Save](ignore-new-save.patch) | The Archive example passed. Only the same-label case caught it. |
-| [Copy the request](copied.patch) | Nothing. All eight passed. |
+| [Ignore mismatches only when the latest edit is Save](ignore-new-save.patch) | The Archive example passed. Both same-label cases caught it. |
+| [Copy the request](copied.patch) | Nothing. All ten passed. |
+
+The first eight checks caught a stale click but never ran the second same-label button. Independent review exposed that gap. Save milk, then bread. Run the old button, then the new one. The second must put bread back in the draft and leave milk and pin 7 alone. Always sending edit 41 for Save and always clearing rows on Undo Save both passed the old checks. Both now fail. Two more changes slipped through: moving an Undo event to the earlier draft change, and replaying a blocked result after erasing text without asking Desk again. Checking events per operation and both applied attempts caught them. Each of the four changes failed two of ten tests.
 
 Two other disposable changes reused note 7 or reversed restored rows. Both failed. Removing the four expected compiler errors rejected a bare number, a Draft edit, an absent edit and a client request to restore rows. Brands keep TypeScript callers honest, not untrusted wire data. The first library draft used a schema type that did not guarantee a service-free codec, and the manual comparison needed an explicit `Program.Setup` type for declaration output. Both now typecheck against the packed package.
 

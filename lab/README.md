@@ -7,7 +7,8 @@ Run `sh check` from the repo root before review. It runs the package tests, the 
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does the package still work?
-sh lab/run                # Save, Find and the offline grader checks
+sh lab/run                # Desk, Save, Search and the offline grader checks
+sh lab/run desk           # Handwritten Undo and the library on the same Desk
 sh lab/run eval           # Just the Save test grader, no model calls
 sh lab/run blind          # Check the Notes controls, no model calls
 sh lab/run find           # Just Find, Archive and the second reader
@@ -30,6 +31,8 @@ The Find experiment keeps its historical name and command. The Notes operation i
 [Save test grader](eval/README.md). A planted version that needed an event before delivering the handler's answer passed 19 package tests. The test without events caught it. Handwritten cases calibrate the grader, not a model. The optional Delegation rehearsal uses scripted replies only.
 
 [Blind Notes preparation](blind/README.md). A worker chooses a sequence and a last result to check. The everyday example caught 0/3 hidden mistakes. That's a baseline, not a worker score. Keep this repo away from study participants.
+
+[Desk Undo](desk/README.md). Two buttons can say Undo Save but refer to different edits. Compare handwritten history with an ordinary library using the same button, Notes handlers and journal checks.
 
 ## Reproduce a run
 

@@ -18,6 +18,8 @@ Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/call
 
 [Add Search and Archive](examples/notes/find/Notes.ts) without changing the Save body or the runtime. Run `sh lab/run find` to try the two-reader case.
 
+[Compose Notes and a draft in Desk](examples/desk/Desk.ts). Can an old Undo Save button accidentally undo someone else's edit? Run `sh lab/run desk` to [compare handwritten history and a library](lab/desk/README.md).
+
 ### Earlier comparisons
 
 [Run Notes on a patched product build](experiments/notes-save/packed/README.md). The same two files fail on the original package and work on a private build. Six storage failures show when Save can safely answer.

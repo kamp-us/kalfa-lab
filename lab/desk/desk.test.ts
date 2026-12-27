@@ -41,6 +41,26 @@ const saveMilk = Effect.fn(function* (client: Client) {
   return yield* button(client, "Undo Save")
 })
 
+// Match each successful answer to its call and application before inspecting effects.
+async function committed(journal: ReturnType<typeof memoryJournal>, plan: string[]) {
+  const log = await journal.read('["Desk","log"]', 0)
+  assert.equal(log._tag, "read")
+  const records = log.entries.map(e => JSON.parse(e.record).record)
+  const calls = records.filter(r => r.msg?._tag === "call").map(r => r.msg)
+  const answers = records.filter(r => r.msg?._tag === "step_ok" || r.msg?._tag === "step_err")
+  assert.deepEqual(calls.map(c => c.operation), plan)
+  assert.equal(new Set(calls.map(c => c.id)).size, plan.length)
+  assert.equal(answers.length, plan.length)
+  return answers.map((a, i) => {
+    const { id, operation, input } = a.msg.cmd
+    assert.equal(a.msg._tag, "step_ok")
+    assert.deepEqual({ id, operation, input },
+      { id: calls[i].id, operation: calls[i].operation, input: calls[i].input })
+    assert.equal(records.filter(r => r._tag === "applied" && r.sourceId === a.id).length, 1)
+    return a.msg
+  })
+}
+
 for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const) {
   test(`${name}: a held Undo Save cannot undo someone else's Archive`, async () => {
     const journal = memoryJournal({ fenced: true })
@@ -58,21 +78,38 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       assert.equal(yield* fresh.run, "Undone")
       assert.deepEqual(yield* Effect.all(other.outputs), { ...saved, draft: "new draft", nextInNotes: empty })
     }))
-    const log = await journal.read('["Desk","log"]', 0)
-    assert.equal(log._tag, "read")
-    const records = log.entries.map(e => JSON.parse(e.record).record)
-    const calls = records.filter(r => r.msg?._tag === "call").map(r => r.msg)
-    const answers = records.filter(r => r.msg?._tag === "step_ok")
-    assert.deepEqual(calls.map(c => c.operation), ["type", "save", "archive", "undoNotes", "type", "undoNotes"])
-    assert.deepEqual(calls.filter(c => c.operation === "undoNotes").map(c => c.input), [{ edit: 41 }, { edit: 42 }])
-    assert.deepEqual(answers.map(a => a.msg.cmd.id), calls.map(c => c.id))
-    for (const a of answers) assert.equal(records.filter(r => r._tag === "applied" && r.sourceId === a.id).length, 1)
-    assert.deepEqual(answers[3].msg.value, { reply: "Changed", events: [], writes: {} })
-    assert.deepEqual(answers.flatMap(a => a.msg.value.events), [
-      { _tag: "event", name: "saved", data: milk },
-      { _tag: "event", name: "archived", data: { id: 7 } },
-      { _tag: "event", name: "undone", data: { edit: 42 } },
+    const answers = await committed(journal, ["type", "save", "archive", "undoNotes", "type", "undoNotes"])
+    assert.deepEqual(answers[3].cmd.input, { edit: 41 })
+    assert.deepEqual(answers[5].cmd.input, { edit: 42 })
+    assert.deepEqual(answers[3].value, { reply: "Changed", events: [], writes: {} })
+    assert.deepEqual(answers.map(a => a.value.events), [
+      [], [{ _tag: "event", name: "saved", data: milk }],
+      [{ _tag: "event", name: "archived", data: { id: 7 } }],
+      [], [], [{ _tag: "event", name: "undone", data: { edit: 42 } }],
     ])
+  })
+
+  test(`${name}: the second Undo Save puts bread back in the draft and keeps milk`, async () => {
+    const journal = memoryJournal({ fenced: true })
+    await run(Effect.gen(function* () {
+      const host = yield* open(Desk, setup, journal)
+      const me = host.client(), other = host.client()
+      const first = yield* saveMilk(me)
+      yield* other.operations.type("bread")
+      const bread = { id: 8, text: "bread" }
+      assert.deepEqual(yield* other.operations.save(), bread)
+      const second = yield* button(me, "Undo Save")
+      assert.equal(yield* first.run, "Changed")
+      assert.deepEqual(yield* Effect.all(other.outputs), {
+        active: [milk, bread], pins: [7, 8], draft: "", nextInNotes: ready("Save", 42),
+      })
+      assert.equal(yield* second.run, "Undone", "second button did not select edit 42")
+      assert.deepEqual(yield* Effect.all(other.outputs), { ...saved, draft: "bread", nextInNotes: empty })
+    }))
+    const answers = await committed(journal, ["type", "save", "type", "save", "undoNotes", "undoNotes"])
+    assert.deepEqual(answers.slice(4).map(a => a.cmd.input), [{ edit: 41 }, { edit: 42 }])
+    assert.deepEqual(answers[4].value, { reply: "Changed", events: [], writes: {} })
+    assert.deepEqual(answers[5].value.events, [{ _tag: "event", name: "undone", data: { edit: 42 } }])
   })
 
   test(`${name}: a retry recovers Undone, a new click on the same edit is Changed`, async () => {
@@ -129,7 +166,7 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
 
   test(`${name}: a newer draft blocks an old Undo Save without losing the draft`, async () => {
     const journal = memoryJournal({ fenced: true })
-    await run(Effect.gen(function* () {
+    const observed = await run(Effect.gen(function* () {
       const host = yield* open(Desk, setup, journal)
       const me = host.client(), other = host.client()
       const held = yield* saveMilk(me)
@@ -151,12 +188,14 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
         assert.deepEqual(view.pins, [7])
         assert.equal(view.draft, "")
       }
+      return result
     }))
-    const log = await journal.read('["Desk","log"]', 0)
-    assert.equal(log._tag, "read")
-    const attempts = log.entries.map(e => JSON.parse(e.record).record.msg)
-      .filter(m => m?._tag === "step_ok" && m.cmd.operation === "undoNotes")
-    assert.deepEqual(attempts[0].value, { reply: "Blocked", events: [], writes: {} })
+    const answers = await committed(journal, ["type", "save", "type", "undoNotes", "type", "undoNotes"])
+    assert.deepEqual([answers[3].cmd.input, answers[5].cmd.input], [{ edit: 41 }, { edit: 41 }])
+    assert.deepEqual(answers[3].value, { reply: "Blocked", events: [], writes: {} })
+    assert.equal(answers[5].value.reply, observed)
+    assert.deepEqual(answers[5].value.events, observed === "Undone"
+      ? [{ _tag: "event", name: "undone", data: { edit: 41 } }] : [])
   })
 
   test(`${name}: Undo Archive restores the original order and matching pins after reopen`, async () => {
