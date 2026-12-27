@@ -1,0 +1,10 @@
+--- a/examples/desk/button.ts
++++ b/examples/desk/button.ts
+@@ -12 +12,3 @@
+-    archive: (id: number) => Effect.map(desk.operations.archive({ id }), target => ({
++    archive: (id: number) => Effect.map(desk.operations.archive({ id }), target => {
++      draft = ""
++      return ({
+@@ -16 +18 @@
+-    })),
++    }) }),

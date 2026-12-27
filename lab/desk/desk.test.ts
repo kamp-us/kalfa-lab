@@ -96,10 +96,11 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       assert.deepEqual(yield* read(), before)
       assert.deepEqual(Object.keys(host.client().outputs), ["active"])
       assert.deepEqual(yield* me.submit(), milk)
+      me.type("tea")
       const button = yield* me.archive(7)
+      assert.deepEqual([me.text(), other.text()], ["tea", "bread"], "Archive changed a draft")
       assert.deepEqual([button.message, button.label], ["Note archived", "Undo"])
       assert.deepEqual(yield* host.client().outputs.active, [])
-      me.type("tea")
       assert.deepEqual(yield* other.submit(), bread)
       other.type("unsubmitted")
       assert.deepEqual(yield* button.run, milk)
@@ -109,6 +110,26 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       assert.deepEqual(yield* host.client().outputs.active, [milk, bread, tea])
     }))
     await verify(journal, [save(milk), archive(7, 41), save(bread), undo(41, milk), save(tea)])
+  })
+
+  test(`${name}: archive the middle note and restore it between its neighbors`, async () => {
+    const journal = memoryJournal({ fenced: true })
+    const bread = { id: 8, text: "bread" }, tea = { id: 9, text: "tea" }
+    await run(Effect.gen(function* () {
+      const host = yield* open(Desk, setup, journal)
+      const reader = host.client(), me = editor(host.client())
+      for (const note of [milk, bread, tea]) {
+        me.type(note.text)
+        assert.deepEqual(yield* me.submit(), note)
+      }
+      const message = yield* me.archive(8)
+      assert.deepEqual(yield* reader.outputs.active, [milk, tea])
+      assert.deepEqual(yield* message.run, bread, "Undo returned the wrong archived note")
+      assert.deepEqual(yield* reader.outputs.active, [milk, bread, tea])
+      assert.deepEqual(yield* reader.operations.search({ text: "bread" }), [bread])
+    }))
+    await verify(journal, [save(milk), save(bread), save(tea), archive(8, 41), undo(41, bread),
+      ["search", { text: "bread" }, [bread], []]])
   })
 
   for (const order of ["first", "last"]) {
