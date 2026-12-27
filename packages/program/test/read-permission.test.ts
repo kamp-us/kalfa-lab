@@ -32,7 +32,8 @@ function fixture(t: TestContext) {
   const inspect = async () => {
     const log = await journal.read('["Notes","log"]', 0)
     assert.equal(log._tag, "read")
-    return log.entries.map(entry => JSON.parse(entry.record).record)
+    // Keep the full entries: text outside the decoded record would otherwise go unnoticed.
+    return log.entries.map(entry => entry.record)
   }
   const attempt = (allow: boolean) => {
     trace.length = 0
@@ -54,7 +55,8 @@ function fixture(t: TestContext) {
   const refuse = (allow: boolean) => Effect.runPromise(Effect.scoped(Effect.flip(attempt(allow))))
   const active = (allow: boolean) => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const host = yield* attempt(allow)
-    const rows = yield* Effect.promise(inspect)
+    const log = yield* Effect.promise(inspect)
+    const rows = log.map(line => JSON.parse(line).record)
     const answers = rows.filter(r => r.msg?._tag === "init_ok")
     assert.equal(answers.length, 1)
     const command = rows[0].owed[0].id
@@ -86,9 +88,10 @@ test("a refused read and a rejected import leave the same pending creation, but 
   write("policy.md", "allow")
   denied(await refuse(false))
   const pending = await inspect()
-  assert.deepEqual(pending.map(r => r._tag), ["birth"])
-  assert.equal(pending[0].state.cells, null)
-  const [{ state, owed }] = pending
+  assert.equal(pending.length, 1)
+  const { _tag, state, owed } = JSON.parse(pending[0]!).record
+  assert.equal(_tag, "birth")
+  assert.equal(state.cells, null)
   assert(typeof state.notebook === "string" && state.notebook.length > 0)
   assert.equal(owed.length, 1)
   assert(Number.isSafeInteger(owed[0].id))
@@ -111,7 +114,7 @@ test("a refused read and a rejected import leave the same pending creation, but 
   assert.deepEqual(await active(true), rice)
   assert.deepEqual(trace, [...reads, "policy allow"])
   const completed = await inspect()
-  assert.deepEqual(completed.filter(r => r._tag === "birth"), pending)
+  assert.deepEqual(completed.filter(line => JSON.parse(line).record._tag === "birth"), pending)
   assert.doesNotMatch(JSON.stringify(completed), /cart|login/)
 
   // Creation is over. This is not an access check on a live notebook.
