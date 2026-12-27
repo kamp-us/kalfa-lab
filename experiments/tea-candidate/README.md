@@ -1,6 +1,8 @@
 # Both saved answers came back on the proposed tea fix
 
-[Latest comparison: apply the first answer before queuing updates](distance.md). With 512 later checkpoints, the restart after `bread` received 1,037 entries even with `milk` next to its application.
+[Time to the first usable Watch result](watch.md). Run `sh experiments/tea-candidate/run --watch` for a local replay with default checkpoint settings and 266 file changes from this repository.
+
+[Apply the first answer before queuing updates](distance.md). With 512 later checkpoints, the restart after `bread` received 1,037 entries even with `milk` next to its application.
 
 [Earlier comparison: updates queued between the answers](pending.md). All answers still returned. With 512 queued updates the second restart received 1,549 entries instead of 13, including repeats.
 

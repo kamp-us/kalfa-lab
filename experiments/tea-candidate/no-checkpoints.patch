@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/watch.ts
++++ b/experiments/tea-candidate/watch.ts
+@@ -36 +36 @@
+-  key: "Watch", fenced: true,
++  key: "Watch", fenced: true, snapshotEvery: 5000,

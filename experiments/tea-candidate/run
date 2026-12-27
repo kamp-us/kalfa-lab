@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
-[ "$#" = 0 ] || exit 2
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+case "$#:${1:-}" in
+  0:) ;;
+  1:--watch|2:--watch) lab=$(CDPATH='' cd -- "${2:-$here}" && pwd) ;;
+  *) echo 'usage: sh experiments/tea-candidate/run [--watch [lab-checkout]]' >&2; exit 2 ;;
+esac
 TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
 export TMPDIR
 work=$(mktemp -d "$TMPDIR/tea-candidate.XXXXXXXX")
@@ -35,11 +39,22 @@ for (const [file, digest] of Object.entries({
     throw new Error(`Changed PR 19 input: ${file}`)
 }
 JS
-git apply "$here/handler.patch"
 pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
 pnpm add --ignore-scripts --offline --silent ../kampus-tea-0.44.0.tgz
 # The candidate and the published package have the same version string.
 diff -qr "$work/tea/packages/tea/dist" node_modules/@kampus/tea/dist
-node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --module nodenext --target esnext --skipLibCheck --types node --noEmit command.ts history.ts
-node check.mjs
-node history.ts
+check_types() {
+  node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --module nodenext --target esnext --skipLibCheck --types node --noEmit "$@"
+}
+if [ "${1:-}" = --watch ]; then
+  git -C "$lab" log --first-parent --reverse --diff-merges=first-parent --name-only --no-renames --format= \
+    605a11cc610f6e9d8756e8ef6f882a1bc0c913af > changes.txt
+  cp "$here/watch.ts" "$here/time.mjs" .
+  check_types watch.ts
+  node time.mjs
+else
+  git apply "$here/handler.patch"
+  check_types command.ts history.ts
+  node check.mjs
+  node history.ts
+fi

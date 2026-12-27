@@ -1,0 +1,8 @@
+--- a/experiments/tea-candidate/time.mjs
++++ b/experiments/tea-candidate/time.mjs
+@@ -102 +102 @@
+-  cpSync(schedule, cwd, { recursive: true, errorOnExist: true, force: false })
++  cpSync("before", cwd, { recursive: true, errorOnExist: true, force: false })
+@@ -138 +138 @@
+-      const sample = { round, schedule, ...await measure(schedule, round, seeds.get(schedule)) }
++      const sample = { round, schedule, ...await measure(schedule, round, seeds.get("before")) }
