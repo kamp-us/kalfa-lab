@@ -37,9 +37,21 @@ cp "$root/lab/"*.ts "$work/lab/"
 cp "$root/lab/save/"*.ts "$work/lab/save/"
 mkdir "$work/lab/eval"
 cp "$root/lab/eval/"*.ts "$work/lab/eval/"
+blind=''
+if [ "$#" -eq 0 ] || [ "$1" = blind ]; then
+  node "$root/lab/blind/prepare.mjs" "$work"
+  cp "$root/lab/blind/"*.ts "$work/lab/blind/"
+  blind='lab/blind/*.ts'
+fi
 (cd "$work" && node_modules/.bin/tsc --strict --noUncheckedIndexedAccess --target esnext --module nodenext \
   --allowImportingTsExtensions --declaration --emitDeclarationOnly --outDir types --skipLibCheck \
-  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts)
+  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts $blind)
+if [ "${1:-}" = blind ]; then
+  shift
+  [ "$#" -le 1 ] || { echo 'usage: sh lab/run blind [answer.json]' >&2; exit 2; }
+  node "$work/lab/blind/calibrate.ts" "$@"
+  exit 0
+fi
 if [ "${1:-}" = eval ]; then
   shift
   if [ "$#" -eq 2 ] && [ "$1" = --squad ]; then
@@ -60,4 +72,7 @@ else
   if [ "$#" -gt 0 ]; then exit 0; fi
 fi
 node --test "$work/lab/find/"*.test.ts
-if [ "$#" -eq 0 ]; then node "$work/lab/eval/calibrate.ts"; fi
+if [ "$#" -eq 0 ]; then
+  node "$work/lab/eval/calibrate.ts"
+  node "$work/lab/blind/calibrate.ts"
+fi
