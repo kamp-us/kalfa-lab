@@ -27,6 +27,16 @@ export async function calibrate() {
   const repeat = { ...silent, calls: [a, a, a], expect: [seven, seven, seven] }
   assert.deepEqual(await grade(JSON.stringify(repeat)), { kind: "scored", caught: ["gated"] })
   const blank = { _tag: "InvalidNote" }
+  // The first two distinct successes need not be the first two calls.
+  const skip = ["skip", "  "]
+  for (const [calls, expect] of [
+    [[a, skip, b], [seven, blank, eight]],
+    [[skip, a, b], [blank, seven, eight]],
+    [[a, a, b], [seven, seven, eight]],
+  ]) {
+    const plan = { ...silent, events: true, calls, expect }
+    assert.deepEqual(await grade(JSON.stringify(plan)), { kind: "scored", caught: ["swapped"] })
+  }
   const refused = { ...silent, calls: [["a", " "], ["a", "tea"], ["a", " "]],
     expect: [blank, { _tag: "RequestConflict", id: "a" }, blank] }
   assert.deepEqual(await grade(JSON.stringify(refused)), { kind: "scored", caught: [] })
