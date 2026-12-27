@@ -1,0 +1,5 @@
+--- a/experiments/three-reads/attempt.ts
++++ b/experiments/three-reads/attempt.ts
+@@ -36 +36 @@
+-      yield* themes.update(list => [...list, theme])
++      yield* themes.update(list => [...list, position === 3 ? list[0]! : theme])

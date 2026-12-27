@@ -1,0 +1,5 @@
+--- a/experiments/three-reads/attempt.ts
++++ b/experiments/three-reads/attempt.ts
+@@ -58 +58 @@
+-        trace("receipt", receipt._tag)
++        if (phase !== "lost") trace("receipt", receipt._tag)

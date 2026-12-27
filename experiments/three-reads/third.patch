@@ -1,0 +1,19 @@
+--- a/src/internal/tool.ts
++++ b/src/internal/tool.ts
+@@ -54,13 +54,13 @@
+     const answers = Cmd.answers<ToolAnswer>(ctx)
+     if (!answers) throw new Error("Creation needs a logged command")
+-    // Disposable probe: two awaited calls in a fixed order, counted at execution.
++    // Three awaited calls in a fixed order, counted at execution.
+     const lookup = (part: number) => Effect.map(answers.kept(part), result => {
+       appendFileSync("trace", JSON.stringify(["lookup", part, result ?? null]) + "\n")
+       return result
+     })
+-    const saved = [yield* lookup(1), yield* lookup(2)]
++    const saved = [yield* lookup(1), yield* lookup(2), yield* lookup(3)]
+     let used = 0
+     const result = yield* Effect.provideService(create, CreationTool, (name, input, read) => Effect.gen(function* () {
+-      if (used === 2) throw new Error("Unexpected third Tool call")
++      if (used === saved.length) throw new Error("Unexpected fourth Tool call")
+       const kept = saved[used]
+       if (kept !== undefined) {
