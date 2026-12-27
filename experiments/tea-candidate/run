@@ -3,8 +3,8 @@ set -eu
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 case "$#:${1:-}" in
   0:) ;;
-  1:--watch|2:--watch) lab=$(CDPATH='' cd -- "${2:-$here}" && pwd) ;;
-  *) echo 'usage: sh experiments/tea-candidate/run [--watch [lab-checkout]]' >&2; exit 2 ;;
+  1:--watch|2:--watch|1:--catch-up|2:--catch-up) lab=$(CDPATH='' cd -- "${2:-$here}" && pwd) ;;
+  *) echo 'usage: sh experiments/tea-candidate/run [--watch|--catch-up [lab-checkout]]' >&2; exit 2 ;;
 esac
 TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
 export TMPDIR
@@ -46,12 +46,12 @@ diff -qr "$work/tea/packages/tea/dist" node_modules/@kampus/tea/dist
 check_types() {
   node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --module nodenext --target esnext --skipLibCheck --types node --noEmit "$@"
 }
-if [ "${1:-}" = --watch ]; then
+if [ "$#" -gt 0 ]; then
   git -C "$lab" log --first-parent --reverse --diff-merges=first-parent --name-only --no-renames --format= \
     605a11cc610f6e9d8756e8ef6f882a1bc0c913af > changes.txt
   cp "$here/watch.ts" "$here/time.mjs" .
   check_types watch.ts
-  node time.mjs
+  node time.mjs "$1"
 else
   git apply "$here/handler.patch"
   check_types command.ts history.ts
