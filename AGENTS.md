@@ -2,7 +2,7 @@
 
 ## Challenge each Program change
 
-Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh packages/program/run` and `sh lab/run`. Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.
+Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh check` from the repo root. It includes the separate Save replay test that caught [misplaced recordings](lab/retros/first-six.md). Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.
 
 Close the PR description with the result, the smallest case worth keeping, what to discard and the next change it informs. Give the builder a normal regression test for confirmed behavior. Keep generators, scoring and speculative APIs in `lab/`. Never weaken an agreed check to land a fix. Review a change in intent separately. Ask `@cansirin` tea-specific questions on the relevant PR as the lab agent.
 
