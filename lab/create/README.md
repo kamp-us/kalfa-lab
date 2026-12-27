@@ -26,13 +26,21 @@ const request = step === "retry-a" ? retry(file) : begin(file)
 | New directory per delivery | 1 → 2 → 3 | A third notebook |
 | Start directory numbers at 1 but retry from index 0 | 1 → 2 → 3 | A third notebook |
 
-One independent helper supplied both numbered choices before the first run. All six versions had the same budget: three deliveries and one Save. Rows alone distinguished 0/3 planted mistakes, counts 2/3, the destination of the Save 3/3. All three valid versions passed. These are known examples, not discovery scores. A passing suite means each broken version produced the predicted mistake. A missing reply where one was expected, a crash at the wrong point or incomplete evidence fails the run.
+One independent helper supplied both numbered choices before the first run. All six versions had the same budget: three deliveries and one Save. Rows alone distinguished 0/3 planted mistakes, counts 2/3, the destination of the Save 3/3. All three valid versions passed. These are known examples, not discovery scores. A passing suite means each broken version produced the predicted mistake. A missing expected reply, a wrong exit code or a missing notebook record fails the run.
 
 ## What the first check missed
 
-I changed the observation to repeat the confirmation of creation instead of reporting the Save confirmation. All seven tests still passed. Counting confirmations missed which command was confirmed. The test now compares command IDs. In a disposable checkout run `git apply --unidiff-zero lab/create/confirmation.patch` then `sh lab/run create`. The six delivery cases should fail on the confirmation check. This changes the observer, not tea.
+I changed the observation to repeat the confirmation of creation instead of reporting the Save confirmation. All seven tests still passed. Counting confirmations missed which command was confirmed. The test now compares command IDs. In a disposable checkout run `git apply --unidiff-zero lab/create/confirmation.patch` then `sh lab/run create`. All twelve delivery cases should fail on the confirmation check. This changes the observer, not tea.
 
 Other disposable edits hid the Save, reported A as the destination while writing to B, and sent a new request instead of retrying. Each failed. Reversing directory enumeration still passed. These checks concern accidental mistakes, not fabricated journals.
+
+## What about B’s first client?
+
+I tried creating B correctly but handing its caller a client for A. The independent reviewer identified the same gap. All seven original tests passed. The identical list said nothing about where B’s caller could write. Now each route also gets a separate two-delivery run that saves through B’s first client. The edit must land only in B. That catches the substitution in all six versions without making the original retry comparison easier.
+
+I also delayed saving the caller’s request until after opening the notebook. The original tests passed. The caller now checks the file immediately before sending. A first attempt to replant this mistake put the write just **before** sending, which correctly passed. Moving it after the open failed all twelve exchanges that test delivery.
+
+The reviewer found another gap: removing both Save IDs let two missing values compare equal. That passed the old seven tests. The current check requires a nonempty request ID before comparing it with the answer. Removing both now fails all twelve delivery cases. The thirteenth test checks missing, corrupt and already-used caller files.
 
 ## Limits and next case
 

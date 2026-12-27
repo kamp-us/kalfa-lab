@@ -41,18 +41,21 @@ async function inspect(root: string) {
     const creation = messages.filter(r => r.msg._tag === "init_ok")
     assert.equal(creation.length, 1)
     assert.deepEqual(creation[0].msg.cells['["notes"]'], imported)
-    for (const message of messages) {
-      assert.equal(rows.filter(r => r._tag === "applied" && r.sourceId === message.id).length, 1)
-    }
+    const messageIds = messages.map(message => message.id)
+    assert(messageIds.every(id => typeof id === "string" && id.length > 0))
+    assert.equal(new Set(messageIds).size, messageIds.length)
+    assert.deepEqual(rows.filter(r => r._tag === "applied").map(r => r.sourceId), messageIds)
     const calls = messages.filter(r => r.msg._tag === "call")
     const answers = messages.filter(r => r.msg._tag === "step_ok")
     assert.equal(messages.length, 1 + calls.length + answers.length)
     const owed = rows.flatMap(r => r.owed ?? []).map(cmd => cmd.id)
     const confirmed = rows.filter(r => r._tag === "confirmed").map(r => r.event.id)
     assert.equal(owed.length, 1 + calls.length)
+    assert(owed.every(id => Number.isSafeInteger(id)))
     assert.equal(new Set(owed).size, owed.length)
     assert.deepEqual(confirmed, owed, "each command must have its own confirmation")
     for (const call of calls) {
+      assert(typeof call.msg.id === "string" && call.msg.id.length > 0, "missing Save request ID")
       assert.equal(call.msg.operation, "save")
       assert.deepEqual(call.msg.input, { text: "milk" })
     }
@@ -87,11 +90,14 @@ const expected = {
 } satisfies Record<keyof typeof routes, string>
 
 for (const [version, want] of Object.entries(expected)) {
-  test(`${version}: lose A, open B, retry A and save`, async t => {
+  test(`${version}: lose A, open B, retry A and save`, t => exercise(t, "retry-a"))
+  test(`${version}: the fresh B client writes only to B`, t => exercise(t, "create-b"))
+
+  async function exercise(t: TestContext, saveOn: "create-b" | "retry-a") {
     const root = fixture(t)
     const read = (path: string) => readFileSync(join(root, path), "utf8")
     async function deliver(step: string) {
-      const child = spawnSync(process.execPath, [join(import.meta.dirname, "deliver.ts"), root, version, step],
+      const child = spawnSync(process.execPath, [join(import.meta.dirname, "deliver.ts"), root, version, step, saveOn],
         { timeout: 10000, encoding: "utf8" })
       assert.ifError(child.error)
       assert.equal(child.status, step === "create-a" ? 17 : 0, child.stderr)
@@ -117,12 +123,17 @@ for (const [version, want] of Object.entries(expected)) {
     const b = read("caller/b")
     assert.notEqual(a, b)
     assert.equal(second.ids.size, 2)
-    assert.deepEqual(second.saves, [])
     const [firstAgain, two] = deliveries([a, b])
     assert.equal(firstAgain, one)
     assert.equal(second.ids.get(one), original)
     const other = second.ids.get(two)
     assert(other && other !== original)
+    // Check B in a separate run so A and B still look identical in the retry comparison.
+    if (saveOn === "create-b") {
+      assert.deepEqual(second.saves, [other], "B's first client must write to B")
+      return
+    }
+    assert.deepEqual(second.saves, [])
 
     const last = await deliver("retry-a")
     const [aFolder, bFolder, three] = deliveries([a, b, a])
@@ -137,5 +148,5 @@ for (const [version, want] of Object.entries(expected)) {
     assert.equal(last.ids.size, want === "third" ? 3 : 2)
     if (want !== "third") assert.deepEqual(last.reads, second.reads)
     t.diagnostic(`identical lists, notebooks 1 → 2 → ${last.ids.size}, Save landed in ${selected}`)
-  })
+  }
 }
