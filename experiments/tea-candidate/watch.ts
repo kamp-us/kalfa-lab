@@ -46,6 +46,7 @@ if (phase === "queue") {
 } else {
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     let delivery: number | undefined
+    const recovered: string[] = []
     const handle = yield* run(watch, {
       store, onError: error => { throw error },
       interpret: {
@@ -55,7 +56,11 @@ if (phase === "queue") {
           const answers = Cmd.answers<typeof Folder.Type>(ctx)
           assert(answers)
           for (const id of [1, 2]) {
-            if (yield* answers.kept(id)) continue
+            const kept = yield* answers.kept(id)
+            if (kept) {
+              recovered.push(kept.path)
+              continue
+            }
             if (phase === "apply" && id === 2) process.exit(19)
             // The parent removes each file after its first successful save.
             const path = readFileSync(`folder-${id}`, "utf8")
@@ -78,6 +83,6 @@ if (phase === "queue") {
     const { folders, counts } = live.getState()
     const matches = Object.entries(counts).filter(([path]) => folders.some(prefix => path.startsWith(prefix))).sort()
     const elapsed = performance.now() - start
-    process.stdout.write(JSON.stringify({ delivery, folders, matches, elapsed }) + "\n")
+    process.stdout.write(JSON.stringify({ delivery, recovered, folders, matches, elapsed }) + "\n")
   })))
 }

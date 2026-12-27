@@ -21,6 +21,29 @@ async function inspect(dir) {
   return log.entries.map(entry => entry.record)
 }
 
+// Identify the copied journal by its contents, independently of the seed label.
+// These are the positions for this build at its default checkpoint interval.
+const layouts = {
+  before:  { saved: 536, applied: 537, through: [200, 400] },
+  applied: { saved: 4, applied: 5, through: [103, 203] },
+  pending: { saved: 4, applied: 271, through: [102, 202] },
+}
+function checkLayout(schedule, lines) {
+  const frames = lines.map(line => JSON.parse(line))
+  assert.equal(frames.length, 538)
+  const { saved, applied, through } = layouts[schedule]
+  const first = frames[saved - 1].record
+  assert.deepEqual(first.msg, { _tag: "folder", path: folders[0] }, "wrong first folder position")
+  assert.equal(frames[applied - 1].record.sourceId, first.id, "wrong first application position")
+  const checkpoints = frames.filter(frame => frame.snapshot)
+  assert.deepEqual(checkpoints.map(frame => frame.snapshot.through), through, "wrong checkpoint coverage")
+  for (const frame of checkpoints) {
+    const source = frames[frame.snapshot.through - 1].record
+    assert.equal(frame.record.sourceId, source.id)
+    assert.deepEqual(frame.snapshot.state.folders, schedule === "before" ? [] : [folders[0]])
+  }
+}
+
 async function prepare(schedule) {
   mkdirSync(schedule)
   const phase = (name, status) => {
@@ -57,6 +80,7 @@ async function prepare(schedule) {
   unlinkSync(`${schedule}/folder-2`)
   const journal = await inspect(schedule)
   assert.deepEqual(journal.slice(0, queued.length), queued)
+  checkLayout(schedule, journal)
   const frames = journal.map(line => JSON.parse(line))
   const records = frames.map(f => f.record)
   const messages = records.filter(r => r._tag === "message")
@@ -76,7 +100,9 @@ async function prepare(schedule) {
 async function measure(schedule, round, seed) {
   const cwd = `${round}-${schedule}`
   cpSync(schedule, cwd, { recursive: true, errorOnExist: true, force: false })
-  assert.deepEqual(await inspect(cwd), seed.journal)
+  const copy = await inspect(cwd)
+  assert.deepEqual(copy, seed.journal)
+  checkLayout(schedule, copy)
   const start = performance.now()
   const child = spawn(process.execPath, [worker, "resume", schedule], { cwd, timeout: 45000 })
   let line = "", error = "", received
@@ -89,7 +115,7 @@ async function measure(schedule, round, seed) {
   assert.equal(status, 0, error)
   assert(received && line.endsWith("\n") && line.split("\n").length === 2, "expected one complete reply")
   const { elapsed, ...reply } = JSON.parse(line)
-  assert.deepEqual(reply, { delivery: seed.delivery, folders, matches: expected })
+  assert.deepEqual(reply, { delivery: seed.delivery, recovered: folders, folders, matches: expected })
   assert(Number.isFinite(elapsed) && elapsed > 0 && elapsed <= received - start)
   const after = await inspect(cwd)
   assert.deepEqual(after.slice(0, seed.journal.length), seed.journal)
@@ -106,7 +132,7 @@ for (const name of schedules) seeds.set(name, await prepare(name))
 const observations = []
 for (const first of schedules) {
   const rest = schedules.filter(s => s !== first)
-  for (const order of [[first, ...rest], [first, ...rest.reverse()]]) {
+  for (const order of [[first, ...rest], [first, ...rest.toReversed()]]) {
     const round = observations.length / 3 + 1
     for (const schedule of order) {
       const sample = { round, schedule, ...await measure(schedule, round, seeds.get(schedule)) }
@@ -116,6 +142,9 @@ for (const first of schedules) {
   }
 }
 assert.equal(observations.length, 18)
+const orders = Array.from({ length: 6 }, (_, i) => observations.filter(s => s.round === i + 1).map(s => s.schedule))
+for (const order of orders) assert.deepEqual(order.toSorted(), schedules.toSorted())
+assert.equal(new Set(orders.map(order => order.join())).size, 6)
 for (const schedule of schedules) {
   const samples = observations.filter(s => s.schedule === schedule)
   assert.equal(samples.length, 6)
