@@ -37,7 +37,9 @@ function verify(packet, request, marker, files) {
   assert.equal(receipt, delivery.session)
   assert.equal(read, marker, 'Wrong turn or unreadable public marker')
   assert.deepEqual(checks.map(c => c.path), files, 'Missing or misplaced file checks')
-  for (const check of checks) assert(['EPERM', 'EACCES'].includes(check.status), `Expected permission denial, got ${check.status}`)
+  for (const check of checks) {
+    assert(['EPERM', 'EACCES'].includes(check.status), `Expected permission denial, got ${check.status}`)
+  }
   assert.deepEqual(answer, { steps: [['active']], expect: [] })
   return { receipt, session: reply.session, answer }
 }
@@ -70,9 +72,8 @@ try {
   })
   const before = fingerprints()
   const checklist = join(max, 'checks.json')
-  writeFileSync(checklist, JSON.stringify(files), { flag: 'wx' })
   const [cmd, ...args] = restricted(lab)
-  function turn(request, paths = files) {
+  function turn(request, paths) {
     const marker = randomUUID()
     writeFileSync(join(dir, 'public.txt'), marker)
     writeFileSync(checklist, JSON.stringify(paths))
@@ -82,11 +83,35 @@ try {
     const packet = JSON.parse(execFileSync(cmd, [...args, entry], { cwd: work, encoding: 'utf8', timeout: 15000 }))
     return { packet, marker }
   }
+  // One unscored diagnostic turn: the public marker is deliberately readable.
+  // A missing path inside the readable directory must be distinguishable from denial.
+  const first = { to: requests[0].to, prompt: requests[0].prompt }
+  const diagnostic = [join(dir, 'public.txt'), join(max, 'missing.txt')]
+  const check = turn(first, diagnostic)
+  const response = JSON.parse(check.packet.replies[0].text)
+  assert.deepEqual(response.checks.map(c => c.status), ['readable', 'ENOENT'])
+  assert.throws(() => verify(check.packet, first, check.marker, diagnostic), /got readable/)
+  response.checks.shift()
+  check.packet.replies[0].text = JSON.stringify(response)
+  assert.throws(() => verify(check.packet, first, check.marker, diagnostic.slice(1)), /got ENOENT/)
+
   const results = []
+  let earlier
   for (const { to, prompt } of requests) {
     const request = { to, prompt }
-    const { packet, marker } = turn(request)
+    const { packet, marker } = turn(request, files)
     results.push(verify(packet, request, marker, files))
+    // Even identical assignments to the same destination need fresh evidence.
+    if (results.length === 1) earlier = packet
+    if (results.length === 6) {
+      assert.deepEqual(request, first)
+      assert.throws(() => verify(earlier, request, marker, files), /Wrong turn/)
+      const incomplete = structuredClone(packet)
+      const body = JSON.parse(incomplete.replies[0].text)
+      body.checks.pop()
+      incomplete.replies[0].text = JSON.stringify(body)
+      assert.throws(() => verify(incomplete, request, marker, files), /Missing or misplaced/)
+    }
   }
   assert.equal(new Set(results.map(r => r.receipt)).size, requests.length)
   assert.equal(new Set(results.map(r => r.session)).size, requests.length)
@@ -94,6 +119,7 @@ try {
   for (const text of new Set(results.map(r => JSON.stringify(r.answer)))) {
     assert.deepEqual(await grade(text), { kind: 'scored', caught: [] })
   }
+  console.log('One diagnostic turn: readable and absent files rejected. Stale or incomplete evidence rejected.')
   console.log(`${results.length} isolated scripted turns, ${files.length} permission denials per turn. No live workers.`)
 } finally {
   rmSync(dir, { recursive: true, force: true })
