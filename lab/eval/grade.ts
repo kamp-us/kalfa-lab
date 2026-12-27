@@ -5,8 +5,7 @@ import { memoryJournal } from "@kampus/tea/mem"
 import { Program } from "@kalfa/program"
 import { open } from "@kalfa/program/lab"
 import { Notes, NotesLive } from "../../examples/notes/Notes.ts"
-import { expected } from "../save/rules.ts"
-import type { Call } from "../save/cases.ts"
+import { expected, type Observation } from "../save/rules.ts"
 
 // Answers are data, never code. The worker chooses both inputs and expected results.
 const call = Schema.Tuple([Schema.NonEmptyString, Schema.String])
@@ -21,7 +20,14 @@ const Plan = Schema.Struct({
 type Plan = typeof Plan.Type
 const decode = Schema.decodeUnknownSync(Plan, { onExcessProperty: "error" })
 
+export function referenceReply<A, E>(result: Result.Result<A, E>, want: Observation) {
+  const value = Result.isSuccess(result) ? result.success : result.failure
+  assert.deepEqual(value, want.reply)
+  return structuredClone(value)
+}
+
 async function observe(plan: Plan) {
+  const want = expected(plan.calls)
   const journal = memoryJournal({ fenced: true })
   const { args, operations } = Notes
   const outputs = plan.outputs ? Notes.outputs : {}
@@ -32,24 +38,24 @@ async function observe(plan: Plan) {
   const silent = Program.make("Notes", { args, operations, outputs, events: {} })
   const withEvents = enabled.implement(env => Effect.map(NotesLive(env), project))
   const withoutEvents = silent.implement(() => Effect.map(NotesLive({ args, emit: () => Effect.void }), project))
-  const session = (calls: readonly Call[]) => Effect.scoped(Effect.gen(function* () {
+  const session = (...steps: (0 | 1 | 2)[]) => Effect.scoped(Effect.gen(function* () {
     const host = plan.events ? yield* open(enabled, withEvents, journal) : yield* open(silent, withoutEvents, journal)
     const rows = []
-    for (const [id, text] of calls) {
+    for (const step of steps) {
+      const [id, text] = plan.calls[step]
       const client = host.client(id)
       assert.deepEqual(Object.keys(client.outputs), plan.outputs ? ["active"] : [])
       const result = yield* Effect.result(client.operations.save({ text }))
-      rows.push(structuredClone(Result.isSuccess(result) ? result.success : result.failure))
+      rows.push(referenceReply(result, want[step]!))
     }
     return rows
   }))
   const rows = await Effect.runPromise(Effect.gen(function* () {
-    const start = yield* session(plan.calls.slice(0, 2))
-    return [...start, ...yield* session([plan.calls[2]])]
+    const start = yield* session(0, 1)
+    return [...start, ...yield* session(2)]
   }).pipe(Effect.timeout("5 seconds")))
 
   // A broken fixture or changed package must not earn a proposal a detection.
-  const want = expected(plan.calls)
   assert.deepEqual(rows, want.map(row => row.reply))
   const log = await journal.read('["Notes","log"]', 0)
   assert.equal(log._tag, "read")

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { grade } from "./grade.ts"
+import { Result } from "effect"
+import { expected } from "../save/rules.ts"
+import { grade, referenceReply } from "./grade.ts"
 
 const a = ["a", "milk"], b = ["b", "milk"]
 const seven = { id: 7, text: "milk" }, eight = { id: 8, text: "milk" }
@@ -8,6 +10,13 @@ export const silent = { events: false, outputs: false, calls: [a, b, a], expect:
 const all = ["gated", "swapped", "latest"]
 
 export async function calibrate() {
+  // Same payload, wrong outcome. Even a correct proposal can't grade this reference.
+  const [saved, conflict, retry] = expected([["007", "milk"], ["007", "tea"], ["007", "milk"]])
+  assert.throws(() => referenceReply(Result.fail(seven), saved!), /reference Save outcome/)
+  assert.throws(() => referenceReply(Result.succeed({ _tag: "RequestConflict", id: "007" }), conflict!), /reference Save outcome/)
+  assert.throws(() => referenceReply(Result.fail(seven), retry!), /reference Save outcome/)
+  console.log("Rejected the right replies delivered as the wrong outcome.")
+
   for (const events of [true, false]) for (const outputs of [true, false]) {
     const result = await grade(JSON.stringify({ ...silent, events, outputs }))
     assert.deepEqual(result, { kind: "scored", caught: events ? all.slice(1) : all })
