@@ -1,0 +1,4 @@
+--- a/experiments/tea-candidate/history.ts
++++ b/experiments/tea-candidate/history.ts
+@@ -78,0 +79 @@
++          if (timing === "applied" && phase === "finish" && ticks === 0) reads.push(1)

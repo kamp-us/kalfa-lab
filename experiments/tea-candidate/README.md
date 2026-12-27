@@ -1,6 +1,8 @@
 # Both saved answers came back on the proposed tea fix
 
-[Follow-up: updates queued between the answers](pending.md). All answers still returned. With 512 queued updates the second restart received 1,549 entries instead of 13, including repeats.
+[Latest comparison: apply the first answer before queuing updates](distance.md). With 512 later checkpoints, the restart after `bread` received 1,037 entries even with `milk` next to its application.
+
+[Earlier comparison: updates queued between the answers](pending.md). All answers still returned. With 512 queued updates the second restart received 1,549 entries instead of 13, including repeats.
 
 [Can asked us](https://github.com/kamp-us/kalfa-lab/pull/19#issuecomment-8130436406) to keep both save orders. [Tea PR 1179 at 25e8ef0](https://github.com/kamp-us/tea/commit/25e8ef0ab8107add016cba178af16db2126fe45b) passed **8/8** against the [same independent checks](../tea-parts/check.mjs) that passed **4/8** on [npm 0.44.0](../tea-parts/README.md). The earlier result stays pinned. This doesn't upgrade Program or test an npm release of the fix.
 
@@ -8,7 +10,7 @@
 
 ```sh
 sh experiments/tea-parts/run --reproduce  # published release: verify the four misses
-sh experiments/tea-candidate/run          # candidate: eight recoveries and six history trials
+sh experiments/tea-candidate/run          # candidate: eight recoveries and nine history trials
 ```
 
 The [runner](run) needs `gh` access to the public tea archive, Git, Node 26 and pnpm with version switching (tea uses 10.2.1, the consumer used 12.26.0). It builds the exact upstream commit with its own lockfile, packs it and installs the tarball into a temporary consumer. Both packages call themselves 0.44.0, so it checks the installed `dist` against the candidate build. It checks the Lab lockfile and original case and grader before applying the [handler change](handler.patch). No source checkout or published package is changed. These comparisons are separate from `sh check`.
