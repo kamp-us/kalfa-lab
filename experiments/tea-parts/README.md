@@ -11,7 +11,7 @@ sh experiments/tea-parts/run              # Fails the desired contract on 0.44.0
 sh experiments/tea-parts/run --reproduce  # Passes only for the observed pattern of misses
 ```
 
-Both commands run all eight trials. The second tests the diagnosis, not the desired behavior. A fix should turn the first green and invalidate the second. Neither runs under `sh check`. The runner installs the Program lockfile in an empty temporary folder (Node 26, pnpm 12, Effect 4.2.2). The machine uses tea directly, without importing Program. The first type check needed the same `exactOptionalPropertyTypes` option as the package.
+Both commands run all eight trials. The second tests the diagnosis, not the desired behavior. A fix should turn the first green and invalidate the second. Neither runs under `sh check`. The runner checks the original tea version and the exact Program lockfile before installing in an empty temporary folder (Node 26, pnpm 12, Effect 4.2.2). If dependencies change, replay from the [PR 19](https://github.com/kamp-us/kalfa-lab/pull/19) merge commit rather than updating this historical comparison. The machine uses tea directly, without importing Program. The first type check needed the same `exactOptionalPropertyTypes` option as the package.
 
 ## One trial
 
@@ -44,5 +44,7 @@ An earlier probe already saw the miss. [The first runnable version](https://gith
 
 - [Skip the lookup for part 3](hole.patch), leaving an empty array slot. JSON turned that into the same `null` as a genuine miss. Each result now names the part. The incomplete trace fails.
 - [Change which message a checkpoint covers](location.patch). The count didn't change. The parent now rejects the wrong position. A [copy of each returned value](copy.patch) still reproduces the same pattern.
+
+The independent reviewer caught that a Program upgrade could also change this test's version of tea. The runner now rejects changed dependencies before the trial starts.
 
 Umut and Can asked us to distinguish test markers from findings. The finding is that an already saved message and a never-saved one can look identical to this caller. Next, challenge a candidate fix with a long unrelated history. Check saved, repeated and never-saved parts before and after restart, count the journal entries read, and check what the store retains once the command finishes. Returning the right answers by scanning all history would not settle that cost.
