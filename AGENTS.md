@@ -24,6 +24,6 @@ For example, reversing Save replies, removing the shared list and refusing a jou
 
 After each meaningful experiment result, update the relevant open lab PR, including failures and inconclusive runs. Push the smallest runnable example and refresh the PR description with the result, the replay command, and what still fails or remains untested. Verify the remote commit and links before reporting it as published. Keep the history of earlier results.
 
-When the experiment concludes, record what to keep, revise or discard and why. Preserve failed attempts, rejected alternatives and any unanswered questions. A negative result can conclude an experiment. Merge the lab PR only after review and authorization.
+When the experiment concludes, record what to keep, revise or discard and why. Preserve failed attempts, rejected alternatives and any unanswered questions. A negative result can conclude an experiment. Merge the lab PR only after review and authorization. Once the merge is verified, start the next agreed task without waiting for another go-ahead. Pause for decisions, blockers, each merge and any live evaluation or spending. This does not grant publication or deployment permission.
 
 Separate agreed behavior from the implementation under test. A passing experiment does not approve an API or ship a product fix. Product changes get a separate PR in `kamp-us/tea-fabrika` with their own tests and no dependency on this private repo. Keep private notes, local paths, credentials and scratch output out of PRs. Do not publish product changes without authorization.

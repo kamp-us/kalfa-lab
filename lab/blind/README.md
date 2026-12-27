@@ -1,6 +1,8 @@
 # Can a worker choose a test without seeing the fault choices?
 
-**Offline preparation, not a model result.** The [earlier Save task](../eval/task.md) handed the writer a switch that exposed the bug. This [assignment](task.md) gives the writer an empty notebook, up to six actions and one final assertion. It does not supply a test, a list of fault choices, or a way to run the grader. All actions are sequential. The writer can choose when to reopen and what to observe, but can't invent a new observer.
+**Offline preparation, not a model result.** The [six-turn pilot proposal](pilot.md) is blocked: the installed model selector accepts an alias, not the proposed release.
+
+The [earlier Save task](../eval/task.md) handed the writer a switch that exposed the bug. This [assignment](task.md) gives the writer an empty notebook, up to six actions and one final assertion. It does not supply a test, a list of fault choices, or a way to run the grader. All actions are sequential. The writer can choose when to reopen and what to observe, but can't invent a new observer.
 
 The [everyday baseline](prediction.md) caught **0 of 3** planted mistakes. All four private checks passed: each faulty implementation failed its own distinguishing example, and the correct rewrite agreed with the reference. Three mistakes in one family are not three independent families. The sample says nothing about model quality.
 
