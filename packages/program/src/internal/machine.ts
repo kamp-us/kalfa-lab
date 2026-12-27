@@ -1,6 +1,7 @@
 import { Cmd, defineMachine, type Settled } from "@kampus/tea"
 import { eventSourcedStore, type FencedJournal } from "@kampus/tea/persistence"
 import { Schema } from "effect"
+import { ToolAnswer } from "./tool.js"
 
 const Cells = Schema.Record(Schema.String, Schema.Json)
 const Init = Schema.TaggedStruct("init", {})
@@ -55,7 +56,7 @@ const Declined = Schema.TaggedStruct("declined", { reply: Schema.Json })
 export const machine = defineMachine({
   types: {
     model: {} as Model,
-    msg: {} as Call | typeof Created.Type | Settled<typeof step>,
+    msg: {} as Call | typeof Created.Type | typeof ToolAnswer.Type | Settled<typeof step>,
     cmd: {} as typeof Init.Type | ReturnType<typeof step>,
     ctx: { notebook: "", initialize: false },
   },
@@ -65,6 +66,7 @@ export const machine = defineMachine({
     ctx.initialize ? [Init.make({})] : [],
   ],
   update: {
+    tool_answer: model => [model, []], // Only init_ok publishes the staged cells.
     init_ok: (model, { cells }) => [model.cells === null ? { ...model, cells } : model, []],
     call: (model, { id, operation, input }) => [model, answerFor(model, id) ? [] : [
       step({ id, operation, input, cells: model.cells }),
@@ -84,7 +86,7 @@ function validator<S extends Schema.Top>(schema: S) {
 }
 const result = { cmd: Command, at: Schema.Number }
 const Message = Schema.Union([
-  Created, Call,
+  Created, ToolAnswer, Call,
   Schema.TaggedStruct("step_ok", { ...result, value: Commit }),
   Schema.TaggedStruct("step_err", { ...result, error: Declined }),
 ])

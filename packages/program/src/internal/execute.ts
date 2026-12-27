@@ -7,7 +7,7 @@ const strict = { onExcessProperty: "error" } as const
 type Field = Schema.Codec<unknown, unknown>
 export const encode = (schema: Field, data: unknown) =>
   Schema.encodeUnknownEffect(Schema.toCodecJson(schema), strict)(data).pipe(Effect.map(value => structuredClone(value)))
-export const decode = (schema: Field, data: Schema.Json) =>
+export const decode = <A>(schema: Schema.Codec<A, unknown>, data: Schema.Json) =>
   Schema.decodeUnknownEffect(Schema.toCodecJson(schema), strict)(structuredClone(data))
 
 // Only a checked success returns the staged changes. A declared refusal carries just its answer.

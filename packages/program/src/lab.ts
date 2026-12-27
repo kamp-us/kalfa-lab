@@ -8,6 +8,10 @@ import { Announce, Read, type Write } from "./internal/context.js"
 import { prepare, type Construction, type Job } from "./internal/initializers.js"
 import { decode, encode, execute } from "./internal/execute.js"
 import { answerFor, machine, storeFor } from "./internal/machine.js"
+import { type CreationTool, make, withTool } from "./internal/tool.js"
+
+export type { CreationTool } from "./internal/tool.js"
+export const Tool = { make }
 
 export interface Host<D extends Declaration> {
   readonly client: (fixedId?: string) => Client<D>
@@ -39,7 +43,7 @@ function checked(program: Declaration, { operations, outputs }: Handlers<Declara
 
 export function open<D extends Declaration & { readonly name: string }, T extends Construction>(
   program: D, setup: Setup<NoInfer<D>, Handlers<NoInfer<D>>, T>, journal: FencedJournal,
-): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Effect.Services<Job<T>>, Read | Write>> {
+): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Exclude<Effect.Services<Job<T>>, Read | Write>, CreationTool>> {
   return Effect.gen(function* () {
     if (Object.keys(program.args).length) throw new Error("Only argument-free programs in this lab")
     const { handlers: built, create } = yield* prepare(() => setup({
@@ -54,7 +58,7 @@ export function open<D extends Declaration & { readonly name: string }, T extend
     const boot = yield* run(machine, {
       ctx: { notebook: crypto.randomUUID(), initialize: !!create }, store,
       interpret: {
-        init: () => Effect.gen(function* () {
+        init: (_cmd, ctx?: unknown) => Effect.gen(function* () {
           // On wake tea applies surviving answers before it retries an unconfirmed command.
           const current = yield* Effect.tryPromise({
             try: () => logState(machine, store),
@@ -63,7 +67,7 @@ export function open<D extends Declaration & { readonly name: string }, T extend
           if (!current) throw new Error("Missing notebook")
           if (current.cells !== null) return
           if (!create) throw new Error("Pending creation needs its initializers")
-          return yield* create
+          return yield* withTool(create, ctx)
         }),
         step: execute(program, handlers),
       },

@@ -7,11 +7,16 @@ export TMPDIR
 work=$(mktemp -d "$TMPDIR/import-recovery.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT HUP TERM
-pkg="$here/../../packages/program"
+# The numbered-import comparison predates creation Tools. Don't rebase its patch.
+ref=c6088ab631834c9dcc853c975c0434c3f9f959d8
+git -C "$here/../.." archive "$ref" packages/program examples/notes/Notes.ts examples/notes/caller.ts > "$work/old.tar"
+tar -xf "$work/old.tar" -C "$work"
+pkg="$work/packages/program"
 cp -R "$pkg/src" "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$pkg/tsconfig.json" "$work/"
 cp "$pkg/test/Import.ts" "$pkg/test/initializers.test.ts" "$pkg/../../examples/notes/Notes.ts" \
   "$pkg/../../examples/notes/caller.ts" "$here/check.mjs" "$work/"
 cd "$work"
+rm -rf packages examples old.tar
 pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
 pnpm run build
 mv dist original

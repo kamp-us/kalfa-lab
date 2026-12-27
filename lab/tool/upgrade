@@ -1,0 +1,43 @@
+#!/bin/sh
+# Same author and consumer on each side. Only the packed Program changes.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/tool-upgrade.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT HUP TERM
+ref=c6088ab631834c9dcc853c975c0434c3f9f959d8
+git -C "$root" archive "$ref:packages/program" src test/Reader.ts test/reader-child.ts package.json pnpm-lock.yaml tsconfig.json > "$work/old.tar"
+cd "$work"
+tar -xf old.tar
+cp -R "$root/packages/program/src" current
+cmp pnpm-lock.yaml "$root/packages/program/pnpm-lock.yaml"
+cmp package.json "$root/packages/program/package.json"
+cmp tsconfig.json "$root/packages/program/tsconfig.json"
+pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+for version in old new; do
+  if [ "$version" = new ]; then mv current src; fi
+  pnpm run build
+  mkdir -p "$version/node_modules/@kalfa/program"
+  pnpm pack --ignore-scripts --pack-destination "$version" > "$version/pack.log"
+  tar -xzf "$version"/kalfa-program-*.tgz -C "$version/node_modules/@kalfa/program" --strip-components 1
+  rm -rf src dist
+  printf '%s\n' '{"type":"module","private":true}' > "$version/package.json"
+  cp test/*.ts "$version/"
+done
+# Old worker exits after saving the complete import, before acknowledgement.
+mkdir state
+printf 'Tuesday\ndiscard' > state/notes.md
+printf 'Wednesday\nrice\nmilk' > state/next.md
+code=0
+node old/reader-child.ts state answer || code=$?
+test "$code" = 18 || { echo "Missed old saved answer: $code" >&2; exit 1; }
+rm state/notes.md
+mv state/trace old.trace
+for attempt in 1 2; do
+  result=$(node new/reader-child.ts state open)
+  test "$result" = '{"title":"Tuesday","lines":["rice","milk"]}'
+  test ! -e state/trace
+  echo "Old import, new open $attempt: $result without a read"
+done

@@ -1,0 +1,4 @@
+--- a/packages/program/src/internal/tool.ts
++++ b/packages/program/src/internal/tool.ts
+@@ -63,0 +64 @@
++        yield* read
