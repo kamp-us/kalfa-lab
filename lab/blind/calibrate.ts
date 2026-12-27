@@ -10,7 +10,7 @@ import { NotesLive as C } from "./C.ts"
 import { NotesLive as D } from "./D.ts"
 
 const witnesses: Omit<Control, "live">[] = JSON.parse(readFileSync(new URL("witnesses.json", import.meta.url), "utf8"))
-export const controls = witnesses.map(c => ({ ...c, live: { A, B, C, D }[c.id as "A" | "B" | "C" | "D"] }))
+export const controls: Control[] = witnesses.map(c => ({ ...c, live: { A, B, C, D }[c.id] }))
 export const baseline = { steps: [["save", "cart"], ["save", "login"], ["search", "log"], ["archive", 8], ["reopen"], ["active"]],
   expect: [{ id: 7, text: "cart" }] }
 

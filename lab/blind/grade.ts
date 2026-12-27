@@ -4,7 +4,7 @@ import { expected, parse, type Observation, type Plan } from "./contract.ts"
 import { observe, reference, type Implementation } from "./observe.ts"
 
 export type Control = {
-  id: string
+  id: "A" | "B" | "C" | "D"
   kind: "valid" | "fault"
   live: Implementation
   witness: unknown

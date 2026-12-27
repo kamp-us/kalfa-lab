@@ -6,7 +6,7 @@ import { Notes, NotesLive, type Notebook } from "../../examples/notes/find/Notes
 import type { Action, Observation, Plan } from "./contract.ts"
 
 export type Implementation = typeof NotesLive
-export const reference = NotesLive
+export const reference: Implementation = NotesLive
 
 function invoke(client: Notebook, [op, arg]: Action): Effect.Effect<unknown, unknown> {
   switch (op) {
