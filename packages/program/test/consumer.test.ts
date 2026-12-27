@@ -115,6 +115,19 @@ test('a caller leaving cannot give a second Save the unfinished notebook', async
   checkWork(await audit(journal), 2, [{ id: 7, text: 'first' }, milk(8)])
 })
 
+// A request ID names a call, not a number. See lab/save/round-1.md.
+test('007 and 7 are distinct Saves, even when the text matches', async () => {
+  const journal = memory()
+  await session(journal, host => Effect.gen(function* () {
+    assert.equal(yield* saveMilk(host.client('007')), 7)
+    assert.equal(yield* saveMilk(host.client('7')), 8)
+  }))
+  await session(journal, host => Effect.gen(function* () {
+    assert.equal(yield* saveMilk(host.client('007')), 7)
+    assert.deepEqual(yield* host.client().outputs.active, [milk(7), milk(8)])
+  }))
+})
+
 test('old request survives checkpoint, subsequent changes, conflict and reopen', async t => {
   const journal = memory()
   const notes = Array.from({ length: 65 }, (_, i) => milk(7 + i))
