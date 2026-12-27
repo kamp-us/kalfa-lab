@@ -1,0 +1,87 @@
+#!/bin/sh
+# Freeze the observer, author and toolchain here. Change only the package under test.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+tmp=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+work=$(mktemp -d "$tmp/kalfa-lab.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+pkg="$root/packages/program"
+mkdir -p "$work/build" "$work/examples/notes/find" "$work/lab/save" "$work/lab/find"
+cp "$pkg/pnpm-lock.yaml" "$work/build/"
+if [ "${1:-}" = --against ]; then
+  ref=$(git -C "$root" rev-parse --verify --end-of-options "$2^{commit}")
+  shift 2
+  case " $* " in *" --replay "*|*" --replay="*) echo 'Replay does not exercise a candidate' >&2; exit 2;; esac
+  if [ "${1:-}" = blind ] && [ "$#" -gt 1 ]; then echo 'Blind scoring needs the frozen package' >&2; exit 2; fi
+  git -C "$root" archive "$ref:packages/program" src package.json tsconfig.json > "$work/source.tar"
+  tar -xf "$work/source.tar" -C "$work/build"
+  echo "Candidate: $ref" >&2
+else
+  cp -R "$pkg/src" "$pkg/package.json" "$pkg/tsconfig.json" "$work/build/"
+fi
+(
+  cd "$work/build"
+  pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+  node_modules/.bin/tsc -p tsconfig.json
+  pnpm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log"
+)
+mv "$work/build/node_modules" "$work/"
+rm -rf "$work/build"
+mkdir -p "$work/node_modules/@kalfa/program"
+tar -xzf "$work"/kalfa-program-*.tgz -C "$work/node_modules/@kalfa/program" --strip-components 1
+printf '%s\n' '{"type":"module","private":true}' > "$work/package.json"
+cp "$root/examples/notes/Notes.ts" "$work/examples/notes/"
+cp "$root/examples/notes/find/Notes.ts" "$work/examples/notes/find/"
+cp "$root/lab/find/"*.ts "$work/lab/find/"
+cp "$root/lab/"*.ts "$work/lab/"
+cp "$root/lab/save/"*.ts "$work/lab/save/"
+mkdir "$work/lab/eval"
+cp "$root/lab/eval/"*.ts "$work/lab/eval/"
+blind=''
+if [ "$#" -eq 0 ] || [ "$1" = blind ]; then
+  mode=calibration
+  if [ "$#" -gt 1 ]; then mode=frozen; fi
+  node "$root/lab/blind/prepare.mjs" "$work" "$mode"
+  cp "$root/lab/blind/"*.ts "$work/lab/blind/"
+  blind='lab/blind/*.ts'
+fi
+(cd "$work" && node_modules/.bin/tsc --strict --noUncheckedIndexedAccess --target esnext --module nodenext \
+  --allowImportingTsExtensions --declaration --emitDeclarationOnly --outDir types --skipLibCheck \
+  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts $blind)
+if [ "${1:-}" = eval ] || [ "${1:-}" = blind ]; then
+  study=$1
+  shift
+  if [ "$study" = blind ] && [ "$#" -eq 2 ] && [ "$1" = --isolate ]; then
+    cp "$root/lab/eval/"*.mjs "$root/lab/eval/task.md" "$work/lab/eval/"
+    cp "$root/lab/blind/"*.mjs "$root/lab/blind/worker.sb" "$work/lab/blind/"
+    node "$work/lab/blind/isolate.mjs" "$2" "$root"
+    exit 0
+  fi
+  if [ "$#" -eq 2 ] && [ "$1" = --squad ]; then
+    cp "$root/lab/eval/"*.mjs "$root/lab/eval/task.md" "$work/lab/eval/"
+    if [ "$study" = blind ]; then cp "$root/lab/blind/rehearsal.mjs" "$work/lab/blind/"; fi
+    node "$work/lab/eval/rehearse.mjs" "$2" "$study"
+    exit 0
+  fi
+  if [ "$#" -gt 1 ] || [ "${1:-}" = --squad ] || [ "${1:-}" = --isolate ]; then
+    echo "usage: sh lab/run $study [answer.json | --squad launcher.mjs]" >&2
+    if [ "$study" = blind ]; then echo '       sh lab/run blind --isolate launcher.mjs' >&2; fi
+    exit 2
+  fi
+  node "$work/lab/$study/calibrate.ts" "$@"
+  exit 0
+fi
+if [ "${1:-}" = find ]; then
+  [ "$#" -eq 1 ] || { echo 'usage: sh lab/run [--against COMMIT] find' >&2; exit 2; }
+else
+  node --test --test-reporter=dot "$work/lab/save/check.test.ts" >&2
+  node "$work/lab/save/run.ts" "$@"
+  # Existing record/replay files cover Save only.
+  if [ "$#" -gt 0 ]; then exit 0; fi
+fi
+node --test "$work/lab/find/"*.test.ts
+if [ "$#" -eq 0 ]; then
+  node "$work/lab/eval/calibrate.ts"
+  node "$work/lab/blind/calibrate.ts"
+fi

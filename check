@@ -1,0 +1,17 @@
+#!/bin/sh
+# Keep this outside lab/run: the replay test calls that runner itself.
+set -eu
+if [ "$#" -ne 0 ]; then
+  echo 'usage: sh check' >&2
+  exit 2
+fi
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+CDPATH='' cd -- "$(dirname "$0")"
+
+printf '\n== Program ==\n'
+sh packages/program/run
+printf '\n== Lab ==\n'
+sh lab/run
+printf '\n== Save replay ==\n'
+node --test lab/save/replay.test.mjs

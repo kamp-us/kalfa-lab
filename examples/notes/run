@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/notes-author.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+cd "$root"
+mkdir -p "$work/examples/notes" "$work/experiments/notes-save/fixtures/notes"
+cp examples/notes/*.ts "$work/examples/notes/"
+fixtures=experiments/notes-save/fixtures
+for f in package.json pnpm-workspace.yaml pnpm-lock.yaml; do cp "$fixtures/$f" "$work/"; done
+cp -R "$fixtures/patches" "$work/"
+cp "$fixtures/notes/fixture.ts" "$fixtures/notes/client.ts" "$work/$fixtures/notes/"
+cd "$work"
+# The earlier simulated host is a comparison only. Redirect its disposable copy.
+node --input-type=module <<'JS'
+import { readFileSync, writeFileSync } from "node:fs"
+const file = "examples/notes/Notes.ts"
+const text = readFileSync(file, "utf8")
+if (text.split('"@kalfa/program"').length !== 2) throw Error("expected one package import")
+writeFileSync(file, text.replace('"@kalfa/program"', '"./lab.ts"'))
+JS
+pnpm install --ignore-scripts --prefer-offline --frozen-lockfile --silent
+node_modules/.bin/tsc --strict --allowImportingTsExtensions --skipLibCheck \
+  --module nodenext --target esnext --types node --declaration --emitDeclarationOnly \
+  --outDir out examples/notes/*.ts
+node examples/notes/check.ts

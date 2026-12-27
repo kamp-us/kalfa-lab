@@ -1,0 +1,9 @@
+--- a/packages/program/src/internal/machine.ts
++++ b/packages/program/src/internal/machine.ts
+@@ -72 +72,5 @@
+-    step_ok: (model, { cmd, value }) => [settle(model, cmd, true, value.reply, value.writes), []],
++    step_ok: (model, { cmd, value }) => {
++      const missing = cmd.operation === "save" && !value.events.some(e => e.name === "saved")
++      const reply = missing ? null : value.reply
++      return [settle(model, cmd, true, reply, value.writes), []]
++    },

@@ -1,0 +1,47 @@
+#!/bin/sh
+# Pack from just this directory. Give the consumer no access to the source tree.
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/standalone-program.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+mkdir "$work/build" "$work/consumer"
+cp -R "$here/src" "$here/package.json" "$here/pnpm-lock.yaml" "$here/tsconfig.json" "$work/build/"
+cd "$work/build"
+pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+pnpm run build
+pnpm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log"
+cd "$work/consumer"
+printf '%s\n' '{"private":true,"type":"module"}' > package.json
+cp "$here/../../examples/notes/Notes.ts" "$here/../../examples/notes/caller.ts" "$here/test/"*.ts .
+# Keep the frozen dependencies, but take the build and all its sources away.
+mv "$work/build/node_modules" node_modules
+rm -rf "$work/build"
+mkdir -p node_modules/@kalfa/program
+tar -xzf "$work"/kalfa-program-*.tgz -C node_modules/@kalfa/program --strip-components 1
+node --input-type=module -e '
+  const url = import.meta.resolve("@kalfa/program")
+  if (!url.endsWith("/node_modules/@kalfa/program/dist/index.js")) throw Error(url)
+  console.log("Using the lab tarball:", url.split("/node_modules/").at(-1))'
+node_modules/.bin/tsc --strict --module nodenext --target esnext --allowImportingTsExtensions \
+  --skipLibCheck --types node --declaration --emitDeclarationOnly --outDir types ./*.ts
+case "$#:${1:-}" in
+  0:) ;;
+  1:--replacement) node replacement.ts; exit 0;;
+  *) echo 'usage: sh packages/program/run [--replacement]' >&2; exit 2;;
+esac
+node save.ts
+node failures.ts
+node contract.ts
+node --test ./*.test.ts
+for side in before after; do
+  dir="$work/$side"
+  mkdir "$dir"
+  status=0
+  node restart.ts "$dir" "$side" stop || status=$?
+  test "$status" -eq 17 || { echo "Missed exit $side the answer: $status" >&2; exit 1; }
+  node restart.ts "$dir" "$side" recover
+  node restart.ts "$dir" "$side" repeat
+done

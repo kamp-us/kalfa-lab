@@ -1,0 +1,17 @@
+; Appended to the trusted Squad lab.sb, never used standalone.
+; Deny study sources, evaluator build and other staged data, regardless of
+; whether this checkout or the temporary evaluator lives under REAL_HOME.
+(deny file-read-data (subpath (param "REPO")) (subpath (param "EVALUATOR")))
+(deny file-read-data (require-all
+  (require-any (subpath (param "LAB")) (subpath (param "REAL_HOME"))
+    (subpath "/private/tmp") (subpath "/private/var/folders"))
+  (require-not (literal (param "NODE")))
+  (require-not (subpath (param "KALFA")))
+  (require-not (subpath (param "DEPS")))
+  (require-not (literal (param "MANIFEST")))
+  (require-not (literal (param "SQUAD_TYPES")))
+  (require-not (literal (param "MODEL_TYPES")))
+  (require-not (literal (param "MARKER")))
+  (require-not (subpath (param "TURN")))
+  (require-not (subpath (param "EMPTY")))))
+(deny file-write* (subpath (param "LAB")))
