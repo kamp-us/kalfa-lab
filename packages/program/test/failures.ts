@@ -53,10 +53,13 @@ function storage(cut: Cut) {
       return { _tag: "journal_io", operation: "append", uncertain: !!after, message: cut }
     },
   }
-  const inspect = Effect.promise(async () => {
+  const snapshot = Effect.promise(async () => {
     const log = await base.read(key, 0)
     assert.equal(log._tag, "read")
-    const rows = log.entries.map(e => JSON.parse(e.record).record)
+    return structuredClone(log.entries)
+  })
+  const inspect = Effect.map(snapshot, entries => {
+    const rows = entries.map(e => JSON.parse(e.record).record)
     const answers = rows.filter(r => r.msg?._tag === "step_ok" || r.msg?._tag === "step_err")
     for (const { msg } of answers) {
       assert.equal(msg.cmd.id, id)
@@ -71,7 +74,7 @@ function storage(cut: Cut) {
       confirmed: rows.filter(r => r._tag === "confirmed").length,
     }
   })
-  return { base, journal, inspect, hits: () => ({hit, readErrors}) }
+  return { base, journal, inspect, snapshot, hits: () => ({hit, readErrors}) }
 }
 
 for (const [cut, expected, inputs, answers, applied] of cases) {
@@ -92,18 +95,18 @@ for (const [cut, expected, inputs, answers, applied] of cases) {
     const host = yield* open(Notes, counted, store.journal)
     const result = yield* Effect.result(saveMilk(host.client(id)))
     if (Result.isSuccess(result)) {
-      const prior = yield* store.inspect
+      const prior = yield* store.snapshot
       assert.equal(yield* saveMilk(host.client(id)), result.success)
-      assert.deepEqual(yield* store.inspect, prior)
+      assert.deepEqual(yield* store.snapshot, prior)
       return result.success
     }
     assert("id" in result.failure)
     assert.equal(result.failure.id, id)
     if (result.failure._tag === "OutcomeUnknown") {
       // A stopped host cannot turn an accepted request into a known rejection.
-      const prior = yield* store.inspect
+      const prior = yield* store.snapshot
       assert.deepEqual(yield* Effect.flip(saveMilk(host.client(id))), result.failure)
-      assert.deepEqual(yield* store.inspect, prior)
+      assert.deepEqual(yield* store.snapshot, prior)
     }
     return result.failure
   }))
@@ -137,15 +140,15 @@ for (const [cut, expected, inputs, answers, applied] of cases) {
     const host = yield* open(Notes, counted, store.base)
     // Observe recovery before a caller arrives. Retrying must not create the missing work.
     const list = yield* host.client().outputs.active
-    const reopened = yield* store.inspect
+    const reopened = yield* store.snapshot
     assert.deepEqual(list, cut === "before input" ? [] : [note])
     if (pending) {
       const lookup = host.recover(pending).operations.save
       assert.deepEqual(yield* lookup({ text: "milk" }), note)
       assert.equal((yield* Effect.flip(lookup({ text: "rice" })))._tag, "RequestConflict")
     } else if (cut !== "before input") assert.equal(yield* saveMilk(host.client(id)), 7)
-    assert.deepEqual(yield* store.inspect, reopened)
-    return reopened
+    assert.deepEqual(yield* store.snapshot, reopened)
+    return yield* store.inspect
   }))
   assert.deepEqual(after, { inputs, answers: inputs, applied: inputs, confirmed: inputs })
   assert.equal(runs, inputs + (cut === "before answer" ? 1 : 0))

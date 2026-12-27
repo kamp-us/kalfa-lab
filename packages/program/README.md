@@ -19,6 +19,8 @@ The [six failures](test/failures.ts) use an in-memory journal. The caller sees t
 | Before confirming the command | 7 | 7 | 1 |
 | Applied the answer, then couldn't read the journal | `OutcomeUnknown` | 7 | 1 |
 
+[Can confirmed the order](https://github.com/kamp-us/kalfa-lab/pull/3#discussion_r5063667480), including after a checkpoint. `loggedCmd.restore` itself is experimental. This run pins npm's `@kampus/tea` 0.44.0. Recheck the ordering and the physical handler counts before upgrading.
+
 The previous compatibility run called the handler twice on every accepted request. Here tea applies a saved answer on wake before it asks `loggedCmd.restore` what work remains. Returning `null` for an answered request lets tea confirm it without rerunning Save. Removing just that check brought back the second run after the lost acknowledgement. The stored note and reply were still correct. Counting only notes would have missed it.
 
 [Two file tests](test/restart.ts) also end a Node process immediately before or after writing the answer. The next process opens the notebook before making a call. A third process asks for 7 after saving 8. Only the missing answer required a rerun. Neither test simulates a power loss or an external side effect.
@@ -29,6 +31,10 @@ The previous compatibility run called the handler twice on every accepted reques
 - [Two other failures](https://github.com/kamp-us/kalfa-lab/commit/4965308df731a183f091074997bd9b63d269d965) involved the host. It called an accepted request `NotAccepted` when asked again after a write error. It now checks storage. An independent consumer also found that an empty test ID stopped unrelated saves. The host now rejects it before dispatch.
 - The first strict type check passed, but exporting Notes for another package failed with `TS2883`. TypeScript couldn't name the private Effect services or the host error in the generated `.d.ts` files. [Type-only exports](src/index.ts) fixed it without giving the caller access to those services. The runner now emits declarations and checks nine invalid uses.
 - The [contract checks](test/contract.ts) caught raw resubmission creating another note in a replacement notebook. Read-only recovery checks the original notebook and call, even when another notebook already has the same ID and text. The host can still reject a missing handler only **after** running the setup callback. It opens no journal in that case.
+
+## What the first checks missed
+
+The first overlapping Save test sorted the returned IDs. Swapping which caller got 7 and 8 would still pass. The first request is already waiting at the journal before the second starts, so the test now checks each caller in order. Reversing the two promises in a temporary copy fails only the distinct-request case, as it should. The storage failure tests also compare the full journal entries around a repeated request, not just counts. The no-output case still emits `saved`. It doesn't establish event independence by itself.
 
 ## What to keep
 

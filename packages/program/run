@@ -2,7 +2,9 @@
 # Pack from just this directory. Give the consumer no access to the source tree.
 set -eu
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/standalone-program.XXXXXXXX")
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/standalone-program.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 mkdir "$work/build" "$work/consumer"

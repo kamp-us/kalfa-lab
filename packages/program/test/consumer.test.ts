@@ -75,7 +75,8 @@ for (const same of [false, true]) {
         release.resolve()
         return Promise.all([first, second])
       })
-      assert.deepEqual(ids.toSorted(), same ? [7, 7] : [7, 8])
+      // The first request reached the journal before the second started.
+      assert.deepEqual(ids, same ? [7, 7] : [7, 8])
       assert.deepEqual(yield* reader.outputs.active, notes)
     }))
     checkWork(await audit(journal), notes.length, notes)
