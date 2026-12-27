@@ -1,0 +1,5 @@
+--- a/experiments/conditional-read/attempt.ts
++++ b/experiments/conditional-read/attempt.ts
+@@ -52 +52 @@
+-    trace("refused", defect.message)
++    if (mode !== "shared") trace("refused", defect.message)

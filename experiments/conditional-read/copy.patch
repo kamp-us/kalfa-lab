@@ -1,0 +1,5 @@
+--- a/experiments/conditional-read/attempt.ts
++++ b/experiments/conditional-read/attempt.ts
+@@ -26 +26 @@
+-    const theme = yield* load
++    const theme = structuredClone(yield* load)

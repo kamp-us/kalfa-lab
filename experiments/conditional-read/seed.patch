@@ -1,0 +1,6 @@
+--- a/experiments/conditional-read/check.mjs
++++ b/experiments/conditional-read/check.mjs
+@@ -120 +120,2 @@
+-    cpSync(`${dir}/book`, `${copy}/book`, { recursive: true })
++    const source = dir === "shared-off-2" && setting === "on" ? "shared-on-2" : dir
++    cpSync(`${source}/book`, `${copy}/book`, { recursive: true })

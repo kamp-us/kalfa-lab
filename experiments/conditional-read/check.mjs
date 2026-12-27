@@ -124,10 +124,11 @@ async function trial(mode, original, count) {
     const refused = !changed ? undefined : mode === "named" ? mismatch : count === 3 ? unused : undefined
     const received = !changed ? normal : refused === mismatch ? [cover] : setting === "on" ? [cover, preview, blue] : [cover, dark]
     let session = await open(copy, mode, setting, seed, { received, refused })
-    console.log(`${dir} -> ${setting}: ${JSON.stringify(session.delivered)} ${refused ?? "ready"}`)
+    const initial = JSON.stringify(session.delivered)
     if (refused) session = await open(copy, mode, original, session, { received: normal })
     unlinkSync(`${copy}/${path}`)
     await open(copy, mode, refused ? original : setting, session, { received: refused ? normal : received, reopen: true })
+    console.log(`${dir} -> ${setting}: ${initial} ${refused ? `${refused}; restored` : "ready"}; reopened without file`)
   }
 }
 
