@@ -25,6 +25,11 @@ node --input-type=module -e '
   console.log("Using the lab tarball:", url.split("/node_modules/").at(-1))'
 node_modules/.bin/tsc --strict --module nodenext --target esnext --allowImportingTsExtensions \
   --skipLibCheck --types node --declaration --emitDeclarationOnly --outDir types ./*.ts
+case "$#:${1:-}" in
+  0:) ;;
+  1:--replacement) node replacement.ts; exit 0;;
+  *) echo 'usage: sh packages/program/run [--replacement]' >&2; exit 2;;
+esac
 node save.ts
 node failures.ts
 node contract.ts

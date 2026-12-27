@@ -30,6 +30,18 @@ A completed import did not read changed files on reopen. A new notebook did. [Lo
 
 That check costs a state lookup when tea hands out the creation command. This experiment saves the whole result, not each read. Until the result survives, retry can read different files. The reader is an ordinary Effect service, not a durable Tool.
 
+## What happens if the program changes while creation is pending?
+
+**Open decision.** The original test removed every initializer. That proves the host notices an empty list, not that it remembers which work it owes. The [replacement probe](test/replacement.ts) uses an in-memory file service with two notes and a policy that always says no. After `PolicyRejected`, try a different implementation of the same Notes declaration, then return to the original. Run `sh packages/program/run --replacement`.
+
+| Replacement | Replacement opens? | Original on return | Original reads on return | Recorded creations |
+| --- | --- | --- | ---: | ---: |
+| No initializers | No | `PolicyRejected` | 2 | 0 |
+| One unrelated initializer | Yes | Empty notebook | 0 | 1 |
+| Two unrelated initializers | Yes | Empty notebook | 0 | 1 |
+
+Each case had one birth. Even matching the original count of two jobs did not protect the unfinished import. This is an all-or-nothing result **within one attempt**, not preservation of the original import across code changes. The probe reports what happens without making it a requirement. We haven't decided whether a replacement may finish an earlier attempt. No production software is involved.
+
 ## Before the run
 
 The [older fixture](../../experiments/notes-save/fixtures/notes/fixture.ts) collected creation work, including a [second initializer in a library](../../experiments/notes-save/fixtures/notes/policy.ts). It did not check this package's opening path. The [existing missing Save test](test/contract.ts) sees an empty log. That would miss a file read or even a read of the journal.
