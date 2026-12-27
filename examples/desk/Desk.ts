@@ -5,14 +5,14 @@ import * as Undo from "./Undo.ts"
 
 export const ArchiveEdit = Schema.Int.pipe(Schema.brand("ArchiveEdit"))
 export const Target = Schema.Struct({ edit: ArchiveEdit })
-export const Unavailable = Undo.Unavailable
+export { Unavailable } from "./Undo.ts"
 
 export const Desk = Program.make("Desk", {
   args: {},
   operations: {
     ...Notes.operations,
     archive: { ...Notes.operations.archive, success: Target },
-    undoArchive: { input: Target, success: Note, error: Unavailable },
+    undoArchive: { input: Target, success: Note, error: Undo.Unavailable },
   },
   events: { ...Notes.events, restored: Note },
   outputs: Notes.outputs,

@@ -3,7 +3,7 @@ import test from "node:test"
 import { Effect } from "effect"
 import { memoryJournal } from "@kampus/tea/mem"
 import { open } from "@kalfa/program/lab"
-import { Notes, NotesLive } from "../../examples/notes/find/Notes.ts"
+import { Notes, NotesLive, NotActive } from "../../examples/notes/find/Notes.ts"
 
 test("search returns all matches while active keeps the whole list", async () => {
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -43,7 +43,7 @@ test("Search leaves active intact. Reopen keeps Archive and the original search 
     assert.deepEqual(yield* host.client("search").operations.search({ text: "login" }), [login])
     assert.deepEqual(yield* fresh.operations.search({ text: "login" }), [])
     assert.equal(yield* host.client("edit").operations.archive({ id: 8 }), undefined)
-    assert.deepEqual(yield* Effect.flip(fresh.operations.archive({ id: 8 })), { _tag: "NotActive", id: 8 })
+    assert.deepEqual(yield* Effect.flip(fresh.operations.archive({ id: 8 })), new NotActive({ id: 8 }))
     assert.deepEqual(yield* fresh.operations.save({ text: "login" }), { id: 9, text: "login" })
   }))
 

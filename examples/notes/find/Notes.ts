@@ -4,9 +4,9 @@ import { Program, Sequence, State } from "@kalfa/program"
 const Text = Schema.Struct({ text: Schema.String })
 export const Note = Schema.Struct({ id: Schema.Int, text: Schema.String })
 const NotesList = Schema.Array(Note)
-const InvalidNote = Schema.TaggedStruct("InvalidNote", {})
+export class InvalidNote extends Schema.TaggedError<InvalidNote>()("InvalidNote", {}) {}
 const Id = Schema.Struct({ id: Schema.Int })
-const NotActive = Schema.TaggedStruct("NotActive", Id.fields)
+export class NotActive extends Schema.TaggedError<NotActive>()("NotActive", Id.fields) {}
 
 export const Notes = Program.make("Notes", {
   args: {},
@@ -29,7 +29,7 @@ export const NotesLive = Notes.implement(
     })
 
     const save = Effect.fn(function* ({ text }: typeof Text.Type) {
-      if (!text.trim()) return yield* Effect.fail(InvalidNote.make({}))
+      if (!text.trim()) return yield* new InvalidNote()
 
       const note = { id: yield* ids.next, text }
       yield* notes.update((all) => [...all, note])
@@ -42,7 +42,7 @@ export const NotesLive = Notes.implement(
 
     const archiveNote = Effect.fn(function* ({ id }: typeof Id.Type) {
       const note = (yield* notes.get).find(row => row.id === id)
-      if (!note) return yield* Effect.fail(NotActive.make({ id }))
+      if (!note) return yield* new NotActive({ id })
       yield* notes.update(rows => rows.filter(row => row.id !== id))
       yield* emit("archived", { id })
       return note

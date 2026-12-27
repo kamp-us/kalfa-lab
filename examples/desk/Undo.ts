@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Sequence, State } from "@kalfa/program"
 
-export const Unavailable = Schema.TaggedStruct("Unavailable", {})
+export class Unavailable extends Schema.TaggedError<Unavailable>()("Unavailable", {}) {}
 
 // One entry per reversible action, not a snapshot of the whole notebook.
 export function make<Id extends number, A>(
@@ -24,7 +24,7 @@ export function make<Id extends number, A>(
     // Consumption is staged. If the enclosing operation fails, Program discards it too.
     const take = Effect.fn(function* ({ edit }: { edit: Id }) {
       const entry = (yield* pending.get).find(row => row.edit === edit)
-      if (!entry) return yield* Effect.fail(Unavailable.make({}))
+      if (!entry) return yield* new Unavailable()
       yield* pending.update(entries => entries.filter(row => row.edit !== edit))
       return entry.value
     })

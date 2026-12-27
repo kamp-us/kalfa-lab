@@ -10,6 +10,7 @@ import type { Program } from "@kalfa/program"
 import { open } from "@kalfa/program/lab"
 import { ArchiveEdit, Desk, DeskLive, Unavailable } from "../../examples/desk/Desk.ts"
 import { editor } from "../../examples/desk/button.ts"
+import { NotActive } from "../../examples/notes/find/Notes.ts"
 import { Manual } from "./manual.ts"
 
 function invalid(client: Program.Client<typeof Desk>) {
@@ -29,7 +30,7 @@ const run = <A, E>(job: Effect.Effect<A, E, Scope.Scope>) =>
   Effect.runPromise(Effect.scoped(job).pipe(Effect.timeout("5 seconds")))
 const target = (n: number) => ({ edit: ArchiveEdit.make(n) })
 const milk = { id: 7, text: "milk" }
-const unavailable = { _tag: "Unavailable" }
+const unavailable = new Unavailable()
 const event = (name: string, data: unknown) => [{ _tag: "event", name, data }]
 const logKey = JSON.stringify(["Desk", "log"])
 
@@ -64,7 +65,7 @@ async function verify(journal: ReturnType<typeof memoryJournal>, plan: Step[]) {
 const save = (note: typeof milk): Step => ["save", { text: note.text }, note, event("saved", note)]
 const archive = (id: number, edit: number): Step => ["archive", { id }, target(edit), event("archived", { id })]
 const undo = (edit: number, note: typeof milk): Step => ["undoArchive", target(edit), note, event("restored", note)]
-const stale = (edit: number): Step => ["undoArchive", target(edit), unavailable, "refused"]
+const stale = (edit: number): Step => ["undoArchive", target(edit), { _tag: "Unavailable" }, "refused"]
 
 for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const) {
   test(`${name}: exit after persisting Undo, recover before retry in a fresh process`, () => {
@@ -123,7 +124,7 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       yield* reader.operations.save({ text: "bread" })
       const first = yield* me.archive(7)
       other.type("still typing")
-      assert.deepEqual(yield* Effect.flip(other.archive(7)), missing)
+      assert.deepEqual(yield* Effect.flip(other.archive(7)), new NotActive({ id: 7 }))
       assert.equal(other.text(), "still typing")
       assert.deepEqual(yield* reader.outputs.active, [bread])
       assert.deepEqual(yield* first.run, milk)
@@ -209,7 +210,7 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
           Effect.flatMap(operations.undoArchive(input), note => {
             assert.deepEqual(note, milk)
             staged = true
-            return Effect.fail(Unavailable.make({}))
+            return Effect.fail(new Unavailable())
           }),
       },
       outputs,
@@ -240,7 +241,7 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       const me = host.client(), other = host.client()
       yield* me.operations.save({ text: "milk" })
       const old = yield* editor(me).archive(7)
-      assert.deepEqual(yield* Effect.flip(other.operations.archive({ id: 7 })), { _tag: "NotActive", id: 7 })
+      assert.deepEqual(yield* Effect.flip(other.operations.archive({ id: 7 })), new NotActive({ id: 7 }))
       assert.deepEqual(yield* other.operations.search({ text: "milk" }), [])
       const click = (id: string) => Effect.result(host.client(id).operations.undoArchive(target(41)))
       const [a, b] = yield* Effect.all([click("left"), click("right")], { concurrency: 2 })

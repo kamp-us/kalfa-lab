@@ -18,7 +18,7 @@ export const Manual: Program.Setup<typeof Desk> = Desk.implement(Effect.fn(funct
   })
   const undoArchive = Effect.fn(function* ({ edit }: typeof Target.Type) {
     const entry = (yield* pending.get).find(row => row.edit === edit)
-    if (!entry) return yield* Effect.fail(Unavailable.make({}))
+    if (!entry) return yield* new Unavailable()
     yield* book.restoreNote(entry.note)
     yield* pending.update(entries => entries.filter(row => row.edit !== edit))
     yield* env.emit("restored", entry.note)

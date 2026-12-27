@@ -1,6 +1,6 @@
 # When did login disappear?
 
-[Notes](../../examples/notes/find/Notes.ts) adds Search and Archive to [the original Save example](../../examples/notes/Notes.ts). The Save body and Program package are unchanged. Run `sh lab/run find` from the repo root with Node 26 and pnpm 12. [Prediction](prediction.md) · [Checks](check.ts) · [Cases](privacy.test.ts)
+[Notes](../../examples/notes/find/Notes.ts) adds Search and Archive to [the original Save example](../../examples/notes/Notes.ts). The [original comparison](https://github.com/kamp-us/kalfa-lab/blob/fefafd21c4ccf475bf4951b5c5431a708946e36f/examples/notes/find/Notes.ts) kept the Save body unchanged. The current author example uses `new InvalidNote()` for a blank Save. Program is unchanged. Run `sh lab/run find` from the repo root with Node 26 and pnpm 12. [Prediction](prediction.md) · [Checks](check.ts) · [Cases](privacy.test.ts)
 
 The experiment keeps its original `find` folder and command. During review we renamed the operation to `search`: it returns **all** matches, not one note or `null`. Its result and the shared `active` output both use `NotesList`, an array of notes. [The caller test](notes.test.ts) searches for `milk` and gets `milk` and `milk tea`, while the reader still sees `bread` too. Tests start with fresh journals. They don't migrate earlier `find` requests.
 
