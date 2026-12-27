@@ -1,0 +1,52 @@
+--- a/src/lab.ts
++++ b/src/lab.ts
+@@ -3 +3 @@
+-import { run, StoreFailed } from "@kampus/tea/effect"
++import { Cmd, run, StoreFailed } from "@kampus/tea/effect"
+@@ -5 +5 @@
+-import { Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect"
++import { Context, Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect"
+@@ -11,0 +12,6 @@
++// One fixed notes.md read per import. No keying or general Tool API.
++type Lines = readonly string[]
++export class Source extends Context.Service<Source,
++  <R>(read: Effect.Effect<Lines, never, R>) => Effect.Effect<Lines, never, R>
++>()("lab/Source") {}
++
+@@ -42 +48 @@
+-): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Effect.Services<Job<T>>, Read | Write>> {
++): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Exclude<Effect.Services<Job<T>>, Read | Write>, Source>> {
+@@ -57 +63 @@
+-        init: () => Effect.gen(function* () {
++        init: (_cmd, ctx?: unknown) => Effect.gen(function* () {
+@@ -66 +72,9 @@
+-          return yield* create
++          const answers = Cmd.answers<{ _tag: "source_read"; lines: Lines }>(ctx)
++          if (!answers) throw new Error("Source needs a logged command")
++          return yield* Effect.provideService(create, Source, read => Effect.gen(function* () {
++            const kept = yield* answers.kept(1)
++            if (kept) return kept.lines
++            const lines = yield* read
++            yield* answers.save({ _tag: "source_read", lines }, 1)
++            return lines
++          }))
+--- a/src/internal/machine.ts
++++ b/src/internal/machine.ts
+@@ -7,0 +8 @@
++const Source = Schema.TaggedStruct("source_read", { lines: Schema.Array(Schema.String) })
+@@ -58 +59 @@
+-    msg: {} as Call | typeof Created.Type | Settled<typeof step>,
++    msg: {} as Call | typeof Source.Type | typeof Created.Type | Settled<typeof step>,
+@@ -67,0 +69 @@
++    source_read: model => [model, []],
+@@ -87 +89 @@
+-  Created, Call,
++  Created, Source, Call,
+--- a/test/Import.ts
++++ b/test/Import.ts
+@@ -3,0 +4 @@
++import { Source } from "@kalfa/program/lab"
+@@ -35 +36,2 @@
+-    for (const text of yield* read("notes.md")) yield* insert(text)
++    const source = yield* Source
++    for (const text of yield* source(read("notes.md"))) yield* insert(text)
