@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+[ "$#" = 0 ] || exit 2
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/tea-candidate.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+mkdir "$work/tea" "$work/consumer"
+rev=25e8ef0ab8107add016cba178af16db2126fe45b
+printf 'Testing kamp-us/tea %s, not the npm release\n' "$rev"
+gh api "repos/kamp-us/tea/tarball/$rev" > "$work/source.tgz"
+tar -xzf "$work/source.tgz" --strip-components=1 -C "$work/tea"
+(
+  cd "$work/tea"
+  pnpm --filter @kampus/tea... install --frozen-lockfile --ignore-scripts --prefer-offline
+  pnpm --filter @kampus/tea run build
+  cd packages/tea
+  pnpm pack --pack-destination "$work"
+) > "$work/build.log" 2>&1 || { tail -40 "$work/build.log" >&2; exit 1; }
+cd "$work/consumer"
+pkg="$here/../../packages/program"
+cp "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$here/../tea-parts/command.ts" "$here/../tea-parts/check.mjs" .
+git apply "$here/handler.patch"
+pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+pnpm add --ignore-scripts --prefer-offline --silent ../kampus-tea-0.44.0.tgz
+# The candidate and the published package have the same version string.
+diff -qr "$work/tea/packages/tea/dist" node_modules/@kampus/tea/dist
+node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --module nodenext --target esnext --skipLibCheck --types node --noEmit command.ts
+node check.mjs

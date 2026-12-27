@@ -1,0 +1,23 @@
+--- a/command.ts
++++ b/command.ts
+@@ -2,5 +2,5 @@
+ import { appendFileSync, readFileSync } from "node:fs"
+ import { defineMachine, deliveryIdOf } from "@kampus/tea"
+-import { Cmd, run } from "@kampus/tea/effect"
++import { Cmd, recover, run } from "@kampus/tea/effect"
+ import { fileJournal } from "@kampus/tea/node"
+ import { eventSourcedStore } from "@kampus/tea/persistence"
+@@ -51,5 +51,5 @@
+     onError: error => { throw error },
+     interpret: {
+-      work: (_, ctx?: unknown) => Effect.gen(function* () {
++      work: recover((_: typeof Work.Type, ctx?: unknown) => Effect.gen(function* () {
+         const delivery = deliveryIdOf(ctx)
+         const answers = Cmd.answers<typeof Part.Type>(ctx)
+@@ -72,5 +72,5 @@
+         yield* answers.save({ _tag: "part", value: read(part) }, part)
+         process.exit(16 + part) // Deliberately leave this same delivery unfinished.
+-      }),
++      }), { _tag: "repeat" }),
+     },
+   })
