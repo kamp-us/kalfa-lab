@@ -30,7 +30,7 @@ function checked(program: Declaration, { operations, outputs }: Handlers<Declara
       return [name, handler]
     })),
     outputs: Object.fromEntries(Object.keys(program.outputs).map(name => {
-      const output = Object.hasOwn(outputs, name) && outputs[name]
+      const output = outputs[name]
       if (!Effect.isEffect(output)) throw new TypeError(`Missing output: ${name}`)
       return [name, output]
     })),

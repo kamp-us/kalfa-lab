@@ -1,0 +1,43 @@
+--- a/src/lab.ts
++++ b/src/lab.ts
+@@ -2,3 +2,3 @@
+ import { logState, StoreConflictError } from "@kampus/tea"
+-import { run, StoreFailed } from "@kampus/tea/effect"
++import { Cmd, run, StoreFailed } from "@kampus/tea/effect"
+ import type { FencedJournal } from "@kampus/tea/persistence"
+@@ -57,3 +57,3 @@
+         init: () => Effect.gen(function* () {
+-          // On wake tea applies surviving answers before it retries an unconfirmed command.
++          // Legacy commands returned an unnumbered answer.
+           const current = yield* Effect.tryPromise({
+@@ -66,2 +66,9 @@
+           return yield* create
++        }),
++        import: (_: unknown, ctx: unknown) => Effect.gen(function* () {
++          const answers = Cmd.answers<Effect.Success<NonNullable<typeof create>>>(ctx)
++          if (!answers) throw new Error("Creation needs a log")
++          if ((yield* answers.kept(1)) !== undefined) return
++          if (!create) throw new Error("Pending creation needs its initializers")
++          yield* answers.save(yield* create, 1)
+         }),
+--- a/src/internal/machine.ts
++++ b/src/internal/machine.ts
+@@ -6,2 +6,3 @@
+ const Init = Schema.TaggedStruct("init", {})
++const Import = Schema.TaggedStruct("import", {})
+ const Created = Schema.TaggedStruct("init_ok", { cells: Cells })
+@@ -58,3 +59,3 @@
+     msg: {} as Call | typeof Created.Type | Settled<typeof step>,
+-    cmd: {} as typeof Init.Type | ReturnType<typeof step>,
++    cmd: {} as typeof Init.Type | typeof Import.Type | ReturnType<typeof step>,
+     ctx: { notebook: "", initialize: false },
+@@ -64,3 +65,3 @@
+     { notebook: ctx.notebook, cells: ctx.initialize ? null : {}, answers: {} },
+-    ctx.initialize ? [Init.make({})] : [],
++    ctx.initialize ? [Import.make({})] : [],
+   ],
+@@ -91,3 +92,3 @@
+ export const storeFor = (journal: FencedJournal, key: string) => eventSourcedStore(journal, {
+-  key, fenced: true, state: validator(Model), message: validator(Message), command: validator(Schema.Union([Init, Command])),
++  key, fenced: true, snapshotEvery: process.env.EVERY === "1" ? 1 : 100, state: validator(Model), message: validator(Message), command: validator(Schema.Union([Init, Import, Command])),
+ })
