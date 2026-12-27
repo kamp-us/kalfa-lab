@@ -2,7 +2,9 @@
 
 Read [Notes.ts](Notes.ts) and [caller.ts](caller.ts) first. This is a proposed author experience for one operation. Notes imports `@kalfa/program` directly. This requires a private experimental build. The unmodified package does not yet support this API.
 
-Run `sh examples/notes/package` to test both files as written. The unmodified build fails the type check. The private build runs Save, compares what each caller received with the stored notes and events, and reopens the notebook after six storage failures. See [what the caller could tell](../../experiments/notes-save/packed/README.md). Use `sh examples/notes/run` for the older simulated host.
+Run `sh packages/program/run` for the [standalone package](../../packages/program/README.md). It builds here. Neither the author file nor the caller changes.
+
+The older `sh examples/notes/package` compares against the product. The unmodified build fails the type check. The private build runs Save, compares what each caller received with the stored notes and events, and reopens the notebook after six storage failures. See [what the caller could tell](../../experiments/notes-save/packed/README.md). Use `sh examples/notes/run` for the older simulated host.
 
 The declaration names four things: instance arguments, operations, events and current outputs. `save` answers one caller. `saved` announces a successful Save. `active` answers what the notebook contains now. This notebook takes no arguments. The example starts IDs at 7 to match the [first comparison](../../experiments/notes-save/README.md).
 
@@ -33,7 +35,7 @@ Returning a copy passed. Changing both returned IDs to 999 kept the correct list
 
 The original inline handler inferred its input. When moved to a standalone function, the unannotated parameter became `any`. The input type check caught it. The standalone version uses `typeof Text.Type` to refer to the existing schema. Omitting that annotation was an experiment, not an API requirement. [The type checks](types.ts) cover the handler input, failure, caller result and nine rejected examples. The separate RPC comparison has three more. A compile-time missing-handler error is not a loader check.
 
-## What happens with the real import?
+## Earlier compatibility check against the product
 
 Use `gh` with access to `kamp-us/tea-fabrika`, `patch`, Node 26 and pnpm 12. The runner builds and packs [the pinned package](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/program) in a temporary folder. It lacks `Sequence`, `Program.Client`, `State.Struct` and the new author signatures. Then the runner patches only that copy, packs it again and checks the same consumer files byte for byte.
 

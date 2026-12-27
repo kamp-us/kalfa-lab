@@ -6,6 +6,10 @@ How can humans and agents build the software they intended to build, with increa
 
 ## Program v1
 
-[Run Notes on a packed candidate](experiments/notes-save/packed/README.md). The same two files fail on the original package and work on a private build. Six storage failures show when Save can safely answer.
+Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/caller.ts). Run `sh packages/program/run` to try [the standalone package](packages/program/README.md). It builds here on Effect and tea, without the product.
+
+### Earlier comparisons
+
+[Run Notes on a patched product build](experiments/notes-save/packed/README.md). The same two files fail on the original package and work on a private build. Six storage failures show when Save can safely answer.
 
 [Can a caller tell which note its Save created?](experiments/notes-save/README.md) Compare the same Save handler in the TypeScript draft and a pinned Kalfa runtime. [Follow two callers](experiments/notes-save/ownership/README.md) through reversed delivery, an absent shared list and a failed journal write.
