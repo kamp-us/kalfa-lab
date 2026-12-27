@@ -8,7 +8,7 @@ import { Effect, Fiber, Schema, type Scope } from "effect"
 import { memoryJournal } from "@kampus/tea/mem"
 import type { Program } from "@kalfa/program"
 import { open } from "@kalfa/program/lab"
-import { ArchiveEdit, Desk } from "../../examples/desk/Desk.ts"
+import { ArchiveEdit, Desk, DeskLive, Unavailable } from "../../examples/desk/Desk.ts"
 import { editor } from "../../examples/desk/button.ts"
 import { Manual } from "./manual.ts"
 
@@ -65,7 +65,7 @@ const archive = (id: number, edit: number): Step => ["archive", { id }, target(e
 const undo = (edit: number, note: typeof milk): Step => ["undoArchive", target(edit), note, event("restored", note)]
 const stale = (edit: number): Step => ["undoArchive", target(edit), unavailable, "refused"]
 
-for (const [name, setup] of [["manual", Manual]] as const) {
+for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const) {
   test(`${name}: exit after persisting Undo, recover before retry in a fresh process`, () => {
     const dir = mkdtempSync(join(tmpdir(), "desk-"))
     try {
@@ -149,6 +149,33 @@ for (const [name, setup] of [["manual", Manual]] as const) {
     })
   }
 
+  test(`${name}: refusing after staging Undo does not lose the action or publish a restoration`, async () => {
+    const journal = memoryJournal({ fenced: true })
+    const refuse = Desk.implement(env => Effect.map(setup(env), ({ operations, outputs }) => ({
+      operations: {
+        ...operations,
+        undoArchive: (input: typeof Desk.operations.undoArchive.input.Type) =>
+          Effect.andThen(operations.undoArchive(input), Effect.fail(Unavailable.make({}))),
+      },
+      outputs,
+    })))
+    await run(Effect.gen(function* () {
+      const host = yield* open(Desk, refuse, journal)
+      const client = host.client()
+      assert.deepEqual(yield* client.operations.save({ text: "milk" }), milk)
+      const message = yield* editor(client).archive(7)
+      assert.deepEqual(yield* Effect.flip(message.run), unavailable)
+      assert.deepEqual(yield* host.client().outputs.active, [])
+    }))
+    await run(Effect.gen(function* () {
+      const host = yield* open(Desk, setup, journal)
+      assert.deepEqual(yield* host.client().outputs.active, [])
+      assert.deepEqual(yield* host.client().operations.undoArchive(target(41)), milk)
+      assert.deepEqual(yield* host.client().outputs.active, [milk])
+    }))
+    await verify(journal, [save(milk), archive(7, 41), stale(41), undo(41, milk)])
+  })
+
   test(`${name}: two clicks, a new Archive of the same note and an old retry`, async () => {
     const journal = memoryJournal({ fenced: true })
     const start = open(Desk, setup, journal)
@@ -177,6 +204,8 @@ for (const [name, setup] of [["manual", Manual]] as const) {
       const host = yield* start
       const before = structuredClone(yield* Effect.promise(() => journal.read(logKey, 0)))
       assert.deepEqual(yield* host.client(winner).operations.undoArchive(target(41)), milk)
+      const loser = host.client(winner === "left" ? "right" : "left")
+      assert.deepEqual(yield* Effect.flip(loser.operations.undoArchive(target(41))), unavailable)
       assert.deepEqual(yield* Effect.promise(() => journal.read(logKey, 0)), before)
       assert.deepEqual(yield* host.client().outputs.active, [])
       assert.deepEqual(yield* host.client().operations.undoArchive(target(42)), milk)

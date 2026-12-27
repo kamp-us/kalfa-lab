@@ -3,17 +3,17 @@ import assert from "node:assert/strict"
 import { Effect } from "effect"
 import { fileJournal } from "@kampus/tea/node"
 import { open } from "@kalfa/program/lab"
-import { ArchiveEdit, Desk } from "../../examples/desk/Desk.ts"
+import { ArchiveEdit, Desk, DeskLive } from "../../examples/desk/Desk.ts"
 import { Manual } from "./manual.ts"
 
 const [, , name, dir, phase] = process.argv
-assert(dir && name === "manual" && (phase === "stop" || phase === "recover"))
+assert(dir && (name === "manual" || name === "library") && (phase === "stop" || phase === "recover"))
 const journal = fileJournal(dir, { fenced: true })
 const milk = { id: 7, text: "milk" }
 const original = { edit: ArchiveEdit.make(41) }
 const read = () => journal.read('["Desk","log"]', 0)
 await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-  const host = yield* open(Desk, Manual, {
+  const host = yield* open(Desk, name === "manual" ? Manual : DeskLive, {
     ...journal,
     appendFenced: async (stream, batch, expected) => {
       const saved = await journal.appendFenced(stream, batch, expected)
