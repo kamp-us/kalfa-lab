@@ -5,6 +5,8 @@ import { check } from "./check.ts"
 import { observe, type Version } from "./observe.ts"
 import { versions } from "./versions.ts"
 
+// Allocate a fresh pair before either notebook runs. Scoring doesn't need the version name.
+const pair = (text: string, archive: 7 | 8) => ({ pair: crypto.randomUUID(), text, archive })
 const queries = ["cart", "login", "", "absent"]
 const targets = [7, 8] as const
 const checks = ["final", "sequence", "timed", "single", "progress", "reply"] as const
@@ -13,7 +15,7 @@ const checks = ["final", "sequence", "timed", "single", "progress", "reply"] as 
 async function exercise(version: Version) {
   const failed = { final: 0, sequence: 0, timed: 0, single: 0, progress: 0, reply: 0 }
   for (const text of queries) for (const archive of targets) {
-    const trial = { text, archive }
+    const trial = pair(text, archive)
     const a = await observe(trial, version, false)
     const b = await observe(trial, version, true)
     const result = check(trial, a, b)
@@ -61,7 +63,7 @@ for (const [name, deliver] of Object.entries(challenge)) {
 }
 
 test("cart search must not hide login before Archive even if every distinct list matches", async () => {
-  const trial = { text: "cart", archive: 8 } as const
+  const trial = pair("cart", 8)
   const a = await observe(trial, versions.early, false)
   const b = await observe(trial, versions.early, true)
   const ids = (run: typeof a) => run.windows.map(w => w.end.rows.map(n => n.id))
@@ -73,17 +75,23 @@ test("cart search must not hide login before Archive even if every distinct list
 })
 
 test("a window from the other notebook cannot erase an early disappearance", async () => {
-  const trial = { text: "cart", archive: 8 } as const
+  const trial = pair("cart", 8)
   const a = await observe(trial, versions.early, false)
   const b = await observe(trial, versions.early, true)
-  b.windows[0] = a.windows[0]!
-  for (const bad of [b, JSON.parse(JSON.stringify(b))]) {
+  const other = await observe(pair("cart", 8), versions.original, true)
+  for (const source of [a, other]) {
+    const bad = structuredClone(b)
+    bad.windows[0] = source.windows[0]!
     assert.equal(check(trial, a, bad).kind, "inconclusive")
+    assert.equal(check(trial, a, JSON.parse(JSON.stringify(bad))).kind, "inconclusive")
   }
+  // After Archive the values and sequence numbers agree, but the source is wrong.
+  b.windows[1]!.deliveries = a.windows[1]!.deliveries
+  assert.equal(check(trial, a, b).kind, "inconclusive")
 })
 
 test("editing a recorded delivery cannot rewrite the receiver's snapshot", async () => {
-  const trial = { text: "cart", archive: 8 } as const
+  const trial = pair("cart", 8)
   const a = await observe(trial, versions.early, false)
   const b = await observe(trial, versions.early, true)
   const held = b.windows[0]!
@@ -93,7 +101,7 @@ test("editing a recorded delivery cannot rewrite the receiver's snapshot", async
 })
 
 test("editing a recording cannot change the requested Archive", async () => {
-  const trial = { text: "cart", archive: 8 } as const
+  const trial = pair("cart", 8)
   const a = await observe(trial, versions.original, false)
   const b = await observe(trial, versions.original, true)
   assert(Reflect.set(b.trial, "archive", 7))
@@ -103,8 +111,8 @@ test("editing a recording cannot change the requested Archive", async () => {
 })
 
 test("equal values can hide a private reply forwarded to the reader", async () => {
-  const trial = { text: "", archive: 8 } as const
   for (const version of [versions.original, versions.early]) {
+    const trial = pair("", 8)
     let forwarded = 0
     const a = await observe(trial, version, false)
     const b = await observe(trial, { deliver(stage, active, reply) {
@@ -121,7 +129,7 @@ test("equal values can hide a private reply forwarded to the reader", async () =
 })
 
 test("a missing repeat, a missing stage, a changed edit or a missing answer is inconclusive", async () => {
-  const trial = { text: "cart", archive: 8 } as const
+  const trial = pair("cart", 8)
   const a = await observe(trial, versions.repeat, false)
   const b = await observe(trial, versions.repeat, true)
   const gap = structuredClone(b)
