@@ -41,8 +41,8 @@ function inspect(trial: Trial, side: "baseline" | "search", data: unknown) {
   return { windows, ends, start: data.start, reply: data.reply }
 }
 
-export function check(trial: Trial, without: unknown, withFind: unknown) {
-  const a = inspect(trial, "baseline", without), b = inspect(trial, "search", withFind)
+export function check(trial: Trial, without: unknown, withSearch: unknown) {
+  const a = inspect(trial, "baseline", without), b = inspect(trial, "search", withSearch)
   if (!a || !b || a.reply !== undefined || b.reply === undefined || !same(a.start, b.start)) {
     return { kind: "inconclusive" } as const
   }

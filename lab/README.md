@@ -11,6 +11,8 @@ sh lab/run find           # Just Find, Archive and the second reader
 
 A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers Save, Find, Archive and reopening. Reader delivery is simulated, not an installed room.
 
+The Find experiment keeps its historical name and command. The Notes operation is `search({ text })`: it returns a list of matches, not a single note.
+
 ## One change, one research question
 
 1. **Pick the promise together.** Start with caller code and an observable outcome. Who can tell if it breaks? If two different outcomes both fit the wording, bring back that example for a decision. Don't let a test decide it by accident.

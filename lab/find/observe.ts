@@ -21,9 +21,9 @@ function reader(initial: Rows, run: string) {
   }
 }
 
-export function observe(request: Trial, version: Version, search: boolean) {
+export function observe(request: Trial, version: Version, withSearch: boolean) {
   const trial = { ...request }
-  const run = `${trial.pair}/${search ? "search" : "baseline"}`
+  const run = `${trial.pair}/${withSearch ? "search" : "baseline"}`
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const host = yield* open(Notes, NotesLive, memoryJournal({ fenced: true }))
     const editor = host.client().operations
@@ -34,9 +34,9 @@ export function observe(request: Trial, version: Version, search: boolean) {
     const start = yield* other
     const receive = reader(start, run)
 
-    // Hold delivery locally, AFTER the actual Find call. Don't block the writer.
+    // Hold delivery locally, AFTER the actual Search call. Don't block the writer.
     const release = yield* Deferred.make<void>()
-    const matches = search ? yield* me.find({ text: trial.text }) : undefined
+    const matches = withSearch ? yield* me.search({ text: trial.text }) : undefined
     const pending = yield* Effect.forkChild(Effect.gen(function* () {
       yield* Deferred.await(release)
       return matches && version.answer ? version.answer(matches) : matches

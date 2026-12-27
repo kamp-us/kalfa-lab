@@ -3,7 +3,7 @@ import { Program, Sequence, State } from "@kalfa/program"
 
 const Text = Schema.Struct({ text: Schema.String })
 const Note = Schema.Struct({ id: Schema.Int, text: Schema.String })
-const Active = Schema.Array(Note)
+const NotesList = Schema.Array(Note)
 const InvalidNote = Schema.TaggedStruct("InvalidNote", {})
 const Id = Schema.Struct({ id: Schema.Int })
 const NotActive = Schema.TaggedStruct("NotActive", Id.fields)
@@ -12,11 +12,11 @@ export const Notes = Program.make("Notes", {
   args: {},
   operations: {
     save: { input: Text, success: Note, error: InvalidNote },
-    find: { input: Text, success: Active, error: Schema.Never },
+    search: { input: Text, success: NotesList, error: Schema.Never },
     archive: { input: Id, success: Schema.Void, error: NotActive },
   },
   events: { saved: Note, archived: Id },
-  outputs: { active: Active },
+  outputs: { active: NotesList },
 })
 
 export type Notebook = Program.Client<typeof Notes>
@@ -25,7 +25,7 @@ export const NotesLive = Notes.implement(
   Effect.fn(function* ({ emit }) {
     const { ids, notes } = yield* State.Struct({
       ids: Sequence.make(7),
-      notes: State.make(Active, []),
+      notes: State.make(NotesList, []),
     })
 
     const save = Effect.fn(function* ({ text }: typeof Text.Type) {
@@ -37,7 +37,7 @@ export const NotesLive = Notes.implement(
       return note
     })
 
-    const find = ({ text }: typeof Text.Type) =>
+    const search = ({ text }: typeof Text.Type) =>
       Effect.map(notes.get, all => all.filter(note => note.text.includes(text)))
 
     const archive = Effect.fn(function* ({ id }: typeof Id.Type) {
@@ -50,7 +50,7 @@ export const NotesLive = Notes.implement(
     })
 
     return {
-      operations: { save, find, archive },
+      operations: { save, search, archive },
       outputs: { active: notes.get },
     }
   }),
