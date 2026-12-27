@@ -1,0 +1,5 @@
+--- a/examples/desk/button.ts
++++ b/examples/desk/button.ts
+@@ -15 +15 @@
+-      run: desk.operations.undoArchive(target),
++      run: desk.operations.undoArchive(structuredClone(target)),

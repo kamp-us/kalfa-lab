@@ -59,6 +59,7 @@ async function verify(journal: ReturnType<typeof memoryJournal>, plan: Step[]) {
       assert.deepEqual(answer.msg.value.events, events, `wrong events at ${operation} ${i}`)
     }
   }
+  return calls.map(c => c.id)
 }
 const save = (note: typeof milk): Step => ["save", { text: note.text }, note, event("saved", note)]
 const archive = (id: number, edit: number): Step => ["archive", { id }, target(edit), event("archived", { id })]
@@ -86,6 +87,7 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       const me = editor(host.client()), other = editor(host.client())
       const read = () => Effect.promise(() => journal.read(logKey, 0))
       const before = structuredClone(yield* read())
+      assert.equal(before._tag, "read")
       me.type("x")
       other.type("bread")
       me.type("")
@@ -120,8 +122,8 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
           ...journal,
           appendFenced: async (stream, batch, expected) => {
             if (batch.some(line => {
-              const cmd = JSON.parse(line).record.msg?.cmd
-              return cmd?.operation === "archive" && cmd.input.id === 7
+              const msg = JSON.parse(line).record.msg
+              return msg?._tag === "step_ok" && msg.cmd.operation === "archive" && msg.cmd.input.id === 7
             })) {
               waiting.resolve()
               await release.promise
@@ -134,7 +136,13 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
         assert.deepEqual(yield* reader.operations.save({ text: "milk" }), twin)
         const a = yield* Effect.forkChild(editor(host.client()).archive(7))
         yield* Effect.promise(() => waiting.promise)
-        const b = yield* Effect.forkChild(editor(host.client()).archive(8), { startImmediately: true })
+        const started = Promise.withResolvers<void>()
+        const secondArchive = Effect.suspend(() => {
+          started.resolve()
+          return editor(host.client()).archive(8)
+        })
+        const b = yield* Effect.forkChild(secondArchive, { startImmediately: true })
+        yield* Effect.promise(() => started.promise)
         release.resolve()
         const first = yield* Fiber.join(a), second = yield* Fiber.join(b)
         assert.deepEqual(yield* reader.outputs.active, [])
@@ -145,17 +153,22 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       }).pipe(Effect.ensuring(Effect.sync(() => release.resolve()))))
       const clicks = [undo(41, milk), undo(42, twin)]
       await verify(journal, [save(milk), save(twin), archive(7, 41), archive(8, 42),
-        ...earlier ? clicks : clicks.toReversed()])
+        ...(earlier ? clicks : clicks.toReversed())])
     })
   }
 
   test(`${name}: refusing after staging Undo does not lose the action or publish a restoration`, async () => {
     const journal = memoryJournal({ fenced: true })
+    let staged = false
     const refuse = Desk.implement(env => Effect.map(setup(env), ({ operations, outputs }) => ({
       operations: {
         ...operations,
         undoArchive: (input: typeof Desk.operations.undoArchive.input.Type) =>
-          Effect.andThen(operations.undoArchive(input), Effect.fail(Unavailable.make({}))),
+          Effect.flatMap(operations.undoArchive(input), note => {
+            assert.deepEqual(note, milk)
+            staged = true
+            return Effect.fail(Unavailable.make({}))
+          }),
       },
       outputs,
     })))
@@ -165,6 +178,7 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       assert.deepEqual(yield* client.operations.save({ text: "milk" }), milk)
       const message = yield* editor(client).archive(7)
       assert.deepEqual(yield* Effect.flip(message.run), unavailable)
+      assert(staged)
       assert.deepEqual(yield* host.client().outputs.active, [])
     }))
     await run(Effect.gen(function* () {
@@ -195,9 +209,12 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       assert.equal(refusal._tag, "Failure")
       assert.deepEqual(refusal.failure, unavailable)
       assert.deepEqual(yield* me.outputs.active, [milk])
-      assert.deepEqual(yield* other.operations.archive({ id: 7 }), target(42))
+      const next = yield* editor(other).archive(7)
       assert.deepEqual(yield* Effect.flip(old.run), unavailable)
       assert.deepEqual(yield* me.outputs.active, [])
+      assert.deepEqual(yield* next.run, milk)
+      assert.deepEqual(yield* me.outputs.active, [milk])
+      assert.deepEqual(yield* other.operations.archive({ id: 7 }), target(43))
       return a._tag === "Success" ? "left" : "right"
     }))
     await run(Effect.gen(function* () {
@@ -208,11 +225,13 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       assert.deepEqual(yield* Effect.flip(loser.operations.undoArchive(target(41))), unavailable)
       assert.deepEqual(yield* Effect.promise(() => journal.read(logKey, 0)), before)
       assert.deepEqual(yield* host.client().outputs.active, [])
-      assert.deepEqual(yield* host.client().operations.undoArchive(target(42)), milk)
+      assert.deepEqual(yield* host.client().operations.undoArchive(target(43)), milk)
       assert.deepEqual(yield* host.client().outputs.active, [milk])
     }))
-    await verify(journal, [save(milk), archive(7, 41),
+    const ids = await verify(journal, [save(milk), archive(7, 41),
       ["archive", { id: 7 }, { _tag: "NotActive", id: 7 }, "refused"],
-      ["search", { text: "milk" }, [], []], undo(41, milk), stale(41), archive(7, 42), stale(41), undo(42, milk)])
+      ["search", { text: "milk" }, [], []], undo(41, milk), stale(41),
+      archive(7, 42), stale(41), undo(42, milk), archive(7, 43), undo(43, milk)])
+    assert.deepEqual(ids.slice(4, 6), [winner, winner === "left" ? "right" : "left"])
   })
 }
