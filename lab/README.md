@@ -32,7 +32,7 @@ The Find experiment keeps its historical name and command. The Notes operation i
 
 [Blind Notes preparation](blind/README.md). A worker chooses a sequence and a last result to check. The everyday example caught 0/3 hidden mistakes. That's a baseline, not a worker score. Keep this repo away from study participants.
 
-[Desk Undo](desk/README.md). Two buttons can say Undo Save but refer to different edits. Compare handwritten history with an ordinary library using the same button, Notes handlers and journal checks.
+[Desk Undo](desk/README.md). Offer Undo on the message for a specific Archive. Two notes have the same text. Click both actions in either order, then try an old button after archiving the same note again.
 
 ## Reproduce a run
 

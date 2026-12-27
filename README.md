@@ -18,7 +18,7 @@ Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/call
 
 [Add Search and Archive](examples/notes/find/Notes.ts) without changing the Save body or the runtime. Run `sh lab/run find` to try the two-reader case.
 
-[Compose Notes and a draft in Desk](examples/desk/Desk.ts). Can an old Undo Save button accidentally undo someone else's edit? Run `sh lab/run desk` to [compare handwritten history and a library](lab/desk/README.md).
+[Archive with Undo in Desk](examples/desk/Desk.ts). Two people archive different notes. Does each Undo restore the intended note? Run `sh lab/run desk` to [try the example](lab/desk/README.md).
 
 ### Earlier comparisons
 
