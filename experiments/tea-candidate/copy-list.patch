@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/watch.ts
++++ b/experiments/tea-candidate/watch.ts
+@@ -90 +90 @@
+-      process.stdout.write(JSON.stringify({ delivery, recovered, folders, matches, elapsed, total }) + "\n")
++      process.stdout.write(JSON.stringify({ delivery, recovered, folders, matches: structuredClone(matches), elapsed, total }) + "\n")

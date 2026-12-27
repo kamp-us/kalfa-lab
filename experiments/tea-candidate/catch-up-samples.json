@@ -1,0 +1,44 @@
+{
+  "first": [
+    {"round":1,"schedule":"before","launchMs":238.57937500000003,"openMs":16.728207999999995},
+    {"round":1,"schedule":"waiting","launchMs":341.1165420000002,"openMs":133.969208},
+    {"round":2,"schedule":"waiting","launchMs":333.03375000000005,"openMs":124.248708},
+    {"round":2,"schedule":"before","launchMs":219.21683299999995,"openMs":16.171624999999977},
+    {"round":3,"schedule":"before","launchMs":221.4361670000003,"openMs":15.120083000000022},
+    {"round":3,"schedule":"waiting","launchMs":342.28200000000015,"openMs":139.437458},
+    {"round":4,"schedule":"waiting","launchMs":330.77225,"openMs":125.68383299999999},
+    {"round":4,"schedule":"before","launchMs":221.32166700000016,"openMs":15.220209000000011},
+    {"round":5,"schedule":"before","launchMs":211.79212499999994,"openMs":16.75312500000001},
+    {"round":5,"schedule":"waiting","launchMs":311.161959,"openMs":115.668792},
+    {"round":6,"schedule":"waiting","launchMs":312.79870799999935,"openMs":121.32945800000002},
+    {"round":6,"schedule":"before","launchMs":219.48841699999957,"openMs":16.933667000000014}
+  ],
+  "checked": [
+    {"round":1,"schedule":"before","launchMs":299.795625,"openMs":19.464583000000005,"total":266},
+    {"round":1,"schedule":"waiting","launchMs":656.6109160000001,"openMs":359.71883299999996,"total":266},
+    {"round":2,"schedule":"waiting","launchMs":525.897042,"openMs":137.095125,"total":266},
+    {"round":2,"schedule":"before","launchMs":231.36333300000024,"openMs":18.057375000000008,"total":266},
+    {"round":3,"schedule":"before","launchMs":230.12379199999987,"openMs":28.151624999999996,"total":266},
+    {"round":3,"schedule":"waiting","launchMs":344.7606249999999,"openMs":127.386708,"total":266},
+    {"round":4,"schedule":"waiting","launchMs":319.7900420000001,"openMs":122.26900000000003,"total":266},
+    {"round":4,"schedule":"before","launchMs":221.72833300000002,"openMs":16.72912500000001,"total":266},
+    {"round":5,"schedule":"before","launchMs":216.81516700000066,"openMs":15.26879199999999,"total":266},
+    {"round":5,"schedule":"waiting","launchMs":332.6229579999999,"openMs":128.64933399999998,"total":266},
+    {"round":6,"schedule":"waiting","launchMs":330.5852910000003,"openMs":125.660291,"total":266},
+    {"round":6,"schedule":"before","launchMs":217.40083400000003,"openMs":16.631417,"total":266}
+  ],
+  "cleanBuild": [
+    {"round":1,"schedule":"before","launchMs":229.32354099999998,"openMs":16.38104100000001,"total":266},
+    {"round":1,"schedule":"waiting","launchMs":373.1580419999998,"openMs":156.660417,"total":266},
+    {"round":2,"schedule":"waiting","launchMs":339.6028330000004,"openMs":128.183666,"total":266},
+    {"round":2,"schedule":"before","launchMs":227.18391599999995,"openMs":19.593124999999986,"total":266},
+    {"round":3,"schedule":"before","launchMs":238.85679200000004,"openMs":23.352332999999987,"total":266},
+    {"round":3,"schedule":"waiting","launchMs":342.59816699999965,"openMs":138.99200000000002,"total":266},
+    {"round":4,"schedule":"waiting","launchMs":511.79220799999985,"openMs":153.60195899999997,"total":266},
+    {"round":4,"schedule":"before","launchMs":227.56954199999973,"openMs":16.633459000000016,"total":266},
+    {"round":5,"schedule":"before","launchMs":218.96954199999982,"openMs":16.711833000000013,"total":266},
+    {"round":5,"schedule":"waiting","launchMs":345.62604199999987,"openMs":137.327083,"total":266},
+    {"round":6,"schedule":"waiting","launchMs":328.6013329999996,"openMs":127.19474999999997,"total":266},
+    {"round":6,"schedule":"before","launchMs":227.39891699999953,"openMs":16.26316700000001,"total":266}
+  ]
+}

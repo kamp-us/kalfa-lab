@@ -83,6 +83,13 @@ if (phase === "queue") {
     const { folders, counts } = live.getState()
     const matches = Object.entries(counts).filter(([path]) => folders.some(prefix => path.startsWith(prefix))).sort()
     const elapsed = performance.now() - start
+    // The last 34 changes are outside the watched folders. Witness the same
+    // state that produced the list, not a later state after writing the reply.
+    if (process.argv[4] === "--catch-up") {
+      const total = Object.values(counts).reduce((sum, n) => sum + n, 0)
+      process.stdout.write(JSON.stringify({ delivery, recovered, folders, matches, elapsed, total }) + "\n")
+      return
+    }
     process.stdout.write(JSON.stringify({ delivery, recovered, folders, matches, elapsed }) + "\n")
   })))
 }

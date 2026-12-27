@@ -1,5 +1,7 @@
 # Both saved answers came back on the proposed tea fix
 
+[Watch with all 266 changes still waiting](catch-up.md). Run `sh experiments/tea-candidate/run --catch-up` to compare a full queue with an already processed batch in the same run.
+
 [Time to the first usable Watch result](watch.md). Run `sh experiments/tea-candidate/run --watch` for a local replay with default checkpoint settings and 266 file changes from this repository.
 
 [Apply the first answer before queuing updates](distance.md). With 512 later checkpoints, the restart after `bread` received 1,037 entries even with `milk` next to its application.
