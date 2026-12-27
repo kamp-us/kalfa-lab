@@ -5,10 +5,11 @@ The [Save experiment](save/results.md) missed three faults. One reduced to two c
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does the package still work?
-sh lab/run                # What can our checks miss?
+sh lab/run                # Save and Find comparisons
+sh lab/run find           # Just Find, Archive and the second reader
 ```
 
-A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers sequential Save calls and a reopen, not Find, Tools or concurrency.
+A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers Save, Find, Archive and reopening. Reader delivery is simulated, not an installed room.
 
 ## One change, one research question
 
@@ -18,7 +19,7 @@ A green lab run means the expected controls worked, not that every search found 
 4. **Send the smallest useful case back.** If the package broke an agreed promise, fix it and add an ordinary test. If the test missed it, improve the input, observer or rule that failed. If intent is unclear, keep it as a question. Treat old misses as regression cases, not new discoveries. A negative result can retire an idea.
 5. **Remove what didn't help.** No research helper in Program. Keep new code local until a second real feature needs it. Extract only what the two features actually share. End the PR with one sentence: *We kept ___ because ___, dropped ___, and the next change will test ___.* The next PR starts there.
 
-**Next: Find.** Save taught us to vary request identity, not just text. For Find, vary who is watching and when. Can two versions return the right answer and finish with the same list, yet only one briefly hides a note for another reader? Compare the final list with the full sequence of changes. A real Archive during the search must remain visible. This needs a way to observe deliveries, not just the snapshots used for Save.
+**[Find result](find/README.md).** Even a list of every distinct view missed a note disappearing before Archive. Compare changes relative to the edit. Keep the ordinary check for false events too: the list alone missed those. Next, try a stale Undo button after another edit. Does it undo the edit it named or simply the latest one?
 
 ## Reproduce a run
 
@@ -29,7 +30,7 @@ sh lab/run --replay "$dir/save.json"
 sh lab/run --against d449367ec063fb1e9454fcddd3f2b9c11e410417
 ```
 
-`--record` creates a new file. `--replay` checks recorded observations without running Save. Recordings are for local diagnosis, not authenticated evidence. Don't commit scratch recordings. Keep small witnesses as code. Use the same harness revision for recording and replay.
+`--record` and `--replay` apply only to Save. Find checks every pair again after a JSON round trip during the run. `--record` creates a new file. `--replay` checks recorded observations without running Save. Recordings are for local diagnosis, not authenticated evidence. Don't commit scratch recordings. Keep small witnesses as code. Use the same harness revision for recording and replay.
 
 To review a new implementation, run `--against <candidate-commit>` from a **clean checkout of the reference revision**. It takes the candidate's package source, manifest and TypeScript config from local Git. The checks, Notes author file and frozen dependencies come from the reference checkout. A dependency change may need a separate comparison. Use trusted revisions only. This keeps a candidate's edits to its tests out of the comparison. It is not a sandbox or a merge rule.
 

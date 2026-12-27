@@ -6,11 +6,13 @@ How can humans and agents build the software they intended to build, with increa
 
 ## Challenge the tests
 
-Run `sh lab/run` to compare handwritten and generated Save histories on the same packed Program. [How a miss becomes an ordinary test](lab/README.md) · [Round 1 results](lab/save/results.md)
+Run `sh lab/run` on the packed Program. [How a miss becomes an ordinary test](lab/README.md) · [Save: generated vs handwritten cases](lab/save/results.md) · [Find: when did a note disappear?](lab/find/README.md)
 
 ## Program v1
 
 Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/caller.ts). Run `sh packages/program/run` to try [the standalone package](packages/program/README.md). It builds here on Effect and tea, without the product.
+
+[Add Find and Archive](examples/notes/find/Notes.ts) without changing the Save body or the runtime. Run `sh lab/run find` to try the two-reader case.
 
 ### Earlier comparisons
 
