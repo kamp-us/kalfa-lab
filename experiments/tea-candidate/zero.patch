@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/history.ts
++++ b/experiments/tea-candidate/history.ts
+@@ -138 +138 @@
+-    if (timing === "applied") {
++    if (timing === "applied" && ticks > 0) {

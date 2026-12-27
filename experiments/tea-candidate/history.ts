@@ -27,7 +27,8 @@ function validator<S extends Schema.Top>(schema: S) {
   return { safeParse: (data: unknown) => valid(data) ? { success: true, data } as const : { success: false } as const }
 }
 
-type Timing = "before" | "pending"
+type Timing = "before" | "pending" | "applied"
+type Phase = "start" | "apply" | "queue" | "second" | "finish" | "reopen"
 async function boot(phase: string, ticks: number, timing: Timing) {
   const journal = fileJournal("book", { fenced: true })
   const reads: number[] = []
@@ -81,6 +82,10 @@ async function boot(phase: string, ticks: number, timing: Timing) {
             report[name] = [id, result === undefined ? null : result]
           })
           yield* lookup("first", 1)
+          if (phase === "apply") {
+            report.work = takeReads()
+            done(19)
+          }
           if (phase === "second") {
             yield* save(2, "bread")
             report.work = takeReads()
@@ -112,7 +117,7 @@ async function boot(phase: string, ticks: number, timing: Timing) {
 
 async function trial(ticks: number, timing: Timing) {
   const cwd = mkdtempSync(join(import.meta.dirname, "history-"))
-  const runPhase = (phase: string, status = 0) => {
+  const runPhase = (phase: Phase, status = 0) => {
     const child = spawnSync(process.execPath, [import.meta.filename, phase, String(ticks), timing],
       { cwd, encoding: "utf8", timeout: 45000 })
     assert.ifError(child.error)
@@ -125,14 +130,30 @@ async function trial(ticks: number, timing: Timing) {
     return log.entries.map(e => e.record)
   }
   const start = runPhase("start", 17)
-  if (timing === "pending") {
+  if (timing !== "before") {
     const saved = await inspect()
     assert.equal(saved.length, 4)
-    assert.deepEqual(JSON.parse(saved[3]!).record.msg, part("milk"))
+    const milk = JSON.parse(saved[3]!).record
+    assert.deepEqual(milk.msg, part("milk"))
+    if (timing === "applied") {
+      const resumed = runPhase("apply", 19)
+      assert.deepEqual(resumed, { delivery: start.delivery, first: [1, part("milk")], open: [4, 3, 4], work: [] })
+    }
+    // Check the boundary even with an empty queue. The final log alone cannot
+    // distinguish applying milk now from applying it on the next restart.
+    const prefix = await inspect()
+    assert.deepEqual(prefix.slice(0, 4), saved)
+    assert.equal(prefix.length, timing === "applied" ? 5 : 4, "wrong state before queue")
+    if (timing === "applied") {
+      const frame = JSON.parse(prefix[4]!)
+      assert.equal(frame.record._tag, "applied")
+      assert.equal(frame.record.sourceId, milk.id)
+      assert.deepEqual(frame.snapshot, { through: 4, state: { ticks: 0, answers: 1 } })
+    }
     runPhase("queue")
     const queued = await inspect()
-    assert.deepEqual(queued.slice(0, 4), saved)
-    assert.deepEqual(queued.slice(4).map(line => JSON.parse(line).record.id),
+    assert.deepEqual(queued.slice(0, prefix.length), prefix)
+    assert.deepEqual(queued.slice(prefix.length).map(line => JSON.parse(line).record.id),
       Array.from({ length: ticks }, (_, i) => JSON.stringify(["caller", `tick-${i}`])))
   }
   const second = runPhase("second", 18)
@@ -185,30 +206,41 @@ async function trial(ticks: number, timing: Timing) {
     for (const n of entries) assert(Number.isSafeInteger(n) && n > 0 && n <= frames.length)
     return entries.length
   })
-  // On this build the second restart reads the last seven positions in the
-  // control and every position when the updates separate the answers.
+  // Always compare the restart after bread, not the second process restart.
   const positions = new Set<number>(result.open)
-  const expected = timing === "before" ? frames.slice(-8, -1) : frames.slice(0, -1)
-  assert.deepEqual(positions, new Set(expected.map(frame => frame.seq)), "different journal positions on second restart")
-  const distinct = positions.size
-  console.log(`${timing}: ${ticks} ticks, ${finished.length} log entries: ${counts.join(" / ")} on restart, ${distinct} distinct on second restart`)
-  return { counts, distinct }
+  const expected = frames.slice(0, -1).filter(frame => {
+    switch (timing) {
+      case "before": return frame.seq > 2 * ticks
+      case "pending": return true
+      // The walk skips the queued messages except the one just before the
+      // first update checkpoint. It still visits all their applications.
+      case "applied": return frame.seq <= 5 || frame.seq >= 5 + ticks
+    }
+  })
+  assert.deepEqual(positions, new Set(expected.map(frame => frame.seq)), "different journal positions after bread")
+  const afterBread = { entries: result.open.length, distinct: positions.size }
+  console.log(`${timing}: ${ticks} ticks, ${counts[0]} before saving bread, ${afterBread.entries} after bread (${positions.size} distinct), ${counts[2]} after confirmation`)
+  return { beforeBread: counts[0], afterBread, reopen: counts[2] }
 }
 
 const [, , phase, ticks, timing] = process.argv
 if (phase) {
-  assert(timing === "before" || timing === "pending")
+  assert(timing === "before" || timing === "pending" || timing === "applied")
   await boot(phase, Number(ticks), timing)
 } else {
   // These numbers identify the pinned build's measurements, not a public cost guarantee.
   const short = await trial(0, "before")
-  for (const length of [32, 512]) assert.deepEqual(await trial(length, "before"), short, "earlier work changed restart reads")
+  assert.deepEqual(short, { beforeBread: 3, afterBread: { entries: 13, distinct: 7 }, reopen: 3 })
   assert.deepEqual(await trial(0, "pending"), short)
-  const medium = await trial(32, "pending")
-  const long = await trial(512, "pending")
-  assert.deepEqual([short, medium, long], [
-    { counts: [3, 13, 3], distinct: 7 },
-    { counts: [35, 109, 3], distinct: 71 },
-    { counts: [515, 1549, 3], distinct: 1031 },
-  ], "journal read measurements changed; recheck the pinned comparison")
+  assert.deepEqual(await trial(0, "applied"), { ...short, beforeBread: 5 })
+  for (const [length, applied, pending] of [
+    [32, [106, 77, 40], [35, 109, 71]],
+    [512, [1546, 1037, 520], [515, 1549, 1031]],
+  ] as const) {
+    assert.deepEqual(await trial(length, "before"), short, "earlier work changed restart reads")
+    for (const [schedule, [beforeBread, entries, distinct]] of [["applied", applied], ["pending", pending]] as const) {
+      assert.deepEqual(await trial(length, schedule), { beforeBread, afterBread: { entries, distinct }, reopen: 3 },
+        "journal read measurements changed; recheck the pinned comparison")
+    }
+  }
 }
