@@ -19,6 +19,13 @@ async function exercise(version: Version) {
     const result = check(trial, a, b)
     assert.equal(result.kind, "scored")
     assert.deepEqual(check(trial, JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b))), result)
+    if (version.deliver === challenge.fault) {
+      // A different mistake can affect four cases too. Check which note came back.
+      const restored = text === "" || (archive === 7 ? text === "cart" : text === "login")
+      const released = b.windows.find(w => w.call === "released")!
+      assert.equal(!result.timed, restored, `query ${JSON.stringify(text)}, Archive ${archive}`)
+      if (restored) assert.deepEqual(released.deliveries.map(d => d.rows), [b.start, released.end.rows])
+    }
     for (const key of checks) if (!result[key]) failed[key]++
   }
   return failed
@@ -63,6 +70,54 @@ test("cart search must not hide login before Archive even if every distinct list
   assert.deepEqual(check(trial, a, b), {
     kind: "scored", final: true, sequence: true, timed: false, single: false, progress: true, reply: true,
   })
+})
+
+test("a window from the other notebook cannot erase an early disappearance", async () => {
+  const trial = { text: "cart", archive: 8 } as const
+  const a = await observe(trial, versions.early, false)
+  const b = await observe(trial, versions.early, true)
+  b.windows[0] = a.windows[0]!
+  for (const bad of [b, JSON.parse(JSON.stringify(b))]) {
+    assert.equal(check(trial, a, bad).kind, "inconclusive")
+  }
+})
+
+test("editing a recorded delivery cannot rewrite the receiver's snapshot", async () => {
+  const trial = { text: "cart", archive: 8 } as const
+  const a = await observe(trial, versions.early, false)
+  const b = await observe(trial, versions.early, true)
+  const held = b.windows[0]!
+  held.deliveries[0]!.rows = b.start
+  assert.equal(check(trial, a, b).kind, "inconclusive")
+  assert.deepEqual(held.end.rows.map(n => n.id), [7])
+})
+
+test("editing a recording cannot change the requested Archive", async () => {
+  const trial = { text: "cart", archive: 8 } as const
+  const a = await observe(trial, versions.original, false)
+  const b = await observe(trial, versions.original, true)
+  assert(Reflect.set(b.trial, "archive", 7))
+  assert.equal(check(trial, a, b).kind, "inconclusive")
+  assert.equal(trial.archive, 8)
+  assert.equal(a.trial.archive, 8)
+})
+
+test("equal values can hide a private reply forwarded to the reader", async () => {
+  const trial = { text: "", archive: 8 } as const
+  for (const version of [versions.original, versions.early]) {
+    let forwarded = 0
+    const a = await observe(trial, version, false)
+    const b = await observe(trial, { deliver(stage, active, reply) {
+      const rows = version.deliver(stage, active, reply)
+      // Count this planted route before the simulated receiver copies the lists.
+      if (reply) forwarded += rows.filter(list => list === reply).length
+      return rows
+    } }, true)
+    assert.equal(forwarded, version === versions.early ? 1 : 0)
+    assert.deepEqual(check(trial, a, b), {
+      kind: "scored", final: true, sequence: true, timed: true, single: true, progress: true, reply: true,
+    })
+  }
 })
 
 test("a missing repeat, a missing stage, a changed edit or a missing answer is inconclusive", async () => {
