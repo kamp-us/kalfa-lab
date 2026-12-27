@@ -27,7 +27,7 @@ function validator<S extends Schema.Top>(schema: S) {
   return { safeParse: (data: unknown) => valid(data) ? { success: true, data } as const : { success: false } as const }
 }
 
-type Timing = "before" | "pending"
+type Timing = "before" | "pending" | "applied"
 async function boot(phase: string, ticks: number, timing: Timing) {
   const journal = fileJournal("book", { fenced: true })
   const reads: number[] = []
@@ -81,6 +81,10 @@ async function boot(phase: string, ticks: number, timing: Timing) {
             report[name] = [id, result === undefined ? null : result]
           })
           yield* lookup("first", 1)
+          if (phase === "apply") {
+            report.work = takeReads()
+            done(19)
+          }
           if (phase === "second") {
             yield* save(2, "bread")
             report.work = takeReads()
@@ -125,14 +129,27 @@ async function trial(ticks: number, timing: Timing) {
     return log.entries.map(e => e.record)
   }
   const start = runPhase("start", 17)
-  if (timing === "pending") {
+  if (timing !== "before") {
     const saved = await inspect()
     assert.equal(saved.length, 4)
-    assert.deepEqual(JSON.parse(saved[3]!).record.msg, part("milk"))
+    const milk = JSON.parse(saved[3]!).record
+    assert.deepEqual(milk.msg, part("milk"))
+    if (timing === "applied") {
+      const resumed = runPhase("apply", 19)
+      assert.deepEqual(resumed, { delivery: start.delivery, first: [1, part("milk")], open: resumed.open, work: [] })
+      const applied = await inspect()
+      assert.deepEqual(applied.slice(0, 4), saved)
+      assert.equal(applied.length, 5)
+      const frame = JSON.parse(applied[4]!)
+      assert.equal(frame.record._tag, "applied")
+      assert.equal(frame.record.sourceId, milk.id)
+      assert.deepEqual(frame.snapshot, { through: 4, state: { ticks: 0, answers: 1 } })
+    }
+    const prefix = await inspect()
     runPhase("queue")
     const queued = await inspect()
-    assert.deepEqual(queued.slice(0, 4), saved)
-    assert.deepEqual(queued.slice(4).map(line => JSON.parse(line).record.id),
+    assert.deepEqual(queued.slice(0, prefix.length), prefix)
+    assert.deepEqual(queued.slice(prefix.length).map(line => JSON.parse(line).record.id),
       Array.from({ length: ticks }, (_, i) => JSON.stringify(["caller", `tick-${i}`])))
   }
   const second = runPhase("second", 18)
@@ -185,22 +202,23 @@ async function trial(ticks: number, timing: Timing) {
     for (const n of entries) assert(Number.isSafeInteger(n) && n > 0 && n <= frames.length)
     return entries.length
   })
-  // On this build the second restart reads the last seven positions in the
-  // control and every position when the updates separate the answers.
+  // Always compare the restart after bread, not the second process restart.
   const positions = new Set<number>(result.open)
   const expected = timing === "before" ? frames.slice(-8, -1) : frames.slice(0, -1)
-  assert.deepEqual(positions, new Set(expected.map(frame => frame.seq)), "different journal positions on second restart")
+  if (timing === "applied") console.log("applied read positions", [...positions].sort((a, b) => a - b).slice(0, 12))
+  else assert.deepEqual(positions, new Set(expected.map(frame => frame.seq)), "different journal positions after bread")
   const distinct = positions.size
-  console.log(`${timing}: ${ticks} ticks, ${finished.length} log entries: ${counts.join(" / ")} on restart, ${distinct} distinct on second restart`)
+  console.log(`${timing}: ${ticks} ticks, ${finished.length} log entries: ${counts.join(" / ")} on restart, ${distinct} distinct after bread`)
   return { counts, distinct }
 }
 
 const [, , phase, ticks, timing] = process.argv
 if (phase) {
-  assert(timing === "before" || timing === "pending")
+  assert(timing === "before" || timing === "pending" || timing === "applied")
   await boot(phase, Number(ticks), timing)
 } else {
   // These numbers identify the pinned build's measurements, not a public cost guarantee.
+  for (const length of [0, 32, 512]) await trial(length, "applied")
   const short = await trial(0, "before")
   for (const length of [32, 512]) assert.deepEqual(await trial(length, "before"), short, "earlier work changed restart reads")
   assert.deepEqual(await trial(0, "pending"), short)
