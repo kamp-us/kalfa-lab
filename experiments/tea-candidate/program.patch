@@ -1,0 +1,43 @@
+--- a/src/lab.ts
++++ b/src/lab.ts
+@@ -1,7 +1,7 @@
+ /** Single-writer test host. Neither the author nor the caller imports this entry. */
+ import { logState, StoreConflictError } from "@kampus/tea"
+-import { run, StoreFailed } from "@kampus/tea/effect"
++import { recover, run, StoreFailed, UnresolvedDeliveryNotice } from "@kampus/tea/effect"
+ import type { FencedJournal } from "@kampus/tea/persistence"
+-import { Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect"
++import { Cause, Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect"
+ import type { Client, Declaration, Handlers, OutcomeUnknown, Setup } from "./Program.js"
+ import { Announce, Read, type Write } from "./internal/context.js"
+@@ -56,8 +56,9 @@
+     let stopped = false
+     let failure: unknown
++    let initFailure: Cause.Cause<StoreFailed | Effect.Error<Job<T>>> | undefined
+     const boot = yield* run(machine, {
+       ctx: { notebook: crypto.randomUUID(), initialize: !!create }, store,
+       interpret: {
+-        init: (_cmd, ctx?: unknown) => Effect.gen(function* () {
++        init: recover((_cmd: { readonly _tag: "init" }, ctx?: unknown) => Effect.gen(function* () {
+           // On wake tea applies surviving answers before it retries an unconfirmed command.
+           const current = yield* Effect.tryPromise({
+@@ -69,6 +70,6 @@
+           if (!create) throw new Error("Pending creation needs its initializers")
+           return yield* withTool(create, ctx)
+-        }),
+-        step: execute(program, handlers),
++        }).pipe(Effect.tapCause(cause => Effect.sync(() => { initFailure = cause }))), { _tag: "repeat" }),
++        step: recover(execute(program, handlers), { _tag: "repeat" }),
+       },
+       onError: cause => { stopped = true; failure ??= cause },
+@@ -78,4 +79,10 @@
+     // tea reports failures writing the follow-up message to onError, not ready.
+     if (stopped) {
++      // A retried initializer can leave its delivery owed. Keep the original
++      // Effect failure channel only for this attempt's matching notice.
++      if (failure instanceof UnresolvedDeliveryNotice && failure.operation === "init" &&
++        initFailure && Object.is(failure.cause, Cause.squash(initFailure))) {
++        return yield* Effect.failCause(initFailure)
++      }
+       if (failure instanceof StoreConflictError || (failure instanceof Error && appendFailed(failure.cause))) {
+         return yield* Effect.fail(new StoreFailed({ operation: "save", cause: failure }))
