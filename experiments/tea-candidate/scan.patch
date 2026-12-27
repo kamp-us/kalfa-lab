@@ -1,8 +1,8 @@
 --- a/experiments/tea-candidate/history.ts
 +++ b/experiments/tea-candidate/history.ts
-@@ -38,0 +39,5 @@
+@@ -39,0 +40,5 @@
 +      if (phase === "finish" && reads.length === 0) {
 +        const extra = await journal.read('["history","log"]', 0)
 +        assert.equal(extra._tag, "read")
-+        reads.push(extra.entries.length)
++        for (const entry of extra.entries) reads.push(entry.seq)
 +      }

@@ -27,22 +27,32 @@ function validator<S extends Schema.Top>(schema: S) {
   return { safeParse: (data: unknown) => valid(data) ? { success: true, data } as const : { success: false } as const }
 }
 
-async function boot(phase: string, ticks: number) {
+type Timing = "before" | "pending"
+async function boot(phase: string, ticks: number, timing: Timing) {
   const journal = fileJournal("book", { fenced: true })
   const reads: number[] = []
-  const count = () => reads.splice(0).reduce((total, n) => total + n, 0)
+  const takeReads = () => reads.splice(0)
   const store = eventSourcedStore({
     ...journal,
     read: async (...args) => {
       const result = await journal.read(...args)
       assert.equal(result._tag, "read")
-      reads.push(result.entries.length)
+      for (const entry of result.entries) reads.push(entry.seq)
       return result
     },
   }, {
     key: "history", fenced: true, snapshotEvery: 1,
     state: validator(Model), command: validator(Work), message: validator(Msg),
   })
+  if (phase === "queue") {
+    for (let i = 0; i < ticks; i++) {
+      const { appended } = await store.appendMessage({
+        _tag: "message", id: JSON.stringify(["caller", `tick-${i}`]), at: Date.now(), msg: { _tag: "tick" },
+      })
+      assert.equal(appended, true)
+    }
+    return
+  }
   const report: Record<string, unknown> = {}
   const done = (status: number) => {
     writeFileSync(phase, JSON.stringify(report))
@@ -65,7 +75,7 @@ async function boot(phase: string, ticks: number) {
             yield* save(1, "milk")
             done(17)
           }
-          report.open = count()
+          report.open = takeReads()
           const lookup = Effect.fn(function* (name: string, id: number) {
             const result = yield* answers.kept(id)
             report[name] = [id, result === undefined ? null : result]
@@ -73,7 +83,7 @@ async function boot(phase: string, ticks: number) {
           yield* lookup("first", 1)
           if (phase === "second") {
             yield* save(2, "bread")
-            report.work = count()
+            report.work = takeReads()
             done(18)
           }
           assert.equal(phase, "finish")
@@ -81,31 +91,33 @@ async function boot(phase: string, ticks: number) {
           yield* lookup("absent", 3)
           yield* save(1, "replacement")
           yield* lookup("again", 1)
-          report.work = count()
+          report.work = takeReads()
           return undefined
         }), { _tag: "repeat" }),
       },
     })
     const live = yield* handle.ready
     if (phase === "start") {
-      for (let i = 0; i < ticks; i++) yield* live.dispatch({ _tag: "tick" })
+      if (timing === "before") {
+        for (let i = 0; i < ticks; i++) yield* live.dispatch({ _tag: "tick" })
+      }
       yield* live.dispatch({ _tag: "begin" })
     }
     yield* live.idle()
     assert.deepEqual(live.getState(), { ticks, answers: 2 })
-    if (phase === "reopen") report.open = count()
+    if (phase === "reopen") report.open = takeReads()
   })))
   done(0)
 }
 
-async function trial(ticks: number) {
+async function trial(ticks: number, timing: Timing) {
   const cwd = mkdtempSync(join(import.meta.dirname, "history-"))
   const runPhase = (phase: string, status = 0) => {
-    const child = spawnSync(process.execPath, [import.meta.filename, phase, String(ticks)],
-      { cwd, encoding: "utf8", timeout: 15000 })
+    const child = spawnSync(process.execPath, [import.meta.filename, phase, String(ticks), timing],
+      { cwd, encoding: "utf8", timeout: 45000 })
     assert.ifError(child.error)
     assert.equal(child.status, status, `${phase}: ${child.stderr}`)
-    return JSON.parse(readFileSync(join(cwd, phase), "utf8"))
+    if (phase !== "queue") return JSON.parse(readFileSync(join(cwd, phase), "utf8"))
   }
   const inspect = async () => {
     const log = await fileJournal(join(cwd, "book"), { fenced: true }).read('["history","log"]', 0)
@@ -113,27 +125,45 @@ async function trial(ticks: number) {
     return log.entries.map(e => e.record)
   }
   const start = runPhase("start", 17)
+  if (timing === "pending") {
+    const saved = await inspect()
+    assert.equal(saved.length, 4)
+    assert.deepEqual(JSON.parse(saved[3]!).record.msg, part("milk"))
+    runPhase("queue")
+    const queued = await inspect()
+    assert.deepEqual(queued.slice(0, 4), saved)
+    assert.deepEqual(queued.slice(4).map(line => JSON.parse(line).record.id),
+      Array.from({ length: ticks }, (_, i) => JSON.stringify(["caller", `tick-${i}`])))
+  }
   const second = runPhase("second", 18)
+  const waiting = await inspect()
+  // No queued updates remain. Only the second answer still needs applying.
+  assert.deepEqual(JSON.parse(waiting.at(-2)!).snapshot.state, { ticks, answers: 1 })
+  assert.deepEqual(JSON.parse(waiting.at(-1)!).record.msg, part("bread"))
   const result = runPhase("finish")
   const finished = await inspect()
+  assert.deepEqual(finished.slice(0, -2), waiting)
   const frames = finished.map(line => JSON.parse(line))
   const rows = frames.map(f => f.record)
   assert.equal(finished.length, 2 * ticks + 8)
+  for (const [i, frame] of frames.entries()) assert.equal(frame.seq, i + 1, "wrong journal position")
   assert.equal(rows[0]._tag, "birth")
   assert.equal(rows.at(-1)._tag, "confirmed")
-  for (let i = 0; i < ticks + 3; i++) {
-    const through = 2 * i + 2
-    const message = frames[through - 1]
-    const applied = frames[through]
-    assert.equal(message.seq, through)
-    assert.equal(message.record._tag, "message")
-    assert.equal(message.record.msg._tag, i < ticks ? "tick" : i === ticks ? "begin" : "part")
-    assert.equal(applied.seq, through + 1)
-    assert.equal(applied.record._tag, "applied")
-    assert.equal(applied.record.sourceId, message.record.id)
-    assert.deepEqual(applied.snapshot, {
-      through, state: { ticks: Math.min(ticks, i + 1), answers: Math.max(0, i - ticks) },
-    }, `wrong checkpoint for message ${through}`)
+  const messages = frames.filter(f => f.record._tag === "message")
+  const steps = frames.filter(f => f.record._tag === "applied")
+  const updates = Array(ticks).fill("tick")
+  const order = timing === "before" ? [...updates, "begin", "part", "part"] : ["begin", "part", ...updates, "part"]
+  assert.deepEqual(messages.map(f => f.record.msg._tag), order)
+  assert.equal(steps.length, order.length)
+  assert.equal(new Set(messages.map(f => f.record.id)).size, messages.length)
+  const state = { ticks: 0, answers: 0 }
+  for (const [i, message] of messages.entries()) {
+    const step = steps[i]
+    assert(message.seq < step.seq)
+    assert.equal(step.record.sourceId, message.record.id)
+    if (order[i] === "tick") state.ticks++
+    if (order[i] === "part") state.answers++
+    assert.deepEqual(step.snapshot, { through: message.seq, state }, `wrong checkpoint for message ${message.seq}`)
   }
   const issued = rows.flatMap(r => r.owed ?? [])
   assert.equal(issued.length, 1)
@@ -141,24 +171,44 @@ async function trial(ticks: number) {
   const delivery = issued[0].id
   const first = [1, part("milk")]
   assert.deepEqual(start, { delivery, saved: [1, "milk"] })
-  assert.deepEqual(second, { delivery, first, saved: [2, "bread"], open: second.open, work: 0 })
+  assert.deepEqual(second, { delivery, first, saved: [2, "bread"], open: second.open, work: [] })
   assert.deepEqual(result, { delivery, first, second: [2, part("bread")], absent: [3, null],
-    saved: [1, "replacement"], again: first, open: result.open, work: 0 })
+    saved: [1, "replacement"], again: first, open: result.open, work: [] })
   assert.deepEqual(rows.filter(r => r._tag === "confirmed").map(r => r.event.id), [result.delivery])
   assert.deepEqual(rows.filter(r => r.msg?._tag === "part").map(r => [JSON.parse(r.id), r.msg.value]), [
     [["answer", result.delivery, "part", 1], "milk"], [["answer", result.delivery, "part", 2], "bread"],
   ])
   const reopen = runPhase("reopen")
   assert.deepEqual(await inspect(), finished)
-  const counts = [second.open, result.open, reopen.open]
-  for (const n of counts) assert(Number.isSafeInteger(n) && n > 0)
-  console.log(`${ticks} earlier ticks, ${finished.length} log entries: ${counts.join(" / ")} entries on restart, zero during handler checks`)
-  return counts
+  const counts = [second.open, result.open, reopen.open].map((entries: number[]) => {
+    assert(Array.isArray(entries))
+    for (const n of entries) assert(Number.isSafeInteger(n) && n > 0 && n <= frames.length)
+    return entries.length
+  })
+  // On this build the second restart reads the last seven positions in the
+  // control and every position when the updates separate the answers.
+  const positions = new Set<number>(result.open)
+  const expected = timing === "before" ? frames.slice(-8, -1) : frames.slice(0, -1)
+  assert.deepEqual(positions, new Set(expected.map(frame => frame.seq)), "different journal positions on second restart")
+  const distinct = positions.size
+  console.log(`${timing}: ${ticks} ticks, ${finished.length} log entries: ${counts.join(" / ")} on restart, ${distinct} distinct on second restart`)
+  return { counts, distinct }
 }
 
-const [, , phase, ticks] = process.argv
-if (phase) await boot(phase, Number(ticks))
-else {
-  const short = await trial(0)
-  for (const length of [32, 512]) assert.deepEqual(await trial(length), short, "earlier work changed restart reads")
+const [, , phase, ticks, timing] = process.argv
+if (phase) {
+  assert(timing === "before" || timing === "pending")
+  await boot(phase, Number(ticks), timing)
+} else {
+  // These numbers identify the pinned build's measurements, not a public cost guarantee.
+  const short = await trial(0, "before")
+  for (const length of [32, 512]) assert.deepEqual(await trial(length, "before"), short, "earlier work changed restart reads")
+  assert.deepEqual(await trial(0, "pending"), short)
+  const medium = await trial(32, "pending")
+  const long = await trial(512, "pending")
+  assert.deepEqual([short, medium, long], [
+    { counts: [3, 13, 3], distinct: 7 },
+    { counts: [35, 109, 3], distinct: 71 },
+    { counts: [515, 1549, 3], distinct: 1031 },
+  ], "journal read measurements changed; recheck the pinned comparison")
 }
