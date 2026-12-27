@@ -1,5 +1,7 @@
 import { type Effect, Schema } from "effect"
 import type { Announce, Location, Read, Write } from "./internal/context.js"
+import type { Construction } from "./internal/initializers.js"
+export { addInitializer, type Registration } from "./internal/initializers.js"
 
 type Field = Schema.Codec<unknown, unknown>
 type Fields = Readonly<Record<string, Field>>
@@ -34,14 +36,14 @@ type Methods<D extends Declaration, Call, View, Failure = never> = {
 }
 export type Client<D extends Declaration> = Methods<D, never, never, HostFailure>
 export type Handlers<D extends Declaration> = Methods<D, Read | Write | Announce, Read>
-export type Setup<D extends Declaration, H extends Handlers<D> = Handlers<D>> = (env: {
+export type Setup<D extends Declaration, H extends Handlers<D> = Handlers<D>, T extends Construction = Location> = (env: {
   readonly args: { readonly [K in keyof D["args"]]: D["args"][K]["Type"] }
   readonly emit: <K extends keyof D["events"] & string>(name: K, data: D["events"][K]["Type"]) => Effect.Effect<void, never, Announce>
-}) => Effect.Effect<H, never, Location>
+}) => Effect.Effect<H, never, T>
 
 export type Definition<Name extends string, D extends Declaration> = D & {
   readonly name: Name
-  readonly implement: <H extends Handlers<D>>(setup: Setup<D, H>) => Setup<D, H>
+  readonly implement: <H extends Handlers<D>, T extends Construction>(setup: Setup<D, H, T>) => Setup<D, H, T>
 }
 
 export function make<const Name extends string, const D extends Declaration>(
@@ -58,5 +60,5 @@ export function make<const Name extends string, const D extends Declaration>(
   for (const fields of [spec.args, spec.outputs, spec.events]) {
     if (!Object.values(fields).every(Schema.isSchema)) throw new TypeError("Invalid schema")
   }
-  return { ...spec, name, implement: <H extends Handlers<D>>(setup: Setup<D, H>) => setup }
+  return { ...spec, name, implement: setup => setup }
 }

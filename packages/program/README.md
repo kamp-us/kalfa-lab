@@ -6,6 +6,10 @@ Run `sh packages/program/run` from the lab root with Node 26 and pnpm 12. The ru
 
 The [tea machine](src/internal/machine.ts) takes an operation directly. A tea command runs the [Effect handler](src/internal/execute.ts). Its result carries either the declared refusal, or the checked answer with writes and events. Tea owns the journal, outstanding commands, checkpoints and recovery. The [test host](src/lab.ts) supplies clients and looks up answers. This first slice supports one writer and argument-free programs. No Tools, transport or migration.
 
+## Can missing Save stop an import?
+
+Yes, if the Program and its libraries [register the work](test/Import.ts) with `Program.addInitializer`. The callback still runs to build the handlers. [The experiment](initializers.md) measures file reads and journal calls on a first open and a broken update. Both counts were zero for the registered import. A direct file read in JavaScript still ran.
+
 ## What recovery did
 
 The [six failures](test/failures.ts) use an in-memory journal. The caller sees the failing adapter. A separate reader counts records in the underlying journal. The last column counts visits to the Save handler across both hosts. We check the count before and after retrying on the stopped host and before and after looking up the result on reopen.
