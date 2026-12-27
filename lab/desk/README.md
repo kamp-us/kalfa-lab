@@ -42,7 +42,7 @@ yield* env.emit("restored", note)
 return note
 ```
 
-[Notes](../../examples/notes/find/Notes.ts) supplies both functions to the enclosing author, not clients. Its existing public Archive still returns void. Desk's Archive returns a target. Save and Search bodies are unchanged. IDs increase in save order here, so Notes puts one row back by ID instead of restoring a snapshot that could erase a later Save. The [parked study](../blind/README.md) uses an exact copy of the original Notes file under the same digest.
+[Notes](../../examples/notes/find/Notes.ts) supplies both functions to the enclosing author, not clients. Its existing public Archive still returns void. Desk's Archive returns a target. Search is unchanged. Save now yields `new InvalidNote()` for a blank submission. IDs increase in save order here, so Notes puts one row back by ID instead of restoring a snapshot that could erase a later Save. The [parked study](../blind/README.md) uses an exact copy of the original Notes file under the same digest.
 
 The [library](../../examples/desk/Undo.ts) removes bookkeeping from Desk, but adds more code overall for one consumer. It doesn't know what a note is. Program already stages writes and events together. A forced failure after consuming an action and staging the restoration leaves the action usable after reopen. No changes to State, the runtime or tea. Keep the plain example and the comparison. Don't add a public Program API on this evidence.
 
@@ -66,6 +66,8 @@ Umut caught me inventing an interaction. Start from a source and name what it le
 
 I tried that on a different case: archive 7 twice while 8 remains active. I deliberately made a missing ID fall back to the first active note. The [earlier Desk checks](https://github.com/kamp-us/kalfa-lab/blob/0a4e056fb6d8e6c4573be2822ee35bcde07a4e5d/lab/desk/desk.test.ts) passed 14/14. The separate Notes checks already rejected the mistake. Desk now checks that the second caller gets `NotActive` instead of an Undo button, keeps the draft and sees 8 still active. The original button still restores 7. Both Desk versions now catch the fault. Searching from the end instead of the start passed 16/16 because note IDs are unique.
 
+Umut also caught me copying `TaggedStruct` from an older fixture rather than checking the agreed author syntax. Before review, compare the constructor in the handler and the error that reaches a caller after restart. `InvalidNote`, `NotActive` and `Unavailable` are now `Schema.TaggedError` classes. The journal still stores plain tags and fields. [A fresh process](restart.ts) retries all three refusals and checks the actual classes, the missing note ID and the unchanged journal. Returning plain JSON on retry passed the earlier 16 checks, when plain objects were expected. Under the class convention it fails four. Explicit `Effect.fail(new Unavailable())` is also valid, though a generator can just `return yield* new Unavailable()`.
+
 Next: create A, lose the reply, create B using the same input, then retry A. Check which notebook each caller gets and count creations after each request. Record before review whether this catches a return-the-latest mistake. This has not been run as part of Desk.
 
 | Change | Failures out of 16 | Observation |
@@ -77,6 +79,7 @@ Next: create A, lose the reply, create B using the same input, then retry A. Che
 | [Keep the first row, delete the requested one](first-row.patch) | 2 | The middle-note test got milk instead of bread. |
 | [Attribute every restoration to note 7](event.patch) | 3 | Replies and lists look right. The journal names the wrong note. |
 | [Archive the first note if the target is absent](missing.patch) | 2 | The caller got a new Undo for a refused action. |
+| [Return plain JSON on a refused retry](plain-retry.patch) | 4 | The tag survives but the caller loses the error class. |
 | [Copy the target](copy.patch) | 0 | The same data works without object identity. |
 
 Removing the five expected compiler errors rejected a shared typing operation, missing Save input, a bare number, an unrelated edit and an absent target. A branded number is not authorization. These are trusted clients in one notebook. The examples retain unconsumed entries indefinitely and scan an array. No expiry, storage bound, migration between versions, remote clients, permissions or cross-notebook claim.
