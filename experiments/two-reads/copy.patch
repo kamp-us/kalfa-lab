@@ -1,0 +1,5 @@
+--- a/experiments/two-reads/positions.patch
++++ b/experiments/two-reads/positions.patch
+@@ -33 +33 @@
+-+      const kept = saved[used]
+++      const kept = structuredClone(saved[used])
