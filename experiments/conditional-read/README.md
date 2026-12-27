@@ -30,7 +30,7 @@ yield* page("final", read)
 
 In the shared case, `preview` is the **same Effect** as `read`. It receives only `{ path: "theme.txt" }`. The role belongs to the author. In the contrasting case, preview uses a Tool named `PreviewTheme` from the very first run. The implementation, parameters and result type are identical. We never rename a Tool halfway through recovery.
 
-Each row starts two separate processes from copies of the same saved journal. The file says `blue` for both. The parent compares the actual serialized records at startup, not just the folder names. The cover always recovers `light`.
+For each row, each Tool mode starts two separate processes from copies of its own saved journal. The shared and named modes start from separate journals. The file says `blue` for both. The parent compares the actual serialized records at startup, not just the folder names. The cover always recovers `light`.
 
 | Already saved | Unchanged setting | Flipped, shared Tool | Flipped, distinct preview name |
 | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Lab Program still allows one read. The experiment establishes a limit of the fix
 
 ## What changes after this review?
 
-The builder reused the last review's rule: inspect results outside the operation expected to fail. [Omit the refusal evidence](refusal.patch) and a silent exit with the same journal fails. [Drop a delivery](receipt.patch) or [mislabel its recipient](recipient.patch) and even a correct-looking page list fails. [Substitute the other two-answer journal](seed.patch) and the comparison fails on the actual start records. [Copy a value](copy.patch) and all twelve resumes still match. Apply one control per disposable copy with `git apply --unidiff-zero experiments/conditional-read/seed.patch`, then run the packed command.
+The builder reused the last review's rule: inspect results outside the operation expected to fail. [Omit the refusal evidence](refusal.patch) and a silent exit with the same journal fails. [Omit delivery evidence](receipt.patch) or [mislabel the recorded recipient](recipient.patch) and even a correct-looking page list fails. [Substitute the other two-answer journal](seed.patch) and the comparison fails on the actual start records. [Copy a value](copy.patch) and all twelve resumes still match. Apply one control per disposable copy with `git apply --unidiff-zero experiments/conditional-read/seed.patch`, then run the packed command.
 
 The first checker incorrectly assumed that every save is immediately followed by its application. The final Tool answer and `init_ok` can both be saved first. The final checkpoint covered message 7, not 8. Check each checkpoint against the position of its actual source message. Independent review also noted that printing before reopen did not show that reopen passed. Each result line now follows that check.
 
