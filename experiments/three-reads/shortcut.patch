@@ -1,0 +1,4 @@
+--- a/experiments/three-reads/attempt.ts
++++ b/experiments/three-reads/attempt.ts
+@@ -15,0 +16 @@
++    if (phase === "third") return "light" as const
