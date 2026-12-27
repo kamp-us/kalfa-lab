@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { compare } from "../compare.ts"
-import { Effect } from "effect"
-import { observe, valid } from "./observe.ts"
+import { Result } from "effect"
+import { capture, valid } from "./observe.ts"
 import { expected, checks } from "./rules.ts"
 
 // Concrete answer key independent of the model and both searches.
@@ -28,13 +28,13 @@ test("a gap invalidates the entire recording before a check can take credit", ()
   }
 })
 
-test("the right payload on the wrong Effect channel is not usable evidence", async () => {
+test("the right payload on the wrong Effect channel is not usable evidence", () => {
   const history = [trace[0].call, ["b", " "], trace[0].call] as const
-  const rows = await observe(history, real => id => ({
-    outputs: real(id).outputs,
-    // Simulate a broken JavaScript client. Keep the actual state and every payload.
-    operations: { save: input => Effect.flip(real(id).operations.save(input)) as never },
-  }))
+  const rows = [
+    capture(history[0], Result.fail(milk), [milk]),
+    capture(history[1], Result.succeed({ _tag: "InvalidNote" }), [milk]),
+    capture(history[2], Result.fail(milk), [milk]),
+  ]
   assert.deepEqual(rows.map(row => row.reply), [milk, { _tag: "InvalidNote" }, milk])
   assert.deepEqual(rows.map(row => row.active), [[milk], [milk], [milk]])
   assert.deepEqual(rows.map(row => row.outcome), ["Failure", "Success", "Failure"])

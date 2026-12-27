@@ -6,7 +6,6 @@ The [Save experiment](save/results.md) missed three faults. One reduced to two c
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does the package still work?
 sh lab/run                # What can our checks miss?
-node --test lab/save/replay.test.mjs  # Can misfiled results get credit?
 ```
 
 A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers sequential Save calls and a reopen, not Find, Tools or concurrency.
@@ -28,11 +27,14 @@ dir=$(mktemp -d)
 sh lab/run --record "$dir/save.json"
 sh lab/run --replay "$dir/save.json"
 sh lab/run --against d449367ec063fb1e9454fcddd3f2b9c11e410417
+node --test lab/save/replay.test.mjs  # Can misfiled results get credit?
 ```
 
-`--record` creates a new file. `--replay` checks recorded observations without running Save. Recordings are for local diagnosis, not authenticated evidence. Don't commit scratch recordings. Keep small witnesses as code. Use the same harness revision for recording and replay. An observation must identify its trial, position and whether Save succeeded or failed. Use the old revision for older recordings; don't guess missing fields.
+`--record` creates a new file. `--replay` checks recorded observations without running Save. Recordings are for local diagnosis, not authenticated evidence. Don't commit scratch recordings. Keep small witnesses as code. Use the same harness revision for recording and replay.
 
 To review a new implementation, run `--against <candidate-commit>` from a **clean checkout of the reference revision**. It takes the candidate's package source, manifest and TypeScript config from local Git. The checks, Notes author file and frozen dependencies come from the reference checkout. A dependency change may need a separate comparison. Use trusted revisions only. This keeps a candidate's edits to its tests out of the comparison. It is not a sandbox or a merge rule.
+
+An observation must identify its trial, position and whether Save succeeded or failed. Use the old revision for older recordings; don't guess missing fields.
 
 ## Where the code lives
 
