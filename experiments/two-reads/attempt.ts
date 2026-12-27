@@ -53,7 +53,19 @@ const setup = Settings.implement(Effect.fn(function* () {
 
 const journal = fileJournal("book", { fenced: true })
 await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-  const start = open(Settings, setup, journal)
+  const start = open(Settings, setup, {
+    ...journal,
+    appendFenced: async (key, rows, expected) => {
+      const result = await journal.appendFenced(key, rows, expected)
+      if (result._tag === "appended") {
+        for (const row of rows) {
+          const { snapshot } = JSON.parse(row)
+          if (snapshot) trace("checkpoint", snapshot.through)
+        }
+      }
+      return result
+    },
+  })
   if (phase === "deny") {
     assert((yield* Effect.flip(start)) instanceof Denied)
     return

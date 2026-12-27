@@ -76,21 +76,23 @@ async function trial(first, second, schedule) {
     }
   }
 
-  const start = [check(1), read, ...failure(first), stage(first)]
+  const lookups = (one, two) => [["lookup", 1, one ? answer(one) : null], ["lookup", 2, two ? answer(two) : null]]
+  const start = [...lookups(), check(1), read, ["saved", 1, outcome(first)], ...failure(first), stage(first)]
   const replay = [check(1), ...failure(first), stage(first)]
   change(first)
   assert.deepEqual(run("first", 17).events, start)
   await inspect("birth message")
   change(second)
-  assert.deepEqual(run("deny").events, [...replay, ["check", 2, false]])
+  assert.deepEqual(run("deny").events, [...lookups(first), ...replay, ["check", 2, false]])
   await inspect("birth message applied")
-  assert.deepEqual(run("second", 18).events, [...replay, check(2), read, ...failure(second), stage(first, second)])
+  assert.deepEqual(run("second", 18).events, [...lookups(first), ...replay, check(2), read,
+    ["saved", 2, outcome(second)], ...failure(second), stage(first, second)])
   await inspect("birth message applied message")
   change("light")
   if (schedule === "mismatch") {
-    assert.deepEqual(run("catch").events, [...replay, check(2), ["caught"]])
+    assert.deepEqual(run("catch").events, [...lookups(first, second), ...replay, check(2), ["caught"]])
     await inspect("birth message applied message applied")
-    assert.deepEqual(run("omit").events, replay)
+    assert.deepEqual(run("omit").events, [...lookups(first, second), ...replay])
     await inspect("birth message applied message applied")
   }
   const { events, stdout } = run("finish")
@@ -99,8 +101,11 @@ async function trial(first, second, schedule) {
   const reread = events.some(e => e[0] === "read")
   const actualFirst = reread ? "light" : first
   const pair = [actualFirst, second]
-  assert.deepEqual(events, [check(1), ...(reread ? [read] : []), ...failure(actualFirst), stage(actualFirst),
-    check(2), ...failure(second), stage(...pair)])
+  assert.deepEqual(events, [
+    ...(checkpoint ? [["checkpoint", 4]] : []), ...lookups(reread ? null : first, second),
+    check(1), ...(reread ? [read, ["saved", 1, outcome("light")]] : []), ...failure(actualFirst), stage(actualFirst),
+    check(2), ...failure(second), stage(...pair), ...(checkpoint ? [["checkpoint", 6]] : []),
+  ])
   assert.deepEqual(init, { _tag: "init_ok", cells: { '["pair"]': pair } })
   assert.equal(stdout, JSON.stringify(pair) + "\n")
   assert.deepEqual(run("reopen"), { events: [], stdout })
