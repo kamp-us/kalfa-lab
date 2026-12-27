@@ -76,18 +76,7 @@ function denied(error: unknown) {
   assert.equal(error.path, "notes.md")
 }
 
-test("an early refusal doesn't need either file to exist", async t => {
-  const { refuse, trace } = fixture(t)
-  denied(await refuse(false))
-  assert.deepEqual(trace, [check])
-})
-
-test("a refused read and a rejected import leave the same pending creation, but do different work", async t => {
-  const { write, trace, inspect, refuse, active } = fixture(t)
-  write("notes.md", "cart\nlogin")
-  write("policy.md", "allow")
-  denied(await refuse(false))
-  const pending = await inspect()
+function checkPending(pending: string[]) {
   assert.equal(pending.length, 1)
   const { _tag, state, owed } = JSON.parse(pending[0]!).record
   assert.equal(_tag, "birth")
@@ -97,7 +86,23 @@ test("a refused read and a rejected import leave the same pending creation, but 
   assert(Number.isSafeInteger(owed[0].id))
   assert.deepEqual(owed[0].effect, { _tag: "init" })
   assert.doesNotMatch(JSON.stringify(pending), /cart|login|rice/)
+}
+
+test("an early refusal doesn't need either file to exist", async t => {
+  const { refuse, trace, inspect } = fixture(t)
+  denied(await refuse(false))
   assert.deepEqual(trace, [check])
+  checkPending(await inspect())
+})
+
+test("a refused read and a rejected import leave the same pending creation, but do different work", async t => {
+  const { write, trace, inspect, refuse, active } = fixture(t)
+  write("notes.md", "cart\nlogin")
+  write("policy.md", "allow")
+  denied(await refuse(false))
+  assert.deepEqual(trace, [check])
+  const pending = await inspect()
+  checkPending(pending)
 
   write("policy.md", "deny")
   assert.deepEqual(await refuse(true), { _tag: "PolicyRejected" })
