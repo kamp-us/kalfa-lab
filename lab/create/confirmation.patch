@@ -1,0 +1,4 @@
+--- a/lab/create/create.test.ts
++++ b/lab/create/create.test.ts
+@@ -33,0 +34 @@
++    for (const r of rows) if (r._tag === "confirmed") r.event.id = 1
