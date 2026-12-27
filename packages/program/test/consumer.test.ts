@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Effect, Fiber } from 'effect'
 import { setImmediate } from 'node:timers/promises'
+import { Program } from '@kalfa/program'
 import { open, type Host } from '@kalfa/program/lab'
 import { memoryJournal } from '@kampus/tea/mem'
 import type { FencedJournal } from '@kampus/tea/persistence'
@@ -81,6 +82,25 @@ for (const same of [false, true]) {
     checkWork(await audit(journal), notes.length, notes)
   })
 }
+
+test('Save replies survive without events or outputs', async () => {
+  const { args, operations } = Notes
+  const Silent = Program.make('Notes', { args, operations, events: {}, outputs: {} })
+  const live = Silent.implement(() => Effect.map(NotesLive({ args, emit: () => Effect.void }),
+    h => ({ operations: h.operations, outputs: {} })))
+  const journal = memory()
+  for (const calls of [[['a', 7], ['b', 8]], [['a', 7]]] as const) {
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const host = yield* open(Silent, live, journal)
+      for (const [id, expected] of calls) {
+        assert.deepEqual(yield* host.client(id).operations.save({ text: 'milk' }), milk(expected))
+      }
+    })))
+  }
+  const log = await audit(journal)
+  assert.deepEqual(log.events, [])
+  assert.deepEqual(log.calls, ['a', 'b'])
+})
 
 test('a caller leaving cannot give a second Save the unfinished notebook', async () => {
   const journal = memory()
