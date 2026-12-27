@@ -1,11 +1,22 @@
 // Trusted curator edits only. Never substitute worker data into source code.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8')
 const digest = text => createHash('sha256').update(text).digest('hex')
+// Local development can exercise a changed package, but grading a file or staging
+// a rehearsal requires the original package, build settings and dependencies.
+if (process.argv[3] === 'frozen') {
+  const root = '../../packages/program/'
+  const sources = readdirSync(new URL(root + 'src', import.meta.url), { recursive: true })
+    .filter(f => f.endsWith('.ts')).map(f => 'src/' + f)
+  const files = ['package.json', 'pnpm-lock.yaml', 'tsconfig.json', ...sources].sort()
+  const fixture = files.map(name => [name, read(root + name)])
+  assert.equal(digest(JSON.stringify(fixture)), 'eaa220ab81d466178428a2396db84547dc8b1205a23f3d5711df5bcbefacd3ba',
+    'Grade only with the frozen Program fixture')
+}
 const source = read('../../examples/notes/find/Notes.ts')
 const task = read('task.md')
 const privateSet = read('private/controls.json')

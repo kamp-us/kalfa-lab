@@ -21,11 +21,15 @@ function invoke(client: Notebook, [op, arg]: Action): Effect.Effect<unknown, unk
 export function readReply(op: Action[0], result: Result.Result<unknown, unknown>): Observation["reply"] {
   if (Result.isFailure(result)) {
     assert(op === "save" || op === "archive", "Unexpected failure")
-    return Schema.decodeUnknownSync(Notes.operations[op].error)(result.failure)
+    return Schema.decodeUnknownSync(Notes.operations[op].error, { onExcessProperty: "error" })(result.failure)
+  }
+  // Schema.Void decodes even an object to undefined. Check what the caller actually got.
+  if (op === "archive") {
+    assert.equal(result.success, undefined, "Archive success must return undefined")
+    return null
   }
   const schema = op === "active" ? Notes.outputs.active : Notes.operations[op].success
-  const value = Schema.decodeUnknownSync(schema)(result.success)
-  return value === undefined ? null : value
+  return Schema.decodeUnknownSync(schema, { onExcessProperty: "error" })(result.success)
 }
 
 export async function observe(plan: Plan, live: Implementation) {
