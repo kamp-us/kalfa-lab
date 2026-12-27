@@ -43,4 +43,19 @@ Before any live request:
 2. Use the existing Delegation and Kalfa Agents path for one independent turn at a time, not the ordinary writer and reviewer job. Verify no history, study files, prior responses, worker tools, extra grading instructions or automatic repairs reach the participant. The [macOS script check](isolation.md) does not prove that for a live adapter.
 3. Verify the usage limit, timing, receive-side evidence and no-resend behavior on that path. Before opening any session, bring the exact settings, costs, inputs and remaining limits back for approval. If the evidence isn't available, keep the pilot blocked.
 
-Keep this plan as the comparison. Next, check whether the existing exact-recipient support can meet the first condition offline. Don't build a second runner or weaken the requirement to fit the menu.
+## Does the newer adapter solve it?
+
+Not by itself. The [second check](selection.mjs) uses a disposable copy of the newer Delegation source, not daily Pi. The check uses the trusted Squad launcher on macOS and in-memory scripts with no network access. The only message is `Sample only.` No study input or grader goes to these scripts.
+
+```sh
+node lab/blind/selection.mjs "$SQUAD_LAUNCHER"
+```
+
+| Script offers | Requested by the check | Messages taken | Messages received |
+| --- | --- | ---: | ---: |
+| `opus` only | Exact release, medium | 0 | 0 |
+| Exact release, no effort setting | Exact release, medium | 1 | 1 |
+
+The newer adapter checks model IDs. It has no effort parameter. Passing an extra `effort` field to that JavaScript function did not make it enforce medium. We counted the message in the receiving script. This is a missing condition for our experiment, not evidence that a live model ran at a different setting or that Delegation broke a promise it made.
+
+Keep the six-turn comparison blocked. Next, try a small check in the existing Delegation path before it takes the prompt. An exact release with medium effort must get one sample, and a different release, different effort or missing setting must get none. Never weaken the requirement to fit the menu. Verify the live environment separately even if those checks pass.
