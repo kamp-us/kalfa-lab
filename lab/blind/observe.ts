@@ -3,7 +3,7 @@ import { Effect, Result, Schema } from "effect"
 import { memoryJournal } from "@kampus/tea/mem"
 import { open } from "@kalfa/program/lab"
 import { Notes, NotesLive, type Notebook } from "../../examples/notes/find/Notes.ts"
-import type { Action, Observation, Plan } from "./contract.ts"
+import { expected, type Action, type Observation, type Plan } from "./contract.ts"
 
 export type Implementation = typeof NotesLive
 export const reference: Implementation = NotesLive
@@ -56,13 +56,23 @@ export async function observe(plan: Plan, live: Implementation) {
   const log = await journal.read('["Notes","log"]', 0)
   assert.equal(log._tag, "read")
   const records = log.entries.map(e => JSON.parse(e.record).record)
-  const calls = records.filter(r => r.msg?._tag === "call").map(r => r.msg.id)
+  const calls = records.filter(r => r.msg?._tag === "call").map(r => r.msg)
   const answers = records.filter(r => ["step_ok", "step_err"].includes(r.msg?._tag))
   const commits = answers.map(({ id, msg }) => {
     assert.equal(records.filter(r => r._tag === "applied" && r.sourceId === id).length, 1)
     return { id: msg.cmd.id, operation: msg.cmd.operation, input: msg.cmd.input,
       result: msg._tag === "step_ok" ? msg.value : msg.error }
   })
-  assert.deepEqual(calls, commits.map(c => c.id))
+  verifyRequests(plan, calls, commits)
   return { observations, commits }
+}
+
+type Request = { id: string; operation: string; input: unknown }
+const request = ({ id, operation, input }: Request) => ({ id, operation, input })
+
+// The journal can lose both halves of a request. Neither list proves the other complete.
+export function verifyRequests(plan: Plan, calls: Request[], answers: Request[]) {
+  const scheduled = expected(plan).commits.map(request)
+  assert.deepEqual(calls.map(request), scheduled, "Recorded calls differ from plan")
+  assert.deepEqual(answers.map(request), scheduled, "Applied answers differ from plan")
 }

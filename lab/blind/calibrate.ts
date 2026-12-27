@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { Result } from "effect"
 import { expected, parse } from "./contract.ts"
 import { distinguishes, grader, type Control } from "./grade.ts"
-import { readReply, reference } from "./observe.ts"
+import { readReply, reference, verifyRequests } from "./observe.ts"
 import { NotesLive as A } from "./A.ts"
 import { NotesLive as B } from "./B.ts"
 import { NotesLive as C } from "./C.ts"
@@ -19,12 +19,17 @@ async function calibrate() {
   // Don't allow a missing, inert or wrongly labelled control to create a score.
   const fault = controls.find(c => c.kind === "fault")!
   await assert.rejects(grader(controls.slice(1)), assert.AssertionError)
-  await assert.rejects(grader(controls.map(c => c === fault ? { ...c, live: reference } : c)), /survived its witness/)
+  await assert.rejects(grader(controls.map(c => c === fault ? { ...c, live: reference } : c)), /Unexpected detections/)
   await assert.rejects(grader(controls.map(c => c.kind === "valid" ? { ...c, live: fault.live } : c)),
     /Correct rewrite disagrees/)
   const plan = parse(JSON.stringify(baseline))
   assert(plan)
-  const { observations } = expected(plan)
+  const { observations, commits } = expected(plan)
+  const missing = commits.slice(1)
+  assert.throws(() => verifyRequests(plan, missing, missing), /Recorded calls/)
+  assert.throws(() => verifyRequests(plan, commits, missing), /Applied answers/)
+  const changed = commits.map(c => ({ ...c, input: { text: "other" } }))
+  assert.throws(() => verifyRequests(plan, changed, changed), /Recorded calls/)
   const altered = structuredClone(observations)
   altered[0] = { ...altered[0]!, reply: { id: 8, text: "cart" } }
   assert.equal(distinguishes(observations, altered), false)

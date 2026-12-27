@@ -8,6 +8,7 @@ export const received = []
 export const registrations = {
   scripted: peer('scripted', { profile: 'practice', models }, {
     record: event => { if (event.event === 'prompt') received.push(event) },
-    answer: () => answers.shift(),
+    // Echo the receiving session through the actual reply, not from the sender's index.
+    answer: () => ({ receipt: received.at(-1).session, answer: answers.shift() }),
   }),
 }
