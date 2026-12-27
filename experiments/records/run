@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+lab=02b09745c9d19c0a5faff7fc1f33175735a27dc4
+product=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
+tmp=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+work=$(mktemp -d "$tmp/records-lab.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+export KALFA_HOME="$work/settings"
+mkdir "$KALFA_HOME"
+gh api "repos/kamp-us/kalfa-lab/tarball/$lab" > "$work/lab.tgz"
+mkdir "$work/lab"
+tar -xzf "$work/lab.tgz" --strip-components 1 -C "$work/lab"
+(cd "$work/lab" && tar -cf "$work/docs.tar" lab/README.md lab/save/results.md \
+  lab/save/round-1.md lab/find/README.md lab/find/prediction.md)
+prepare() {
+  cd "$1"
+  cp "$here/check.mjs" .
+  mkdir sample
+  tar -xf "$work/docs.tar" -C sample
+}
+mkdir "$work/npm"
+prepare "$work/npm"
+npm install --prefer-offline --ignore-scripts --no-audit --no-fund --save-exact \
+  @kalfa/records@0.1.1 @kalfa/cli@0.1.0 @effect/platform-node@4.2.2 effect@4.2.2
+node check.mjs npm
+
+# Load source with its own pinned dependencies; never modify a product checkout.
+mkdir "$work/source"
+gh api "repos/kamp-us/tea-fabrika/tarball/$product" > "$work/product.tgz"
+tar -xzf "$work/product.tgz" --strip-components 1 -C "$work/source"
+cd "$work/source"
+pnpm --filter @kalfa/records... install --ignore-scripts --frozen-lockfile --prefer-offline --silent
+prepare "$work/source/kalfa/records"
+node check.mjs source
