@@ -1,12 +1,14 @@
 # Both saved answers came back on the proposed tea fix
 
+[Follow-up: updates queued between the answers](pending.md). All answers still returned. With 512 queued updates the second restart received 1,549 entries instead of 13, including repeats.
+
 [Can asked us](https://github.com/kamp-us/kalfa-lab/pull/19#issuecomment-8130436406) to keep both save orders. [Tea PR 1179 at 25e8ef0](https://github.com/kamp-us/tea/commit/25e8ef0ab8107add016cba178af16db2126fe45b) passed **8/8** against the [same independent checks](../tea-parts/check.mjs) that passed **4/8** on [npm 0.44.0](../tea-parts/README.md). The earlier result stays pinned. This doesn't upgrade Program or test an npm release of the fix.
 
 ## Replay
 
 ```sh
 sh experiments/tea-parts/run --reproduce  # published release: verify the four misses
-sh experiments/tea-candidate/run          # candidate: eight recoveries and three longer histories
+sh experiments/tea-candidate/run          # candidate: eight recoveries and six history trials
 ```
 
 The [runner](run) needs `gh` access to the public tea archive, Git, Node 26 and pnpm with version switching (tea uses 10.2.1, the consumer used 12.26.0). It builds the exact upstream commit with its own lockfile, packs it and installs the tarball into a temporary consumer. Both packages call themselves 0.44.0, so it checks the installed `dist` against the candidate build. It checks the Lab lockfile and original case and grader before applying the [handler change](handler.patch). No source checkout or published package is changed. These comparisons are separate from `sh check`.
@@ -36,7 +38,7 @@ On the candidate, `kept` returned the original `milk` and `bread` for their resp
 
 These counts sum **entries returned** by the journal to the host, including duplicates. That's why 13 can exceed the size of the log. The handler's checks and saves on both restarts requested zero additional entries. The parent's inspection uses a different journal instance and isn't counted.
 
-This is not a claim about disk bytes or time. The [Node adapter](https://github.com/kamp-us/tea/blob/25e8ef0ab8107add016cba178af16db2126fe45b/packages/tea/src/node/index.ts#L440-L449) can scan the underlying file to build its own index. Older work before the command is different from [many checkpoints while the same command stays unfinished](https://github.com/kamp-us/tea/blob/25e8ef0ab8107add016cba178af16db2126fe45b/packages/tea/src/internal/persistence/durable-log/answer-history.ts#L106-L137). We haven't measured that cost or proved in-memory cleanup after confirmation.
+This is not a claim about disk bytes or time. The [Node adapter](https://github.com/kamp-us/tea/blob/25e8ef0ab8107add016cba178af16db2126fe45b/packages/tea/src/node/index.ts#L440-L449) can scan the underlying file to build its own index. Older work before the command is different from [many checkpoints while the same command stays unfinished](https://github.com/kamp-us/tea/blob/25e8ef0ab8107add016cba178af16db2126fe45b/packages/tea/src/internal/persistence/durable-log/answer-history.ts#L106-L137). The [follow-up](pending.md) measures one queued case, not in-memory cleanup after confirmation.
 
 ## What changes after this review?
 
@@ -46,4 +48,4 @@ Now each trial must match the short trial's counts and report which saves comple
 
 The independent reviewer caught a repeat of PR 19's checkpoint mistake in the new test. Dropping the first tick's checkpoint or changing the message covered by the last checkpoint passed. Now each applied message must match its own checkpoint position and state. Both alterations fail. The reviewer also caught a shell error: simulated install and build failures still reached packing. Explicitly chaining the build steps stopped both at the failure.
 
-Next, distinguish work before a command from work while it is pending. Hold the first answer open across increasing numbers of checkpoints. Require the same result and measure entries returned before and during lookup separately, without assuming the same cost.
+[Next comparison](pending.md): distinguish work before a command from work while it is pending. Hold the first answer open across increasing numbers of checkpoints. Require the same result and measure entries returned before and during lookup separately, without assuming the same cost.
