@@ -21,11 +21,25 @@ tar -xzf "$work/source.tgz" --strip-components=1 -C "$work/tea"
 ) > "$work/build.log" 2>&1 || { tail -40 "$work/build.log" >&2; exit 1; }
 cd "$work/consumer"
 pkg="$here/../../packages/program"
-cp "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$here/../tea-parts/command.ts" "$here/../tea-parts/check.mjs" .
+cp "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$here/history.ts" "$here/../tea-parts/command.ts" "$here/../tea-parts/check.mjs" .
+# Reject drift in the original trial, independent observer or consumer dependencies.
+node --input-type=module <<'JS'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+for (const [file, digest] of Object.entries({
+  'command.ts': '79c7c8683f4f8010bfc58bf9a6b9890b9bf009b90164b9a8511ad82460db7004',
+  'check.mjs': '6cd7d1eced35150076a3d82c68c3437336844480698288a100b8acd5fadaef21',
+  'pnpm-lock.yaml': '519121891b4b73ad13725e2f3e929cc76819e189e6d2f2865635904113bd15d7',
+})) {
+  if (createHash('sha256').update(readFileSync(file)).digest('hex') !== digest)
+    throw new Error(`Changed PR 19 input: ${file}`)
+}
+JS
 git apply "$here/handler.patch"
 pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
-pnpm add --ignore-scripts --prefer-offline --silent ../kampus-tea-0.44.0.tgz
+pnpm add --ignore-scripts --offline --silent ../kampus-tea-0.44.0.tgz
 # The candidate and the published package have the same version string.
 diff -qr "$work/tea/packages/tea/dist" node_modules/@kampus/tea/dist
-node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --module nodenext --target esnext --skipLibCheck --types node --noEmit command.ts
+node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --module nodenext --target esnext --skipLibCheck --types node --noEmit command.ts history.ts
 node check.mjs
+node history.ts
