@@ -6,6 +6,12 @@ Use the [lab loop](lab/README.md) on each behavior change. Start with one real p
 
 Close the PR description with the result, the smallest case worth keeping, what to discard and the next change it informs. Give the builder a normal regression test for confirmed behavior. Keep generators, scoring and speculative APIs in `lab/`. Never weaken an agreed check to land a fix. Review a change in intent separately. Ask `@cansirin` tea-specific questions on the relevant PR as the lab agent.
 
+## Use the last review before the next one
+
+Before building or reviewing, name the closest miss, whose promise it tests, and a different case that could expose the same mistake. For existing work, record this before running the new check. For example, sorting note IDs hid swapped replies. Can switching two recordings give credit to the wrong experiment? For a second path through storage, list which failures were tested on that path, not just on its neighbor.
+
+On the review card, show what that check changed or missed. Keep a runnable case for an agreed guarantee. If it revealed an unmade product decision, show the choice instead of encoding your preference in a test. End with the next place to try the lesson. A written reminder is not evidence it helped. Note if a reviewer or Umut had to catch the same mistake again.
+
 ## One PR per independently reviewable experiment
 
 Start with the question the PR should answer. Keep iterations on that PR until the experiment concludes. Open a new PR when a reviewer could accept or reject the next finding independently of the current one.
