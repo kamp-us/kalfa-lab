@@ -1,0 +1,4 @@
+--- a/experiments/tea-parts/check.mjs
++++ b/experiments/tea-parts/check.mjs
+@@ -60,0 +61 @@
++    if (interval === 1 && frames[2]?.snapshot && action === second) frames[2].snapshot.through = 1
