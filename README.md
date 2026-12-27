@@ -8,7 +8,9 @@ To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and na
 
 ## Challenge the tests
 
-Run `sh lab/run` on the packed Program. [How a miss becomes an ordinary test](lab/README.md) · [Save: generated vs handwritten cases](lab/save/results.md) · [Search: when did a note disappear?](lab/find/README.md)
+Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program tests, the Lab comparisons and the Save replay test, stopping at the first failure.
+
+[How a miss becomes an ordinary test](lab/README.md) · [Save: generated vs handwritten cases](lab/save/results.md) · [Search: when did a note disappear?](lab/find/README.md)
 
 ## Program v1
 

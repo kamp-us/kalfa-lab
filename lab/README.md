@@ -2,6 +2,8 @@
 
 The [Save experiment](save/results.md) missed three faults. One reduced to two calls: save `milk` as `007`, then save `milk` as `7`. Both calls must create notes. A version that treated IDs as numbers returned the same note twice. [That example now runs in the ordinary package suite](../packages/program/test/consumer.test.ts). The research code stays here.
 
+Run `sh check` from the repo root before review. It runs the package tests, the Lab comparisons and the separate [Save replay test](save/replay.test.mjs) in order. It stops at the first failure. For a faster check while editing, run one part:
+
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does the package still work?
