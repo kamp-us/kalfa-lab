@@ -1,0 +1,6 @@
+--- a/experiments/two-reads/positions.patch
++++ b/experiments/two-reads/positions.patch
+@@ -50 +50,2 @@
+-       return outcome
++-      return outcome
+++      return saved[0]?.outcome ?? outcome

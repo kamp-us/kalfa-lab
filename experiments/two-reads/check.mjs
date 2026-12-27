@@ -98,6 +98,7 @@ async function trial(first, second, schedule) {
   const { events, stdout } = run("finish")
   const completed = "birth message applied message applied message done"
   const init = await inspect(completed)
+  assert.deepEqual(events.pop(), ["beforeOutput", prefix])
   const reread = events.some(e => e[0] === "read")
   const actualFirst = reread ? "light" : first
   const pair = [actualFirst, second]
@@ -108,7 +109,7 @@ async function trial(first, second, schedule) {
   ])
   assert.deepEqual(init, { _tag: "init_ok", cells: { '["pair"]': pair } })
   assert.equal(stdout, JSON.stringify(pair) + "\n")
-  assert.deepEqual(run("reopen"), { events: [], stdout })
+  assert.deepEqual(run("reopen"), { events: [["beforeOutput", prefix]], stdout })
   await inspect(completed)
   console.log(`${dir}: ${reread ? "reread" : "recovered"}, caller ${stdout.trim()}`)
   return reread

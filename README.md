@@ -34,6 +34,8 @@ Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/call
 
 [Recover a theme after deleting the file](lab/tool/README.md). The Lab host keeps one Tool result across an unfinished creation. `sh packages/program/run` exercises the packed package.
 
+[What if the same Tool runs twice?](experiments/two-reads/README.md) A temporary build can publish a different result from its original saved answer after a checkpoint on tea 0.44.0. `sh experiments/two-reads/run --reproduce` checks that failure without changing the one-read host.
+
 [Historical comparison: stop Notes after reading a file](experiments/first-read/README.md). Saving the read avoids a second read but records the text even when Policy refuses the import. Run `sh experiments/first-read/run` from a checkout with history through [PR 25](https://github.com/kamp-us/kalfa-lab/pull/25) to compare both temporary builds.
 
 [Run Notes on a patched product build](experiments/notes-save/packed/README.md). The same two files fail on the original package and work on a private build. Six storage failures show when Save can safely answer.

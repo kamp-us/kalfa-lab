@@ -86,5 +86,6 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     ["answer", init, "part", 1], ["answer", init, "part", 2], ["answer", init, 0],
   ])
   assert.deepEqual(rows.filter(r => r._tag === "confirmed").map(r => r.event.id), [init])
+  trace("beforeOutput", result.entries.map(e => e.record))
   console.log(JSON.stringify(yield* host.client().outputs.pair))
 })).pipe(Effect.timeout("5 seconds")))
