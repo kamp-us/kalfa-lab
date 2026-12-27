@@ -56,6 +56,13 @@ try {
   assert.throws(() => match(bad))
   assert.throws(() => match({ ...packet, replies: packet.replies.slice(1) }))
 
+  function gatedResult(mark) {
+    assert.equal(mark?.kind, 'scored', 'Only a scored answer can be a hit or miss')
+    return mark.caught.includes('gated') ? undefined : 'miss'
+  }
+  for (const kind of ['invalid', 'false alarm']) {
+    assert.throws(() => gatedResult({ kind }), assert.AssertionError)
+  }
   const marks = new Map()
   for (const { result: { text } } of samples) {
     if (!marks.has(text)) marks.set(text, await grade(text))
@@ -63,11 +70,7 @@ try {
   for (const guide of guides) for (const variant of variants(guide)) {
     const to = guide.for
     const batch = samples.filter(s => same(s.to, to) && s.prompt === prompt(task, to, variant))
-    const score = rows => assess(plan, 2, to, variant, rows, (_, text) => {
-      const mark = marks.get(text)
-      assert(mark)
-      return mark.kind === 'scored' && mark.caught.includes('gated') ? undefined : 'miss'
-    })
+    const score = rows => assess(plan, 2, to, variant, rows, (_, text) => gatedResult(marks.get(text)))
     const report = score(batch)
     assert.equal(report.kind, 'checked')
     assert.equal(report.passed, 1)

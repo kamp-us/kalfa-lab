@@ -26,6 +26,16 @@ For the first two rows use the [numeric plan](../retros/first-six.md#how-to-repe
 
 To reproduce the first row on either revision, export it into an empty directory. In `packages/program/src/lab.ts`, replace `return known.ok ? value : yield* Effect.fail(value)` with `return known.ok && !/^\d+$/.test(id) ? value : yield* Effect.fail(value)`. Run `sh lab/run eval plan.json` with the numeric plan. The fixed command exits 1 with `Wrong reference Save outcome`. `sh check` includes the [smaller regression cases](calibrate.ts) without modifying Program.
 
+## What independent review caught after the outcome fix
+
+The [first fix](https://github.com/kamp-us/kalfa-lab/commit/06742bd61f55a714b11314acb1d132b90f7220d2) still missed three cases. I reproduced each before changing it.
+
+- Save `milk`, refuse a blank Save, then save `milk` under another key after reopening. The replies are 7, `InvalidNote`, 8. The swap control looked only at calls one and two, so it never swapped anything. With events on, the old grader reported no detections. The new one swaps 7 and 8, leaving the refusal alone. The [calibration](calibrate.ts) also covers a refusal first and a repeated 7 before 8.
+- Skip the counter write when issuing 8. The numeric plan still returns 7, 8, 7. It scored 3/3 even though the next fresh Save could reuse 8. The grader now checks the persisted next ID on each successful Save and stops without a score on this copy.
+- Force `invalid` or `false alarm` instead of a score on the second scripted repeat. Both passed as the intended miss. The [offline rehearsal](rehearse.mjs) now requires a scored answer before counting a hit or a miss. Both substitutions stop the rehearsal.
+
+These are checks of the grader, not new worker discoveries. The latest-note control covers a successful A, a distinct successful B, then an exact retry of A. The swap control uses the first two different note IDs anywhere in the three calls.
+
 ## The first prediction was wrong
 
 The [prediction](prediction.md) said that making the stored reply depend on `saved` would pass all existing checks. I first [substituted the event data for the answer](event.patch). On the original build the Save and Find comparisons passed, but only 18/19 package tests passed. The [wrong-reply control](../../packages/program/test/consumer.test.ts) stores note 7 and deliberately returns 8. The caller got 7, not the recorded reply 8. The command stopped before the process restart checks. This was already covered.
