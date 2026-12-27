@@ -38,6 +38,13 @@ cp "$root/lab/"*.ts "$work/lab/"
 cp "$root/lab/save/"*.ts "$work/lab/save/"
 mkdir "$work/lab/eval"
 cp "$root/lab/eval/"*.ts "$work/lab/eval/"
+create=''
+if [ "$#" -eq 0 ] || [ "$1" = create ]; then
+  mkdir "$work/lab/create"
+  cp "$pkg/test/Import.ts" "$work/examples/notes/"
+  cp "$root/lab/create/"*.ts "$work/lab/create/"
+  create='lab/create/*.ts'
+fi
 desk=''
 if [ "$#" -eq 0 ] || [ "$1" = desk ]; then
   mkdir "$work/examples/desk" "$work/lab/desk"
@@ -55,7 +62,12 @@ if [ "$#" -eq 0 ] || [ "$1" = blind ]; then
 fi
 (cd "$work" && node_modules/.bin/tsc --strict --noUncheckedIndexedAccess --target esnext --module nodenext \
   --allowImportingTsExtensions --declaration --emitDeclarationOnly --outDir types --skipLibCheck \
-  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts $blind $desk)
+  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts $blind $desk $create)
+if [ -n "$create" ]; then
+  [ "$#" -le 1 ] || { echo 'usage: sh lab/run create' >&2; exit 2; }
+  node --test "$work/lab/create/"*.test.ts
+  if [ "$#" -eq 1 ]; then exit 0; fi
+fi
 if [ -n "$desk" ]; then
   [ "$#" -le 1 ] || { echo 'usage: sh lab/run desk' >&2; exit 2; }
   node --test "$work/lab/desk/"*.test.ts
