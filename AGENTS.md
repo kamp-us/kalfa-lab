@@ -14,7 +14,13 @@ Close the PR description with the result, the smallest case worth keeping, what 
 
 Before building or reviewing, name the closest miss, whose promise it tests, and a different case that could expose the same mistake. For existing work, record this before running the new check. For example, sorting note IDs hid swapped replies. Can switching two recordings give credit to the wrong experiment? For a second path through storage, list which failures were tested on that path, not just on its neighbor.
 
-On the review card, show what that check changed or missed. Keep a runnable case for an agreed guarantee. If it revealed an unmade product decision, show the choice instead of encoding your preference in a test. End with the next place to try the lesson. A written reminder is not evidence it helped. Note if a reviewer or Umut had to catch the same mistake again.
+Before implementing a familiar interaction, cite the established pattern or Umut’s decision. Say which parts it leaves open. Don’t turn an example into a requirement. Before review, check what changed immediately, before the next action can hide a mistake. Vary which item is targeted, including a missing item when another one exists.
+
+Every PR card ends with **What changes after this review?** Include this in the walkthrough and PR description, not just in a retrospective note.
+
+- What did the last lesson catch or miss here? Name who caught each repeat: builder, reviewer, Umut or later.
+- What will the builder do differently before the next review? Link the check or decision. Keep a runnable case for an agreed guarantee.
+- Name the next different case and the observation that would show whether the change helped. Report that result on the next card. If untested, say so. A reminder or rerun of a known case is not evidence of improvement.
 
 ## One PR per independently reviewable experiment
 

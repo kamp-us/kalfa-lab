@@ -112,6 +112,27 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
     await verify(journal, [save(milk), archive(7, 41), save(bread), undo(41, milk), save(tea)])
   })
 
+  test(`${name}: a second Archive of 7 must not take 8 or offer a new Undo`, async () => {
+    const journal = memoryJournal({ fenced: true })
+    const bread = { id: 8, text: "bread" }
+    const missing = { _tag: "NotActive", id: 7 }
+    await run(Effect.gen(function* () {
+      const host = yield* open(Desk, setup, journal)
+      const reader = host.client(), me = editor(host.client()), other = editor(host.client())
+      yield* reader.operations.save({ text: "milk" })
+      yield* reader.operations.save({ text: "bread" })
+      const first = yield* me.archive(7)
+      other.type("still typing")
+      assert.deepEqual(yield* Effect.flip(other.archive(7)), missing)
+      assert.equal(other.text(), "still typing")
+      assert.deepEqual(yield* reader.outputs.active, [bread])
+      assert.deepEqual(yield* first.run, milk)
+      assert.deepEqual(yield* reader.outputs.active, [milk, bread])
+    }))
+    await verify(journal, [save(milk), save(bread), archive(7, 41),
+      ["archive", { id: 7 }, missing, "refused"], undo(41, milk)])
+  })
+
   test(`${name}: archive the middle note and restore it between its neighbors`, async () => {
     const journal = memoryJournal({ fenced: true })
     const bread = { id: 8, text: "bread" }, tea = { id: 9, text: "tea" }

@@ -50,7 +50,7 @@ The [library](../../examples/desk/Undo.ts) removes bookkeeping from Desk, but ad
 
 [Prediction](prediction.md) · [Calls and journal checks](desk.test.ts) · [Exit and recovery](restart.ts)
 
-Both versions passed the same seven cases each. Two editors could type and erase without changing the journal. A later Save survived Undo, and neither editor lost its draft. We checked both click orders, a forced refusal, two competing clicks and a process exit with a file journal. One of two distinct requests for the same action succeeded. After a later Archive of that same note, the old button could not restore it. Retrying the original successful request still returned its saved answer, not a fresh change. The other request recovered its original refusal. Retrying either added no journal work.
+Both versions passed the same eight cases each. Two editors could type and erase without changing the journal. A later Save survived Undo, and neither editor lost its draft. We checked both click orders, a forced refusal, two competing clicks and a process exit with a file journal. One of two distinct requests for the same action succeeded. After a later Archive of that same note, the old button could not restore it. Retrying the original successful request still returned its saved answer, not a fresh change. The other request recovered its original refusal. Retrying either added no journal work.
 
 The crash check exits after the Undo answer reaches the file journal, before the client receives it. A fresh process sees the note before retry. We counted one applied Undo answer and one restoration event in the journal. This is not a power-loss or event-delivery guarantee. The first overlap setup accidentally reused the same fixed request ID for Archive and Undo. That correctly returned `RequestConflict`. The test now pauses the specific answer write without conflating the two requests.
 
@@ -60,7 +60,15 @@ Run `sh lab/run desk` or `sh check` from the repo root. Each check builds a pack
 
 Independent review pointed out two gaps. We typed a new draft after Archive, masking a possible accidental clear. We also always archived the first active row. Clearing the initiating editor and keeping the wrong archived row both passed the original 12 checks. Now the caller types first and checks both drafts immediately after Archive. A separate test archives `bread` between `milk` and `tea`, then checks the restored reply, list, Search and event.
 
-| Change | Failures out of 14 | Observation |
+## What changes after this review?
+
+Umut caught me inventing an interaction. Start from a source and name what it leaves open. The reviewer caught two ways I could see a correct ending and miss a wrong action. Before review, vary the target and check the result before another action can hide it.
+
+I tried that on a different case: archive 7 twice while 8 remains active. I deliberately made a missing ID fall back to the first active note. The [earlier Desk checks](https://github.com/kamp-us/kalfa-lab/blob/0a4e056fb6d8e6c4573be2822ee35bcde07a4e5d/lab/desk/desk.test.ts) passed 14/14. The separate Notes checks already rejected the mistake. Desk now checks that the second caller gets `NotActive` instead of an Undo button, keeps the draft and sees 8 still active. The original button still restores 7. Both Desk versions now catch the fault. Searching from the end instead of the start passed 16/16 because note IDs are unique.
+
+Next: create A, lose the reply, create B using the same input, then retry A. Check which notebook each caller gets and count creations after each request. Record before review whether this catches a return-the-latest mistake. This has not been run as part of Desk.
+
+| Change | Failures out of 16 | Observation |
 | --- | ---: | --- |
 | [Take the latest entry](latest.patch) | 2 | The older message restores the wrong note. |
 | [Fall back only when a target is gone](stale.patch) | 1 | An old click reverses a later Archive of the same note. |
@@ -68,6 +76,7 @@ Independent review pointed out two gaps. We typed a new draft after Archive, mas
 | [Clear a local draft on Archive](clear-draft.patch) | 2 | The initiating editor lost unsubmitted text. |
 | [Keep the first row, delete the requested one](first-row.patch) | 2 | The middle-note test got milk instead of bread. |
 | [Attribute every restoration to note 7](event.patch) | 3 | Replies and lists look right. The journal names the wrong note. |
+| [Archive the first note if the target is absent](missing.patch) | 2 | The caller got a new Undo for a refused action. |
 | [Copy the target](copy.patch) | 0 | The same data works without object identity. |
 
 Removing the five expected compiler errors rejected a shared typing operation, missing Save input, a bare number, an unrelated edit and an absent target. A branded number is not authorization. These are trusted clients in one notebook. The examples retain unconsumed entries indefinitely and scan an array. No expiry, storage bound, migration between versions, remote clients, permissions or cross-notebook claim.
