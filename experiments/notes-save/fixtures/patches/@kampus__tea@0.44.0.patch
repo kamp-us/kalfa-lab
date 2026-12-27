@@ -1,0 +1,57 @@
+diff --git a/dist/chunk-XBO2HXAH.js b/dist/chunk-XBO2HXAH.js
+index c33f11b647b41e63e088712283526de8eeaf4430..a8c8546740fd732eaa27872ae2a4660cc41a8d12 100644
+--- a/dist/chunk-XBO2HXAH.js
++++ b/dist/chunk-XBO2HXAH.js
+@@ -38,6 +38,7 @@ function storeSession(store, open) {
+   let tail = Promise.resolve();
+   let failed;
+   const view = viewOf(logged);
++  const recovering = new Set();
+   const refusing = async (read, what) => {
+     try {
+       return await read();
+@@ -47,11 +48,24 @@ function storeSession(store, open) {
+   };
+   return {
+     owes: (id) => refusing(() => view.owes(id), "durable ledger could not be read"),
+-    recover: () => refusing(() => view.recover(), "durable log could not be read"),
++    recover: () => refusing(async () => {
++      const result = await view.recover();
++      if (result.birth) for (const work of result.owed) recovering.add(work.id);
++      return result;
++    }, "durable log could not be read"),
+     answer: (id, inputId) => refusing(() => view.answer(id, inputId), "durable log could not be read"),
+     // Behind every write already queued, so a read after an admission sees it.
+-    admitted: (inputId) => refusing(
+-      () => tail.then(() => view.admitted(inputId)),
++    admitted: (inputId, delivery, sent) => refusing(
++      () => tail.then(async () => {
++        const hit = await view.admitted(inputId);
++        if (hit !== null || (!sent && !recovering.has(delivery))) return hit;
++        // A checkpoint can evict a part before its command finishes.
++        const { records } = await logged.readLog();
++        for (const { record } of records) {
++          if (record._tag === "message" && record.id === inputId) return record;
++        }
++        return null;
++      }),
+       "durable log could not be read"
+     ),
+     // Behind every write already queued, so a source folded just before is already settled.
+@@ -487,7 +501,7 @@ function startLoop(config) {
+     const logged2 = session;
+     const ctx = Object.assign({}, handlerCtx, {
+       [deliveryId]: own.id,
+-      [keptAnswer]: async (part) => (await logged2.admitted(answerPartId(own.id, part)))?.msg,
++      [keptAnswer]: async (part) => (await logged2.admitted(answerPartId(own.id, part), own.id, own.parts?.has(part)))?.msg,
+       [handlerFailed]: () => {
+         own.failed = true;
+       },
+@@ -568,6 +582,7 @@ function startLoop(config) {
+         }
+         const inputId = part === void 0 ? messageId("answer", id, single ? 0 : ++own.ordinal) : answerPartId(id, part);
+         const turn = admitLogged(msg, "loop", inputId);
++        if (part !== void 0) (own.parts ??= new Set()).add(part);
+         own.admissions.push(turn.admitted);
+         turn.folded.catch(reportUndelivered);
+         return turn.admitted;

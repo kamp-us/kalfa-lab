@@ -1,0 +1,19 @@
+--- a/source.ts
++++ b/source.ts
+@@ -7,7 +7,7 @@
+   args: spec.args,
+   inputs: { save: spec.operations.save.input.annotate({ actions: [] }) },
+   events: spec.events,
+-  outputs: spec.outputs,
++  outputs: {},
+   startup: { actions: [] },
+   needs: [],
+ });
+@@ -35,7 +35,6 @@
+ export const notes = (handler: typeof save) => {
+   const implementation = Program.implement(declaration, {
+     inputs: { save: handler },
+-    outputs,
+   });
+   return Result.getOrThrow(Program.bind({ declaration, implementation }));
+ };
