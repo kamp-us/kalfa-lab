@@ -17,3 +17,7 @@ The earlier check ran the old button but missed a broken new button. Change the 
 5. Plant a latest-only substitution, a wrong target for a repeated Archive, and an event attached to the wrong action. Allow a copied target. A check that sees only the final fully restored list must not be enough.
 
 Build handwritten history first. Then use the same public declaration, button, handlers, tests and packed Program with a small library. Predict both pass without changing Program or State. Compare how much bookkeeping disappears from the author's code against the cost of maintaining the library. Keep the simple version if the extra abstraction buys nothing. Freeze the study's existing Notes bytes rather than moving its reference with the live example.
+
+## Follow-up before the error-class change
+
+Umut caught a missed author convention: domain errors should be constructed with `new`. The earlier checks proved the JSON shape, not the caller’s error class. Predict that returning the saved JSON directly will preserve `_tag` and `id` but lose the class. Check a blank Save, a missing Archive with an ID and an unavailable Undo on new requests and after a process restart. Compare the stored payloads independently. A second valid way to yield the same error should still work.

@@ -4,6 +4,10 @@
 
 Check `npm view @kampus/tea@latest version dist.integrity --prefer-online` before basing a new implementation on tea. Use the latest published npm release, pin it in the package and lockfile, and verify the packed consumer. Recheck recovery when upgrading. Keep historical comparisons pinned so their results can be replayed.
 
+## Check author conventions before writing a handler
+
+Compare the proposed declaration and handler with the agreed author example, not just the nearest file. For domain failures use `Schema.TaggedError` and `return yield* new Unavailable()` or `return yield* new NotActive({ id })`. Before review, check the constructor at the call site and the actual error class on replay. A matching JSON tag alone misses a plain object. Preserve frozen comparisons; this convention does not turn ordinary tagged messages into errors.
+
 ## Challenge each Program change
 
 Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh check` from the repo root. It includes the separate Save replay test that caught [misplaced recordings](lab/retros/first-six.md). Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.
