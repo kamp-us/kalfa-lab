@@ -8,7 +8,7 @@ const reproduce = process.argv[2] === '--reproduce'
 const message = value => ({ _tag: 'part', value })
 const command = join(import.meta.dirname, 'command.ts')
 
-async function trial(interval, first) {
+async function trial(checkpoints, first) {
   const second = 3 - first
   const dir = mkdtempSync(join(import.meta.dirname, 'trial-'))
   const write = (part, text) => writeFileSync(join(dir, `input-${part}`), text)
@@ -19,6 +19,8 @@ async function trial(interval, first) {
   const parts = []
   async function boot(action) {
     writeFileSync(trace, '')
+    const applied = action === first ? 0 : action === second ? 1 : 2
+    const interval = checkpoints.includes(applied) ? 1 : 1000
     const child = spawnSync(process.execPath, [command, String(interval), String(action)],
       { cwd: dir, encoding: 'utf8', timeout: 10000 })
     assert.ifError(child.error)
@@ -27,8 +29,10 @@ async function trial(interval, first) {
     assert(Number.isSafeInteger(lookup.delivery))
     delivery ??= lookup.delivery
     assert.equal(lookup.delivery, delivery)
+    assert.deepEqual(lookup.kept.map(entry => entry?.part), [1, 2, 3], 'incomplete lookup trace')
+    const kept = lookup.kept.map(entry => entry.result)
     if (action !== 'inspect') {
-      assert.deepEqual(lookup.kept, stored, 'unexpected lookup before saving a part')
+      assert.deepEqual(kept, stored, 'unexpected lookup before saving a part')
       const value = action === first ? 'milk' : 'bread'
       assert.deepEqual(reads, [{ read: action, value }])
       stored[action - 1] = message(value)
@@ -48,11 +52,15 @@ async function trial(interval, first) {
     const messages = rows.filter(r => r._tag === 'message')
     assert.deepEqual(messages.map(r => JSON.parse(r.id)), parts.map(p => ['answer', delivery, 'part', p]))
     assert.deepEqual(messages.map(r => r.msg), parts.map(p => stored[p - 1]))
-    const applied = action === first ? 0 : action === second ? 1 : 2
+    assert.deepEqual(rows.map(r => r._tag), ['birth', ...parts.flatMap((_, i) =>
+      i < applied ? ['message', 'applied'] : ['message'])])
     assert.deepEqual(rows.filter(r => r._tag === 'applied').map(r => r.sourceId),
       messages.slice(0, applied).map(r => r.id))
-    assert.equal(frames.filter(frame => frame.snapshot).length, interval === 1 ? applied : 0)
-    return { lookup, reads }
+    const snapshots = frames.filter(frame => frame.snapshot).map(frame => [frame.seq, frame.snapshot])
+    assert.deepEqual(snapshots, checkpoints.filter(n => n <= applied).map(n => [
+      2 * n + 1, { through: 2 * n, state: { applied: n } },
+    ]), 'wrong checkpoint history')
+    return { kept, reads }
   }
 
   write(first, 'milk')
@@ -61,19 +69,19 @@ async function trial(interval, first) {
   write(second, 'bread')
   await boot(second)
   write(second, 'tea')
-  const { lookup, reads } = await boot('inspect')
-  assert.equal(lookup.kept[2], null, 'part 3 was never saved')
-  assert.deepEqual(lookup.kept[second - 1], stored[second - 1])
-  const missing = lookup.kept[first - 1] === null
-  if (!missing) assert.deepEqual(lookup.kept, stored)
+  const { kept, reads } = await boot('inspect')
+  assert.equal(kept[2], null, 'part 3 was never saved')
+  assert.deepEqual(kept[second - 1], stored[second - 1])
+  const missing = kept[first - 1] === null
+  if (!missing) assert.deepEqual(kept, stored)
   assert.deepEqual(reads, missing ? [{ read: first, value: 'rice' }] : [])
-  console.log(`every ${interval}, saved ${first} then ${second}: ${missing ? `missing part ${first}; reread rice` : 'both returned; no reread'}`)
+  console.log(`checkpoint after [${checkpoints}], saved ${first} then ${second}: ${missing ? `missing part ${first}; reread rice` : 'both returned; no reread'}`)
   return missing ? first : null
 }
 
 const misses = []
-for (const interval of [1000, 1]) {
-  for (const first of [1, 2]) misses.push(await trial(interval, first))
+for (const checkpoints of [[], [1], [2], [1, 2]]) {
+  for (const first of [1, 2]) misses.push(await trial(checkpoints, first))
 }
-assert.deepEqual(misses, reproduce ? [null, null, 1, 2] : [null, null, null, null],
+assert.deepEqual(misses, reproduce ? [null, null, null, null, 1, 2, 1, 2] : Array(8).fill(null),
   reproduce ? 'observations differ from the predicted 0.44.0 failure' : 'a saved answer was unavailable to the same unfinished command')

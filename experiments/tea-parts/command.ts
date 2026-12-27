@@ -44,17 +44,17 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
         const kept = []
         for (const part of [1, 2, 3]) {
           const result = yield* answers.kept(part)
-          kept.push(result === undefined ? null : Schema.decodeUnknownSync(Part)(result))
+          kept.push({ part, result: result === undefined ? null : Schema.decodeUnknownSync(Part)(result) })
         }
         trace({ delivery, kept })
         if (action === "inspect") {
           // Measure retry cost separately. Do not resubmit or repair the missing result.
-          for (const part of [1, 2]) if (kept[part - 1] === null) read(part)
+          for (const { part, result } of kept) if (part !== 3 && result === null) read(part)
           process.exit(19)
         }
         const part = Number(action)
         assert(part === 1 || part === 2)
-        assert.equal(kept[part - 1], null)
+        assert.equal(kept[part - 1].result, null)
         yield* answers.save({ _tag: "part", value: read(part) }, part)
         process.exit(16 + part) // Deliberately leave this same delivery unfinished.
       }),
