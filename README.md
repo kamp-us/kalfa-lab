@@ -4,6 +4,8 @@ How can humans and agents build the software they intended to build, with increa
 
 [One PR per independently reviewable experiment](AGENTS.md#one-pr-per-independently-reviewable-experiment). Keep each attempt and its result on that PR so the next reader can see what changed our minds.
 
+To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and name a session or set of PRs. [First six reviews: what can we delegate?](lab/retros/first-six.md)
+
 ## Challenge the tests
 
 Run `sh lab/run` on the packed Program. [How a miss becomes an ordinary test](lab/README.md) · [Save: generated vs handwritten cases](lab/save/results.md) · [Search: when did a note disappear?](lab/find/README.md)
