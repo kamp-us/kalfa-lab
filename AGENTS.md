@@ -24,6 +24,8 @@ Before building or reviewing, name the closest miss, whose promise it tests, and
 
 Before implementing a familiar interaction, cite the established pattern or Umut’s decision. Say which parts it leaves open. Don’t turn an example into a requirement. Before review, check what changed immediately, before the next action can hide a mistake. Vary which item is targeted, including a missing item when another one exists.
 
+Include a short **Roadmap** update on every merge card. Check the current plan before recommending a merge. Give the step, what this PR changes for Program authors, what the checks now catch, and the next remaining question. Distinguish what works in a temporary build from what has landed. If the step didn't move, say so. Refresh the roadmap after each verified merge.
+
 Every PR card ends with **What changes after this review?** Include this in the walkthrough and PR description, not just in a retrospective note.
 
 - What did the last lesson catch or miss here? Name who caught each repeat: builder, reviewer, Umut or later.
