@@ -94,6 +94,7 @@ for (const [cut, expected, inputs, answers, applied] of cases) {
   const outcome = await run(Effect.gen(function* () {
     const host = yield* open(Notes, counted, store.journal)
     const result = yield* Effect.result(saveMilk(host.client(id)))
+    assert.equal(runs, inputs, `handler runs before retry: ${cut}`)
     if (Result.isSuccess(result)) {
       const prior = yield* store.snapshot
       assert.equal(yield* saveMilk(host.client(id)), result.success)
@@ -106,6 +107,8 @@ for (const [cut, expected, inputs, answers, applied] of cases) {
       // A stopped host cannot turn an accepted request into a known rejection.
       const prior = yield* store.snapshot
       assert.deepEqual(yield* Effect.flip(saveMilk(host.client(id))), result.failure)
+      const changed = yield* Effect.flip(host.recover(result.failure).operations.save({ text: "rice" }))
+      assert.deepEqual(changed, cut === "unreadable" ? result.failure : { _tag: "RequestConflict", id }, cut)
       assert.deepEqual(yield* store.snapshot, prior)
     }
     return result.failure
@@ -141,6 +144,7 @@ for (const [cut, expected, inputs, answers, applied] of cases) {
     // Observe recovery before a caller arrives. Retrying must not create the missing work.
     const list = yield* host.client().outputs.active
     const reopened = yield* store.snapshot
+    assert.equal(runs, inputs + (cut === "before answer" ? 1 : 0), `handler runs before lookup: ${cut}`)
     assert.deepEqual(list, cut === "before input" ? [] : [note])
     if (pending) {
       const lookup = host.recover(pending).operations.save
