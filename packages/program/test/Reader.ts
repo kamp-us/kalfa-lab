@@ -27,13 +27,15 @@ const Title = Effect.fn(function* (source: ReturnType<typeof read>) {
   return title.get
 })
 
-export const Import = Notes.implement(Effect.fn(function* () {
+// The test can stop between the two jobs, after observing the staged title.
+export const Import = (beforeBody: (heading: string) => void) => Notes.implement(Effect.fn(function* () {
   const source = read("notes.md")
   const { title, lines } = yield* State.Struct({
     title: Title(source),
     lines: State.make(Notes.outputs.lines, []),
   })
   yield* Program.addInitializer(Effect.gen(function* () {
+    beforeBody(yield* title)
     const [, ...body] = yield* source
     yield* lines.set(body)
   }))

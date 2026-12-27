@@ -39,6 +39,8 @@ The Find experiment keeps its historical name and command. The Notes operation i
 
 [Import permission](permission/README.md). The same pending notebook can mean no reads or two. Compare the file reader and the log after each refusal. Runs with `sh packages/program/run`.
 
+[Two callers of one reader](reader/README.md). Stop between jobs, then after tea saves the import. Check every read and both outputs on restart. Runs with `sh packages/program/run`.
+
 ## Reproduce a run
 
 ```sh

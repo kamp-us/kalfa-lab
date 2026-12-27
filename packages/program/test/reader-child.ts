@@ -11,8 +11,13 @@ assert(dir && phase)
 const trace = (event: unknown) => appendFileSync(join(dir, "trace"), JSON.stringify(event) + "\n")
 const journal = fileJournal(join(dir, "book"), { fenced: true })
 let allowed = phase === "withdraw" || phase === "stage" || phase === "answer"
-let calls = 0
-const start = open(Notes, Import, {
+const setup = Import(heading => {
+  trace(["staged", heading])
+  if (phase === "stage") process.exit(17)
+  if (phase === "withdraw") allowed = false
+  if (phase === "answer") renameSync(join(dir, "next.md"), join(dir, "notes.md"))
+})
+const start = open(Notes, setup, {
   ...journal,
   appendFenced: async (key, rows, expected) => {
     const result = await journal.appendFenced(key, rows, expected)
@@ -22,8 +27,6 @@ const start = open(Notes, Import, {
   },
 }).pipe(
   Effect.provideService(CanRead, path => {
-    // The first initializer must finish before the second reaches this call.
-    if (++calls === 2 && phase === "stage") process.exit(17)
     trace(["check", path, allowed])
     return allowed
   }),
@@ -31,8 +34,6 @@ const start = open(Notes, Import, {
     trace(["attempt", path])
     const lines = readFileSync(join(dir, path), "utf8").split("\n")
     trace(["read", path, lines])
-    if (phase === "withdraw") allowed = false
-    if (phase === "answer" && calls === 1) renameSync(join(dir, "next.md"), join(dir, path))
     return lines
   }),
 )

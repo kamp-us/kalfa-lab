@@ -1,0 +1,5 @@
+--- a/packages/program/test/Reader.ts
++++ b/packages/program/test/Reader.ts
+@@ -13 +13 @@
+-  return load(path)
++  return [...load(path)]

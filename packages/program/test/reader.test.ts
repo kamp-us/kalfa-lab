@@ -46,12 +46,12 @@ test("check both callers on every unfinished attempt; replay only the complete a
 
   const rejected = ["Weekend", "cart"]
   write(rejected)
-  run("withdraw", [...read(rejected), no])
+  run("withdraw", [...read(rejected), ["staged", "Weekend"], no])
   assert.deepEqual(await inspect(), pending)
 
   const abandoned = ["Monday", "login"]
   write(abandoned)
-  run("stage", read(abandoned), 17)
+  run("stage", [...read(abandoned), ["staged", "Monday"]], 17)
   assert.deepEqual(await inspect(), pending)
   rmSync(source)
   run("deny", [no])
@@ -62,7 +62,7 @@ test("check both callers on every unfinished attempt; replay only the complete a
   const second = ["Wednesday", "rice", "milk"]
   write(first)
   write(second, join(dir, "next.md"))
-  run("answer", [...read(first), ...read(second)], 18)
+  run("answer", [...read(first), ["staged", "Tuesday"], ...read(second)], 18)
   const saved = await inspect()
   assert.equal(saved.length, 2)
   assert.equal(saved[0], pending[0])
@@ -70,7 +70,8 @@ test("check both callers on every unfinished attempt; replay only the complete a
   assert.equal(answer._tag, "message")
   assert.deepEqual(JSON.parse(answer.id), ["answer", init, 0])
   assert.deepEqual(answer.msg, { _tag: "init_ok", cells: { '["title"]': "Tuesday", '["lines"]': ["rice", "milk"] } })
-  assert.doesNotMatch(JSON.stringify(saved), /Weekend|cart|Monday|login|discard|Wednesday/)
+  const excluded = /Weekend|cart|Monday|login|discard|Wednesday/
+  assert.doesNotMatch(JSON.stringify(saved), excluded)
 
   rmSync(source)
   const want = { title: "Tuesday", lines: ["rice", "milk"] }
@@ -78,6 +79,7 @@ test("check both callers on every unfinished attempt; replay only the complete a
   const completed = await inspect()
   assert.deepEqual(completed.slice(0, 2), saved)
   assert.equal(completed.length, 4)
+  assert.doesNotMatch(JSON.stringify(completed), excluded)
   assert.deepEqual(run("open", []), want)
   assert.deepEqual(await inspect(), completed)
 })
