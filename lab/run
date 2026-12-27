@@ -2,7 +2,8 @@
 # Freeze the observer, author and toolchain here. Change only the package under test.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/kalfa-lab.XXXXXXXX")
+tmp=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+work=$(mktemp -d "$tmp/kalfa-lab.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 pkg="$root/packages/program"
@@ -34,9 +35,22 @@ cp "$root/examples/notes/find/Notes.ts" "$work/examples/notes/find/"
 cp "$root/lab/find/"*.ts "$work/lab/find/"
 cp "$root/lab/"*.ts "$work/lab/"
 cp "$root/lab/save/"*.ts "$work/lab/save/"
+mkdir "$work/lab/eval"
+cp "$root/lab/eval/"*.ts "$work/lab/eval/"
 (cd "$work" && node_modules/.bin/tsc --strict --noUncheckedIndexedAccess --target esnext --module nodenext \
   --allowImportingTsExtensions --declaration --emitDeclarationOnly --outDir types --skipLibCheck \
-  --types node lab/*.ts lab/save/*.ts lab/find/*.ts)
+  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts)
+if [ "${1:-}" = eval ]; then
+  shift
+  if [ "$#" -eq 2 ] && [ "$1" = --squad ]; then
+    cp "$root/lab/eval/"*.mjs "$root/lab/eval/task.md" "$work/lab/eval/"
+    node "$work/lab/eval/rehearse.mjs" "$2"
+    exit 0
+  fi
+  [ "$#" -le 1 ] || { echo 'usage: sh lab/run eval [answer.json | --squad launcher.mjs]' >&2; exit 2; }
+  node "$work/lab/eval/calibrate.ts" "$@"
+  exit 0
+fi
 if [ "${1:-}" = find ]; then
   [ "$#" -eq 1 ] || { echo 'usage: sh lab/run [--against COMMIT] find' >&2; exit 2; }
 else
@@ -46,3 +60,4 @@ else
   if [ "$#" -gt 0 ]; then exit 0; fi
 fi
 node --test "$work/lab/find/"*.test.ts
+if [ "$#" -eq 0 ]; then node "$work/lab/eval/calibrate.ts"; fi

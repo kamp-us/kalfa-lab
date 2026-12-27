@@ -5,7 +5,8 @@ The [Save experiment](save/results.md) missed three faults. One reduced to two c
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does the package still work?
-sh lab/run                # Save and Find comparisons
+sh lab/run                # Save, Find and the offline grader checks
+sh lab/run eval           # Just the Save test grader, no model calls
 sh lab/run find           # Just Find, Archive and the second reader
 ```
 
@@ -20,6 +21,8 @@ A green lab run means the expected controls worked, not that every search found 
 5. **Remove what didn't help.** No research helper in Program. Keep new code local until a second real feature needs it. Extract only what the two features actually share. End the PR with one sentence: *We kept ___ because ___, dropped ___, and the next change will test ___.* The next PR starts there.
 
 **[Find result](find/README.md).** Even a list of every distinct view missed a note disappearing before Archive. Compare changes relative to the edit. Keep the ordinary check for false events too: the list alone missed those. Next, try a stale Undo button after another edit. Does it undo the edit it named or simply the latest one?
+
+[Save test grader](eval/README.md). A planted version that needed an event before delivering the handler's answer passed 19 package tests. The test without events caught it. Handwritten cases calibrate the grader, not a model. The optional Delegation rehearsal uses scripted replies only.
 
 ## Reproduce a run
 
