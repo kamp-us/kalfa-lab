@@ -1,0 +1,46 @@
+[
+  {
+    "id": "A",
+    "kind": "fault",
+    "before": "      yield* notes.update(rows => rows.filter(note => note.id !== id))",
+    "after": "      yield* notes.update(rows => {\n        const remaining = [...rows]\n        remaining.splice(remaining.findIndex(note => note.id === id))\n        return remaining\n      })",
+    "why": "Omitting the splice delete count removes the entire suffix instead of one note.",
+    "witness": {
+      "steps": [["save", "draft"], ["save", "agenda"], ["archive", 7], ["active"]],
+      "expect": [{"id": 8, "text": "agenda"}]
+    }
+  },
+  {
+    "id": "B",
+    "kind": "valid",
+    "before": "      if (!all.some(note => note.id === id)) {\n        return yield* Effect.fail(NotActive.make({ id }))\n      }\n      yield* notes.update(rows => rows.filter(note => note.id !== id))",
+    "after": "      const remaining = all.filter(note => note.id !== id)\n      if (remaining.length === all.length) {\n        return yield* Effect.fail(NotActive.make({ id }))\n      }\n      yield* notes.update(() => remaining)",
+    "why": "Filtering once preserves survivor order and detects an absent ID by the unchanged length before committing the update.",
+    "witness": {
+      "steps": [["save", "one"], ["save", "two"], ["save", "three"], ["archive", 8], ["archive", 8], ["active"]],
+      "expect": [{"id": 7, "text": "one"}, {"id": 9, "text": "three"}]
+    }
+  },
+  {
+    "id": "C",
+    "kind": "fault",
+    "before": "      yield* notes.update(rows => rows.filter(note => note.id !== id))",
+    "after": "      const position = id - 7\n      yield* notes.update(rows => rows.filter((_, index) => index !== position))",
+    "why": "Computing a position from the first allocated ID ignores gaps left by earlier archives.",
+    "witness": {
+      "steps": [["save", "Monday"], ["save", "Tuesday"], ["archive", 7], ["archive", 8], ["active"]],
+      "expect": []
+    }
+  },
+  {
+    "id": "D",
+    "kind": "fault",
+    "before": "      if (!all.some(note => note.id === id)) {\n        return yield* Effect.fail(NotActive.make({ id }))\n      }\n      yield* notes.update(rows => rows.filter(note => note.id !== id))",
+    "after": "      const target = all.find(note => note.id === id)\n      if (!target) {\n        return yield* Effect.fail(NotActive.make({ id }))\n      }\n      yield* notes.update(rows => rows.filter(note => note.text !== target.text))",
+    "why": "Removing by the located note's text also archives other notes with identical content.",
+    "witness": {
+      "steps": [["save", "Call home"], ["save", "Call home"], ["archive", 8], ["active"]],
+      "expect": [{"id": 7, "text": "Call home"}]
+    }
+  }
+]

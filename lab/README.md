@@ -9,6 +9,7 @@ Run `sh check` from the repo root before review. It runs the package tests, the 
 sh packages/program/run   # Does the package still work?
 sh lab/run                # Save, Find and the offline grader checks
 sh lab/run eval           # Just the Save test grader, no model calls
+sh lab/run blind          # Check the Notes controls, no model calls
 sh lab/run find           # Just Find, Archive and the second reader
 ```
 
@@ -27,6 +28,8 @@ The Find experiment keeps its historical name and command. The Notes operation i
 **[Find result](find/README.md).** Even a list of every distinct view missed a note disappearing before Archive. Compare changes relative to the edit. Keep the ordinary check for false events too: the list alone missed those. Next, try a stale Undo button after another edit. Does it undo the edit it named or simply the latest one?
 
 [Save test grader](eval/README.md). A planted version that needed an event before delivering the handler's answer passed 19 package tests. The test without events caught it. Handwritten cases calibrate the grader, not a model. The optional Delegation rehearsal uses scripted replies only.
+
+[Blind Notes preparation](blind/README.md). A worker chooses a sequence and a last result to check. The everyday example caught 0/3 hidden mistakes. That's a baseline, not a worker score. Keep this repo away from study participants.
 
 ## Reproduce a run
 

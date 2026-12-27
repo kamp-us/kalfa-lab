@@ -13,6 +13,7 @@ if [ "${1:-}" = --against ]; then
   ref=$(git -C "$root" rev-parse --verify --end-of-options "$2^{commit}")
   shift 2
   case " $* " in *" --replay "*|*" --replay="*) echo 'Replay does not exercise a candidate' >&2; exit 2;; esac
+  if [ "${1:-}" = blind ] && [ "$#" -gt 1 ]; then echo 'Blind scoring needs the frozen package' >&2; exit 2; fi
   git -C "$root" archive "$ref:packages/program" src package.json tsconfig.json > "$work/source.tar"
   tar -xf "$work/source.tar" -C "$work/build"
   echo "Candidate: $ref" >&2
@@ -37,18 +38,28 @@ cp "$root/lab/"*.ts "$work/lab/"
 cp "$root/lab/save/"*.ts "$work/lab/save/"
 mkdir "$work/lab/eval"
 cp "$root/lab/eval/"*.ts "$work/lab/eval/"
+blind=''
+if [ "$#" -eq 0 ] || [ "$1" = blind ]; then
+  mode=calibration
+  if [ "$#" -gt 1 ]; then mode=frozen; fi
+  node "$root/lab/blind/prepare.mjs" "$work" "$mode"
+  cp "$root/lab/blind/"*.ts "$work/lab/blind/"
+  blind='lab/blind/*.ts'
+fi
 (cd "$work" && node_modules/.bin/tsc --strict --noUncheckedIndexedAccess --target esnext --module nodenext \
   --allowImportingTsExtensions --declaration --emitDeclarationOnly --outDir types --skipLibCheck \
-  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts)
-if [ "${1:-}" = eval ]; then
+  --types node lab/*.ts lab/save/*.ts lab/find/*.ts lab/eval/*.ts $blind)
+if [ "${1:-}" = eval ] || [ "${1:-}" = blind ]; then
+  study=$1
   shift
   if [ "$#" -eq 2 ] && [ "$1" = --squad ]; then
     cp "$root/lab/eval/"*.mjs "$root/lab/eval/task.md" "$work/lab/eval/"
-    node "$work/lab/eval/rehearse.mjs" "$2"
+    if [ "$study" = blind ]; then cp "$root/lab/blind/rehearsal.mjs" "$work/lab/blind/"; fi
+    node "$work/lab/eval/rehearse.mjs" "$2" "$study"
     exit 0
   fi
-  [ "$#" -le 1 ] || { echo 'usage: sh lab/run eval [answer.json | --squad launcher.mjs]' >&2; exit 2; }
-  node "$work/lab/eval/calibrate.ts" "$@"
+  [ "$#" -le 1 ] && [ "${1:-}" != --squad ] || { echo "usage: sh lab/run $study [answer.json | --squad launcher.mjs]" >&2; exit 2; }
+  node "$work/lab/$study/calibrate.ts" "$@"
   exit 0
 fi
 if [ "${1:-}" = find ]; then
@@ -60,4 +71,7 @@ else
   if [ "$#" -gt 0 ]; then exit 0; fi
 fi
 node --test "$work/lab/find/"*.test.ts
-if [ "$#" -eq 0 ]; then node "$work/lab/eval/calibrate.ts"; fi
+if [ "$#" -eq 0 ]; then
+  node "$work/lab/eval/calibrate.ts"
+  node "$work/lab/blind/calibrate.ts"
+fi
