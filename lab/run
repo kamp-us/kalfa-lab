@@ -52,13 +52,23 @@ fi
 if [ "${1:-}" = eval ] || [ "${1:-}" = blind ]; then
   study=$1
   shift
+  if [ "$study" = blind ] && [ "$#" -eq 2 ] && [ "$1" = --isolate ]; then
+    cp "$root/lab/eval/"*.mjs "$root/lab/eval/task.md" "$work/lab/eval/"
+    cp "$root/lab/blind/"*.mjs "$root/lab/blind/worker.sb" "$work/lab/blind/"
+    node "$work/lab/blind/isolate.mjs" "$2" "$root"
+    exit 0
+  fi
   if [ "$#" -eq 2 ] && [ "$1" = --squad ]; then
     cp "$root/lab/eval/"*.mjs "$root/lab/eval/task.md" "$work/lab/eval/"
     if [ "$study" = blind ]; then cp "$root/lab/blind/rehearsal.mjs" "$work/lab/blind/"; fi
     node "$work/lab/eval/rehearse.mjs" "$2" "$study"
     exit 0
   fi
-  [ "$#" -le 1 ] && [ "${1:-}" != --squad ] || { echo "usage: sh lab/run $study [answer.json | --squad launcher.mjs]" >&2; exit 2; }
+  if [ "$#" -gt 1 ] || [ "${1:-}" = --squad ] || [ "${1:-}" = --isolate ]; then
+    echo "usage: sh lab/run $study [answer.json | --squad launcher.mjs]" >&2
+    if [ "$study" = blind ]; then echo '       sh lab/run blind --isolate launcher.mjs' >&2; fi
+    exit 2
+  fi
   node "$work/lab/$study/calibrate.ts" "$@"
   exit 0
 fi
