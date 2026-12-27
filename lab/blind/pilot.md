@@ -23,3 +23,24 @@ Run ordinary, shared, adapted, then adapted, shared, ordinary. One fresh session
 **What changes the decision:** predict at least one of the six proposals will expose at least one fault. The [frozen everyday example](prediction.md) detected none of three. If all six attempts complete and any valid test beats it, preserve the smallest such test and try a new independently withheld family before considering a broader comparison. Otherwise publish the negative result and inspect whether workers chose the wrong actions, checked too late or predicted the wrong behavior. Do not tune on this set and count a rerun as new discovery.
 
 Keep the original answer and per-position evidence private. Record actual recipient, model, effort, prompt bytes, distinct sessions, elapsed time, usage, charges and completion state. Verify receipt at the receiving end, not just the outgoing request. Grade unchanged answers locally with the [existing grader](grade.ts) after collection. Report exact faults detected per proposal, valid misses, invalid submissions, false alarms and incomplete runs separately. A broken reference, control or missing receipt means no comparison. Never give credit for an earlier discrepancy the worker did not assert.
+
+## Offline result: do not send
+
+The installed Delegation selector accepted `opus` and rejected `claude-opus-5-6`. The adapter checks the session against the selected string. Comparing `opus` against `opus` would not establish the specific release. We did not query a live model list. This says nothing about which models the account can use.
+
+The [replay](pilot.mjs) calls the existing Squad prompt builder and the installed Delegation model selector, not the provider. It checks the exact sources before importing them. The practice guide does not match a live destination. The proposal explicitly targets the named release with guide `notes-opus-proposal/1`, retaining the same rationale and [wording](../eval/prompts.mjs). The three texts matched the earlier scripted run byte for byte: 1,506, 1,689 and 1,770 bytes, then the reverse. These are assignment bytes, not a measurement of provider-added context or tokens.
+
+```sh
+# Node 26. Paths are to the two trusted local modules used in this comparison.
+node lab/blind/pilot.mjs "$SQUAD_TS" "$DELEGATION_MODELS_TS"
+```
+
+`SQUAD_TS` is the local Squad study's `corne/libumutopia/Squad.ts`. `DELEGATION_MODELS_TS` is the daily Delegation installation's `delegation/models.ts`, not the newer source draft. A successful replay proves the mismatch and prints `BLOCKED`. It cannot send anything. A changed source needs a fresh review, not an updated number pasted over this comparison.
+
+Before any live request:
+
+1. Verify the exact release and effort **before** the assignment leaves the operator. Recheck them on completion. Test a different release under the same alias, with zero deliveries expected.
+2. Use the existing Delegation and Kalfa Agents path for one independent turn at a time, not the ordinary writer and reviewer job. Verify no history, study files, prior responses, worker tools, extra grading instructions or automatic repairs reach the participant. The [macOS script check](isolation.md) does not prove that for a live adapter.
+3. Verify the usage limit, timing, receive-side evidence and no-resend behavior on that path. Before opening any session, bring the exact settings, costs, inputs and remaining limits back for approval. If the evidence isn't available, keep the pilot blocked.
+
+Keep this plan as the comparison. Next, check whether the existing exact-recipient support can meet the first condition offline. Don't build a second runner or weaken the requirement to fit the menu.
