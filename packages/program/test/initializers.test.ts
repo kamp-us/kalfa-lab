@@ -192,7 +192,9 @@ test("a saved import survives a lost acknowledgement without reading the files a
   assert.equal(result._tag, "Success")
   assert.deepEqual(result.success, imported)
   const after = await inspect()
-  assert.equal(after.filter(r => r.msg?._tag === "init_ok").length, 1)
+  const answers = after.filter(r => r.msg?._tag === "init_ok")
+  assert.equal(answers.length, 1)
+  assert.equal(after.filter(r => r._tag === "applied" && r.sourceId === answers[0].id).length, 1)
   assert.equal(after.filter(r => r._tag === "confirmed").length, 1)
 })
 
