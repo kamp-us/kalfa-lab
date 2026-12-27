@@ -74,4 +74,98 @@ for (const [name, setup] of [["manual", Manual], ["library", DeskLive]] as const
       { _tag: "event", name: "undone", data: { edit: 42 } },
     ])
   })
+
+  test(`${name}: a retry recovers Undone, a new click on the same edit is Changed`, async () => {
+    const journal = memoryJournal({ fenced: true })
+    const start = open(Desk, setup, journal)
+    const target = { edit: NotesEdit.make(41) }
+    await run(Effect.gen(function* () {
+      const host = yield* start
+      const me = host.client(), other = host.client()
+      yield* saveMilk(me)
+      assert.deepEqual(yield* other.operations.search({ text: "ilk" }), [milk])
+      assert.deepEqual(yield* Effect.flip(me.operations.save()), { _tag: "InvalidNote" })
+      assert.deepEqual(yield* Effect.flip(other.operations.archive({ id: 9 })), { _tag: "NotActive", id: 9 })
+      assert.deepEqual(yield* Effect.all(other.outputs), saved)
+    }))
+    await run(Effect.gen(function* () {
+      const host = yield* start
+      const me = host.client(), other = host.client()
+      const held = yield* button(me, "Undo Save")
+      const first = yield* button(host.client("undo-41"), "Undo Save")
+      assert.equal(yield* first.run, "Undone")
+      assert.deepEqual(yield* Effect.all(other.outputs), { active: [], pins: [], draft: "milk", nextInNotes: empty })
+      assert.equal(yield* held.run, "Changed")
+      const next = yield* other.operations.save()
+      assert.deepEqual(next, { id: 8, text: "milk" })
+      const current = yield* button(me, "Undo Save")
+      assert.equal(current.label, held.label)
+      assert.equal(yield* held.run, "Changed", "same label is not the same edit")
+      assert.deepEqual(yield* Effect.all(other.outputs), {
+        active: [next], pins: [8], draft: "", nextInNotes: ready("Save", 42),
+      })
+    }))
+    const readLog = () => journal.read('["Desk","log"]', 0)
+    const before = structuredClone(await readLog())
+    assert.equal(before._tag, "read")
+    await run(Effect.gen(function* () {
+      const host = yield* start
+      assert.equal(yield* host.client("undo-41").operations.undoNotes(target), "Undone")
+      assert.deepEqual(yield* Effect.all(host.client().outputs), {
+        active: [{ id: 8, text: "milk" }], pins: [8], draft: "", nextInNotes: ready("Save", 42),
+      })
+    }))
+    assert.deepEqual(await readLog(), before, "a retry added journal work")
+  })
+
+  test(`${name}: a newer draft blocks an old Undo Save without losing the draft`, async () => {
+    const journal = memoryJournal({ fenced: true })
+    await run(Effect.gen(function* () {
+      const host = yield* open(Desk, setup, journal)
+      const me = host.client(), other = host.client()
+      const held = yield* saveMilk(me)
+      yield* other.operations.type("x")
+      assert.deepEqual(yield* undoButton(me), { label: "Undo Save", reason: "Draft changed" })
+      assert.equal(yield* held.run, "Blocked")
+      assert.deepEqual(yield* Effect.all(other.outputs), {
+        ...saved, draft: "x", nextInNotes: { _tag: "Blocked", of: "Save", reason: "Draft changed" },
+      })
+      yield* other.operations.type("")
+      // Observe this policy choice without treating it as a required shortcut behavior.
+      console.log(`${name}: type x, erase it, press the held Undo Save: ${yield* held.run}`)
+    }))
+    const log = await journal.read('["Desk","log"]', 0)
+    assert.equal(log._tag, "read")
+    const attempts = log.entries.map(e => JSON.parse(e.record).record.msg)
+      .filter(m => m?._tag === "step_ok" && m.cmd.operation === "undoNotes")
+    assert.deepEqual(attempts[0].value, { reply: "Blocked", events: [], writes: {} })
+  })
+
+  test(`${name}: Undo Archive restores the original order and matching pins after reopen`, async () => {
+    const journal = memoryJournal({ fenced: true })
+    const start = open(Desk, setup, journal)
+    const bread = { id: 8, text: "bread" }
+    await run(Effect.gen(function* () {
+      const desk = (yield* start).client()
+      yield* saveMilk(desk)
+      yield* desk.operations.type("bread")
+      assert.deepEqual(yield* desk.operations.save(), bread)
+      yield* desk.operations.archive({ id: 7 })
+      yield* desk.operations.type("new draft")
+      assert.deepEqual(yield* Effect.all(desk.outputs), {
+        active: [bread], pins: [8], draft: "new draft", nextInNotes: ready("Archive", 43),
+      })
+    }))
+    await run(Effect.gen(function* () {
+      const desk = (yield* start).client()
+      const fresh = yield* button(desk, "Undo Archive")
+      assert.equal(yield* fresh.run, "Undone")
+      assert.deepEqual(yield* Effect.all(desk.outputs), {
+        active: [milk, bread], pins: [7, 8], draft: "new draft", nextInNotes: empty,
+      })
+      assert.deepEqual(yield* desk.operations.search({ text: "" }), [milk, bread])
+      assert.deepEqual(yield* desk.operations.save(), { id: 9, text: "new draft" })
+      assert.deepEqual(yield* desk.outputs.nextInNotes, ready("Save", 44))
+    }))
+  })
 }
