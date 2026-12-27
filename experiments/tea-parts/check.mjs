@@ -29,6 +29,8 @@ async function trial(checkpoints, first) {
     assert(Number.isSafeInteger(lookup.delivery))
     delivery ??= lookup.delivery
     assert.equal(lookup.delivery, delivery)
+    assert.equal(lookup.writtenBeforeLookup, checkpoints.includes(applied) ? 2 * applied + 1 : null,
+      'checkpoint must be written on the intended boot before looking up answers')
     assert.deepEqual(lookup.kept.map(entry => entry?.part), [1, 2, 3], 'incomplete lookup trace')
     const kept = lookup.kept.map(entry => entry.result)
     if (action !== 'inspect') {

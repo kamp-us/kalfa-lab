@@ -1,0 +1,5 @@
+--- a/experiments/tea-parts/command.ts
++++ b/experiments/tea-parts/command.ts
+@@ -61 +61 @@
+-          kept.push({ part, result: result === undefined ? null : Schema.decodeUnknownSync(Part)(result) })
++          kept.push({ part, result: result === undefined ? null : structuredClone(Schema.decodeUnknownSync(Part)(result)) })

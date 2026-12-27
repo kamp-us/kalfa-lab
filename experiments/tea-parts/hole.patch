@@ -1,0 +1,4 @@
+--- a/experiments/tea-parts/command.ts
++++ b/experiments/tea-parts/command.ts
+@@ -59,0 +60 @@
++          if (part === 3) { kept.length++; continue }

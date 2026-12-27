@@ -22,7 +22,20 @@ function validator<S extends Schema.Top>(schema: S) {
   const valid = Schema.is(schema)
   return { safeParse: (data: unknown) => valid(data) ? { success: true, data } as const : { success: false } as const }
 }
-const store = eventSourcedStore(fileJournal("book", { fenced: true }), {
+const journal = fileJournal("book", { fenced: true })
+let checkpoint: number | null = null
+const store = eventSourcedStore({
+  ...journal,
+  appendFenced: async (key, rows, expected) => {
+    const result = await journal.appendFenced(key, rows, expected)
+    if (result._tag === "appended") {
+      for (const entry of result.entries) {
+        if (JSON.parse(entry.record).snapshot) checkpoint = entry.seq
+      }
+    }
+    return result
+  },
+}, {
   key: "trial", fenced: true, snapshotEvery: Number(interval),
   state: validator(State), message: validator(Part), command: validator(Work),
 })
@@ -41,12 +54,13 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
         const delivery = deliveryIdOf(ctx)
         const answers = Cmd.answers<typeof Part.Type>(ctx)
         assert(delivery !== undefined && answers)
+        const writtenBeforeLookup = checkpoint
         const kept = []
         for (const part of [1, 2, 3]) {
           const result = yield* answers.kept(part)
           kept.push({ part, result: result === undefined ? null : Schema.decodeUnknownSync(Part)(result) })
         }
-        trace({ delivery, kept })
+        trace({ delivery, writtenBeforeLookup, kept })
         if (action === "inspect") {
           // Measure retry cost separately. Do not resubmit or repair the missing result.
           for (const { part, result } of kept) if (part !== 3 && result === null) read(part)

@@ -22,6 +22,8 @@ Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/call
 
 ### Earlier comparisons
 
+[Can tea recover both saved answers?](experiments/tea-parts/README.md) One unfinished command, two restarts. The original messages survive, but tea 0.44.0 can stop returning the first. Run `sh experiments/tea-parts/run --reproduce` to check that failure pattern.
+
 [Stop Notes after reading a file](experiments/first-read/README.md). Saving the read avoids a second read but records the text even when Policy refuses the import. Run `sh experiments/first-read/run` to compare both temporary builds.
 
 [Run Notes on a patched product build](experiments/notes-save/packed/README.md). The same two files fail on the original package and work on a private build. Six storage failures show when Save can safely answer.
