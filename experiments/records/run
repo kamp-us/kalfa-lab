@@ -21,10 +21,13 @@ prepare() {
   mkdir sample
   tar -xf "$work/docs.tar" -C sample
 }
+# Keep npm inside this build even when TMPDIR belongs to another npm project.
 mkdir "$work/npm"
 prepare "$work/npm"
-npm install --prefer-offline --ignore-scripts --no-audit --no-fund --save-exact \
+printf '%s\n' '{"private":true,"type":"module"}' > package.json
+npm --prefix "$work/npm" install --prefer-offline --ignore-scripts --no-audit --no-fund --save-exact \
   @kalfa/records@0.1.1 @kalfa/cli@0.1.0 @effect/platform-node@4.2.2 effect@4.2.2
+test -f "$work/npm/node_modules/@kalfa/records/package.json"
 node check.mjs npm
 
 # Load source with its own pinned dependencies; never modify a product checkout.

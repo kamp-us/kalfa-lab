@@ -36,4 +36,8 @@ The direct text comparison caught the changed prompt. It does not check a differ
 
 The separate [public package draft](https://github.com/kamp-us/tea-fabrika/pull/4844) prepares Records and CLI 0.2.0. The original single-key checks passed with locally packed versions in a clean npm project. I did not run the two-key comparison against that draft. The CLI initially refused to start without a package manifest in the sample repo. With the consumer manifest at its root, `kalfa records list lab` returned four notes and `kalfa records search` found the report by its literal phrase. The script compares the earlier npm and pinned source builds, not a live release.
 
+## A check on the runner itself
+
+An independent reviewer asked what happens if `TMPDIR` sits inside an npm project. The first runner passed but added four dependencies, a lockfile and `node_modules` to a disposable parent project. The runner now creates its own manifest, passes that directory to `npm --prefix` and checks that the package is there. To repeat the check, create an empty temporary parent with a `package.json` containing `{"private":true}`, put `TMPDIR` under it and run the experiment. The parent manifest must be unchanged with no lockfile or `node_modules` beside it.
+
 Keep the existing Markdown and its paths. Drop the idea of using a listing as a cache key. Next test whether someone unfamiliar with the run can find the right evidence faster than with the existing README. No current evidence of time saved.
