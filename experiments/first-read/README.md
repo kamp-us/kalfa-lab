@@ -22,13 +22,14 @@ Both journal stops happen after a successful append but before acknowledging it 
 
 - **Deny on the first attempt.** Both builds return `PolicyRejected` with no completed import. The current journal has no `cart`. The temporary journal contains `cart` and `login` in `source_read`. Rolling back staged writes cannot retract an earlier append.
 - **Stop, deny on retry, then allow.** Change the source to `rice` before denying. The current build reads the source three times in total and opens with `rice` after correction. The temporary build reads it once and opens with `cart` and `login`. Both reread Policy after the correction. The saved file answer did not count as permission.
+- **Fix a blank line after `InvalidNote`.** Start with `cart` and a blank line. Both reject before checking Policy. Fix the file to `rice` and retry the same notebook. The current build reads the corrected file, imports rice 7 and saves milk 8. The temporary build returns `InvalidNote` again without reading the correction. This changes what retry means for an unfinished import.
 - **Stop after a complete import.** Changing Policy to deny does not prevent opening this completed notebook. Policy is an example creation check, not access control on every open.
 
 ## What challenged the test
 
 The first type check combined both package versions. TypeScript reused the original declarations and rejected the temporary import. Checking the tarballs separately fixed the comparison. The [first runnable suite](https://github.com/kamp-us/kalfa-lab/commit/7a9d52e8cdb46fc24f8db6140a936138075dbe79) passed 12/12, including both first-attempt denials. I then added the two denial-on-retry cases.
 
-| Deliberate change in a disposable copy | Result out of 14 |
+| Deliberate change in a disposable copy | Result on the 14-test revision |
 | --- | --- |
 | Reread instead of returning `kept.lines` | Three failures, including unchanged input |
 | Return `[...kept.lines]` | All pass |
@@ -36,5 +37,7 @@ The first type check combined both package versions. TypeScript reused the origi
 | Drop the Save request ID and the matching answer’s request ID from the observation | Twelve failures; both single-denial cases have no Save |
 
 The [last review](https://github.com/kamp-us/kalfa-lab/pull/15) found that missing IDs could compare equal. I tried deleting both again. All twelve original checks here still passed. Now each Save must have a nonempty request ID matching its journal entry and answer. The checks also match numbered source, complete import, application and confirmation IDs.
+
+The reviewer caught two late or missing observations in [that revision](https://github.com/kamp-us/kalfa-lab/commit/db22a4add457554cab11e80e91d77101b2259976). The child now checks that the import was applied and confirmed before any client operation. After denial on retry, the parent looks for all three source strings in the journal, including `rice` outside the message list. The reviewer's question about correcting invalid input led to the last two cases, bringing the total to 16.
 
 One fixed input slot, one writer, same program across restarts, synthetic files. This does not prove recovery of multiple saved answers across checkpoints, compatibility with existing histories, or safe retries for outside writes. Keep the current behavior for existing imports. Next test whether an author can reject an import **before reading the source**, and what still gets recorded if a later check rejects it.

@@ -21,7 +21,7 @@ function fixture(version) {
     assert.ifError(child.error)
     const stop = ['read', 'source_read', 'init_ok'].includes(phase)
     assert.equal(child.status, stop ? 17 : 0, child.stderr)
-    if (stop || phase === 'deny') assert.equal(child.stdout, '')
+    if (stop || phase === 'deny' || phase === 'invalid') assert.equal(child.stdout, '')
     else return JSON.parse(child.stdout)
   }
   const inspect = async () => {
@@ -48,6 +48,16 @@ function fixture(version) {
     return { rows, reads, messages, recorded, imports, confirmed, applied, id: state.notebook, init }
   }
   return { write, run, inspect }
+}
+
+function checkRefusal(history, savedLines) {
+  const text = JSON.stringify(history.rows)
+  assert.deepEqual(history.confirmed, [])
+  assert.deepEqual(history.messages.map(r => r.msg), savedLines ? [{ _tag: 'source_read', lines: savedLines }] : [])
+  for (const line of [...original, ...changed]) {
+    assert.equal(text.includes(line), savedLines?.includes(line) ?? false, `unexpected retention of ${line}`)
+  }
+  assert(!text.includes('[\\"notes\\"]'))
 }
 
 function completed(history, want, saved) {
@@ -129,7 +139,7 @@ for (const version of ['current', 'proposed']) {
     assert.deepEqual(denied.reads, reads)
     assert.deepEqual(denied.messages, stopped.messages)
     assert.equal(denied.id, stopped.id)
-    assert.deepEqual(denied.confirmed, [])
+    checkRefusal(denied, remembers ? original : undefined)
     write(policy('allow'))
     const notes = (remembers ? original : changed).map((text, i) => ({ id: 7 + i, text }))
     const saved = { id: 7 + notes.length, text: 'milk' }
@@ -141,17 +151,40 @@ for (const version of ['current', 'proposed']) {
     completed(allowed, notes, saved)
   })
 
+  test(`${version}: retry the same notebook after fixing a blank line`, async () => {
+    const { write, run, inspect } = fixture(version)
+    const invalid = ['cart', ' ']
+    write(source(invalid))
+    run('invalid')
+    const first = await inspect()
+    assert.deepEqual(first.reads, [source(invalid)])
+    checkRefusal(first, remembers ? invalid : undefined)
+    write(source(changed))
+    if (remembers) {
+      run('invalid')
+      const again = await inspect()
+      assert.equal(again.id, first.id)
+      assert.deepEqual(again.reads, first.reads)
+      checkRefusal(again, invalid)
+    } else {
+      const notes = [{ id: 7, text: 'rice' }]
+      const saved = { id: 8, text: 'milk' }
+      assert.deepEqual(run('save'), { before: notes, saved, after: [...notes, saved] })
+      const again = await inspect()
+      assert.equal(again.id, first.id)
+      assert.deepEqual(again.reads, [source(invalid), source(changed), policy('allow')])
+      completed(again, notes, saved)
+    }
+  })
+
   test(`${version}: inspect the journal immediately after Policy says no`, async t => {
     const { write, run, inspect } = fixture(version)
     write(policy('deny'))
     run('deny')
     const denied = await inspect()
     assert.deepEqual(denied.reads, [source(original), policy('deny')])
-    assert.deepEqual(denied.confirmed, [])
-    assert.deepEqual(denied.messages.map(r => r.msg), remembers ? [{ _tag: 'source_read', lines: original }] : [])
+    checkRefusal(denied, remembers ? original : undefined)
     const retained = JSON.stringify(denied.rows).includes('cart')
-    assert.equal(retained, remembers)
-    assert(!JSON.stringify(denied.rows).includes('[\\"notes\\"]'))
     t.diagnostic(`PolicyRejected, no completed import, source text in journal: ${retained}`)
   })
 }
