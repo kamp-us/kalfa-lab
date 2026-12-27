@@ -5,6 +5,7 @@ import { join } from "node:path"
 import test, { type TestContext } from "node:test"
 import { memoryJournal } from "@kampus/tea/mem"
 import type { StoreFailed } from "@kampus/tea/effect"
+import type { FencedJournal } from "@kampus/tea/persistence"
 import { Program, State } from "@kalfa/program"
 import { open } from "@kalfa/program/lab"
 import { Effect, Option, Schema, type Scope } from "effect"
@@ -194,6 +195,62 @@ test("a saved import survives a lost acknowledgement without reading the files a
   assert.equal(after.filter(r => r.msg?._tag === "init_ok").length, 1)
   assert.equal(after.filter(r => r._tag === "confirmed").length, 1)
 })
+
+for (const cut of ["load after birth", "before answer", "before apply", "lost apply", "before confirmation", "lost confirmation"]) {
+  test(`import storage failure: ${cut}`, async t => {
+    const { journal, reads, write, run, inspect } = fixture(t)
+    let born = false, hits = 0
+    const broken: FencedJournal = {
+      ...journal,
+      read: async (...args) => {
+        if (born && cut === "load after birth" && !hits) {
+          hits++
+          return { _tag: "journal_io", operation: "read", uncertain: false, message: cut }
+        }
+        return journal.read(...args)
+      },
+      appendFenced: async (key, rows, expected) => {
+        const records = rows.map(row => JSON.parse(row).record)
+        const append = () => journal.appendFenced(key, rows, expected)
+        if (records.some(r => r._tag === "birth")) born = true
+        const target = records.some(r => r.msg?._tag === "init_ok") ? "answer"
+          : records.some(r => r._tag === "applied") ? "apply"
+          : records.some(r => r._tag === "confirmed") ? "confirmation" : undefined
+        if (!target || hits || !cut.endsWith(target)) return append()
+        hits++
+        const lost = cut.startsWith("lost")
+        if (lost) assert.equal((await append())._tag, "appended")
+        return { _tag: "journal_io", operation: "append", uncertain: lost, message: cut }
+      },
+    }
+    const failure = await run(Effect.flip(open(Notes, ImportNotes, broken)))
+    assert.equal(hits, 1)
+    assert.equal(failure._tag, "StoreFailed")
+    assert.equal(failure.operation, cut === "load after birth" ? "load" : "save")
+    assert.deepEqual(reads, cut === "load after birth" ? [] : files)
+    const saved = cut !== "before answer" && cut !== "load after birth"
+    const before = await inspect()
+    assert.equal(before.filter(r => r.msg?._tag === "init_ok").length, saved ? 1 : 0)
+    reads.length = 0
+    write("notes.md", "rice")
+    write("policy.md", "deny")
+    const active = Effect.flatMap(open(Notes, ImportNotes, journal), h => h.client().outputs.active)
+    if (!saved) {
+      assert.deepEqual(await run(Effect.flip(active)), { _tag: "PolicyRejected" })
+      assert.deepEqual(reads, files)
+      assert.deepEqual(await inspect(), before)
+      write("policy.md", "allow")
+      reads.length = 0
+    }
+    assert.deepEqual(await run(active), saved ? imported : [{ id: 7, text: "rice" }])
+    assert.deepEqual(reads, saved ? [] : files)
+    const after = await inspect()
+    const answers = after.filter(r => r.msg?._tag === "init_ok")
+    assert.equal(answers.length, 1)
+    assert.equal(after.filter(r => r._tag === "applied" && r.sourceId === answers[0].id).length, 1)
+    assert.equal(after.filter(r => r._tag === "confirmed").length, 1)
+  })
+}
 
 // All three types come from the author code, including the library nested inside State.Struct.
 type Equal<A, B> = [A, B] extends [B, A] ? true : false
