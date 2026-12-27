@@ -1,0 +1,27 @@
+#!/bin/sh
+# Run inside a disposable, source-free consumer containing the packed Program.
+set -eu
+node --input-type=module -e '
+  const url = import.meta.resolve("@kalfa/program")
+  if (!url.endsWith("/node_modules/@kalfa/program/dist/index.js")) throw Error(url)
+  console.log("Using the lab tarball:", url.split("/node_modules/").at(-1))'
+node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --target esnext --allowImportingTsExtensions \
+  --skipLibCheck --types node --declaration --emitDeclarationOnly --outDir types ./*.ts
+case "$#:${1:-}" in
+  0:) ;;
+  1:--replacement) node replacement.ts; exit 0;;
+  *) echo 'usage: sh packages/program/run [--replacement]' >&2; exit 2;;
+esac
+node save.ts
+node failures.ts
+node contract.ts
+node --test ./*.test.ts
+for side in before after; do
+  dir="$PWD/$side"
+  mkdir "$dir"
+  status=0
+  node restart.ts "$dir" "$side" stop || status=$?
+  test "$status" -eq 17 || { echo "Missed exit $side the answer: $status" >&2; exit 1; }
+  node restart.ts "$dir" "$side" recover
+  node restart.ts "$dir" "$side" repeat
+done

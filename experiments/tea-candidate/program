@@ -1,0 +1,44 @@
+#!/bin/sh
+# Called by run --program in its temporary consumer with the verified tea build.
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+pkg=$1
+pair="$here/../two-reads"
+node --input-type=module - "$pair" <<'JS'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+for (const [file, digest] of Object.entries({
+  'attempt.ts': 'c89375676de449ce16dbd491b8d8693e2370958344d2926092a8949bba7852c0',
+  'check.mjs': 'c7f091fa866a4b91f2ce5e946805103e7216a48f553bf5b87404af00d682d1e4',
+  'positions.patch': 'ff099c4cef29280764e16b1d26054735e4fb79f276c0fcfe8fce24d4c7fda3b5',
+})) {
+  const bytes = readFileSync(`${process.argv[2]}/${file}`)
+  if (createHash('sha256').update(bytes).digest('hex') !== digest) throw Error(`Changed PR 27 input: ${file}`)
+}
+JS
+for version in single pair; do
+  mkdir "$version" "$version/node_modules" "$version/build"
+  cp -R "$pkg/src" "$pkg/tsconfig.json" package.json "$version/build/"
+  (
+    cd "$version/build" &&
+      git apply "$here/program.patch" &&
+      { [ "$version" = single ] || git apply "$pair/positions.patch"; } &&
+      ../../node_modules/.bin/tsc -p tsconfig.json &&
+      pnpm pack --ignore-scripts --pack-destination .. > ../pack.log
+  )
+  rm -rf "$version/build"
+  mkdir -p "$version/node_modules/@kalfa/program"
+  tar -xzf "$version"/kalfa-program-*.tgz -C "$version/node_modules/@kalfa/program" --strip-components 1
+  printf '%s\n' '{"private":true,"type":"module"}' > "$version/package.json"
+  ln -s ../../node_modules/.bin "$version/node_modules/.bin"
+done
+cp "$pkg/../../examples/notes/Notes.ts" "$pkg/../../examples/notes/caller.ts" "$pkg/test/"*.ts single/
+cp "$here/notice.test.ts" single/
+cp "$pair/attempt.ts" "$pair/check.mjs" pair/
+(
+  cd pair &&
+    node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext --skipLibCheck --types node --noEmit attempt.ts &&
+    node check.mjs
+)
+cd single
+sh "$pkg/check-consumer"

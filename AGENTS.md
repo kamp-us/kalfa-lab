@@ -4,6 +4,8 @@
 
 Check `npm view @kampus/tea@latest version dist.integrity --prefer-online` before basing a new implementation on tea. Use the latest published npm release, pin it in the package and lockfile, and verify the packed consumer. Recheck recovery when upgrading. Keep historical comparisons pinned so their results can be replayed.
 
+While the recovery release is pending, continue Program work against the [pinned, packed tea build](experiments/tea-candidate/program.md) with `sh experiments/tea-candidate/run --program`. Keep the published package as the baseline in `sh check`. Never treat a passing candidate as verification of the npm release. Test that release separately before switching.
+
 ## Check author conventions before writing a handler
 
 Compare the proposed declaration and handler with the agreed author example, not just the nearest file. For domain failures use `Schema.TaggedError` and `return yield* new Unavailable()` or `return yield* new NotActive({ id })`. Before review, check the constructor at the call site and the actual error class on replay. A matching JSON tag alone misses a plain object. This convention does not turn ordinary tagged messages into errors.

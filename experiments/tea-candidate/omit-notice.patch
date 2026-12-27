@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/program.patch
++++ b/experiments/tea-candidate/program.patch
+@@ -62 +62 @@
+-+        try: () => store.confirmEffect(notice.delivery),
+++        try: async () => undefined,

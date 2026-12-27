@@ -1,5 +1,7 @@
 # Both saved answers came back on the proposed tea fix
 
+[Run the packed Program consumer and recover two Tool reads](program.md). `sh experiments/tea-candidate/run --program` uses the same pinned build with the Lab host instead of a direct tea machine.
+
 [Watch with all 266 changes still waiting](catch-up.md). Run `sh experiments/tea-candidate/run --catch-up` to compare a full queue with an already processed batch in the same run.
 
 [Time to the first usable Watch result](watch.md). Run `sh experiments/tea-candidate/run --watch` for a local replay with default checkpoint settings and 266 file changes from this repository.

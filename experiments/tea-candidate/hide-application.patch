@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/notice.test.ts
++++ b/experiments/tea-candidate/notice.test.ts
+@@ -76 +76 @@
+-          witnesses.push(await inspect())
++          witnesses.push((await inspect()).filter(r => lost || r._tag !== "applied"))
