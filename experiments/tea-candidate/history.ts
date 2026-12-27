@@ -27,7 +27,8 @@ function validator<S extends Schema.Top>(schema: S) {
   return { safeParse: (data: unknown) => valid(data) ? { success: true, data } as const : { success: false } as const }
 }
 
-async function boot(phase: string, ticks: number) {
+type Timing = "before" | "pending"
+async function boot(phase: string, ticks: number, timing: Timing) {
   const journal = fileJournal("book", { fenced: true })
   const reads: number[] = []
   const count = () => reads.splice(0).reduce((total, n) => total + n, 0)
@@ -43,6 +44,15 @@ async function boot(phase: string, ticks: number) {
     key: "history", fenced: true, snapshotEvery: 1,
     state: validator(Model), command: validator(Work), message: validator(Msg),
   })
+  if (phase === "queue") {
+    for (let i = 0; i < ticks; i++) {
+      const { appended } = await store.appendMessage({
+        _tag: "message", id: JSON.stringify(["caller", `tick-${i}`]), at: Date.now(), msg: { _tag: "tick" },
+      })
+      assert.equal(appended, true)
+    }
+    return
+  }
   const report: Record<string, unknown> = {}
   const done = (status: number) => {
     writeFileSync(phase, JSON.stringify(report))
@@ -88,7 +98,9 @@ async function boot(phase: string, ticks: number) {
     })
     const live = yield* handle.ready
     if (phase === "start") {
-      for (let i = 0; i < ticks; i++) yield* live.dispatch({ _tag: "tick" })
+      if (timing === "before") {
+        for (let i = 0; i < ticks; i++) yield* live.dispatch({ _tag: "tick" })
+      }
       yield* live.dispatch({ _tag: "begin" })
     }
     yield* live.idle()
@@ -98,14 +110,14 @@ async function boot(phase: string, ticks: number) {
   done(0)
 }
 
-async function trial(ticks: number) {
+async function trial(ticks: number, timing: Timing) {
   const cwd = mkdtempSync(join(import.meta.dirname, "history-"))
   const runPhase = (phase: string, status = 0) => {
-    const child = spawnSync(process.execPath, [import.meta.filename, phase, String(ticks)],
+    const child = spawnSync(process.execPath, [import.meta.filename, phase, String(ticks), timing],
       { cwd, encoding: "utf8", timeout: 15000 })
     assert.ifError(child.error)
     assert.equal(child.status, status, `${phase}: ${child.stderr}`)
-    return JSON.parse(readFileSync(join(cwd, phase), "utf8"))
+    if (phase !== "queue") return JSON.parse(readFileSync(join(cwd, phase), "utf8"))
   }
   const inspect = async () => {
     const log = await fileJournal(join(cwd, "book"), { fenced: true }).read('["history","log"]', 0)
@@ -113,27 +125,32 @@ async function trial(ticks: number) {
     return log.entries.map(e => e.record)
   }
   const start = runPhase("start", 17)
+  if (timing === "pending") runPhase("queue")
   const second = runPhase("second", 18)
+  const waiting = await inspect()
   const result = runPhase("finish")
   const finished = await inspect()
+  assert.deepEqual(finished.slice(0, -2), waiting)
   const frames = finished.map(line => JSON.parse(line))
   const rows = frames.map(f => f.record)
   assert.equal(finished.length, 2 * ticks + 8)
   assert.equal(rows[0]._tag, "birth")
   assert.equal(rows.at(-1)._tag, "confirmed")
-  for (let i = 0; i < ticks + 3; i++) {
-    const through = 2 * i + 2
-    const message = frames[through - 1]
-    const applied = frames[through]
-    assert.equal(message.seq, through)
-    assert.equal(message.record._tag, "message")
-    assert.equal(message.record.msg._tag, i < ticks ? "tick" : i === ticks ? "begin" : "part")
-    assert.equal(applied.seq, through + 1)
-    assert.equal(applied.record._tag, "applied")
-    assert.equal(applied.record.sourceId, message.record.id)
-    assert.deepEqual(applied.snapshot, {
-      through, state: { ticks: Math.min(ticks, i + 1), answers: Math.max(0, i - ticks) },
-    }, `wrong checkpoint for message ${through}`)
+  const messages = frames.filter(f => f.record._tag === "message")
+  const steps = frames.filter(f => f.record._tag === "applied")
+  const updates = Array(ticks).fill("tick")
+  const order = timing === "before" ? [...updates, "begin", "part", "part"] : ["begin", "part", ...updates, "part"]
+  assert.deepEqual(messages.map(f => f.record.msg._tag), order)
+  assert.equal(steps.length, order.length)
+  assert.equal(new Set(messages.map(f => f.record.id)).size, messages.length)
+  const state = { ticks: 0, answers: 0 }
+  for (const [i, message] of messages.entries()) {
+    const step = steps[i]
+    assert(message.seq < step.seq)
+    assert.equal(step.record.sourceId, message.record.id)
+    if (order[i] === "tick") state.ticks++
+    if (order[i] === "part") state.answers++
+    assert.deepEqual(step.snapshot, { through: message.seq, state }, `wrong checkpoint for message ${message.seq}`)
   }
   const issued = rows.flatMap(r => r.owed ?? [])
   assert.equal(issued.length, 1)
@@ -152,13 +169,16 @@ async function trial(ticks: number) {
   assert.deepEqual(await inspect(), finished)
   const counts = [second.open, result.open, reopen.open]
   for (const n of counts) assert(Number.isSafeInteger(n) && n > 0)
-  console.log(`${ticks} earlier ticks, ${finished.length} log entries: ${counts.join(" / ")} entries on restart, zero during handler checks`)
+  console.log(`${timing}: ${ticks} ticks, ${finished.length} log entries: ${counts.join(" / ")} entries on restart, zero during handler checks`)
   return counts
 }
 
-const [, , phase, ticks] = process.argv
-if (phase) await boot(phase, Number(ticks))
-else {
-  const short = await trial(0)
-  for (const length of [32, 512]) assert.deepEqual(await trial(length), short, "earlier work changed restart reads")
+const [, , phase, ticks, timing] = process.argv
+if (phase) {
+  assert(timing === "before" || timing === "pending")
+  await boot(phase, Number(ticks), timing)
+} else {
+  const short = await trial(0, "before")
+  for (const length of [32, 512]) assert.deepEqual(await trial(length, "before"), short, "earlier work changed restart reads")
+  for (const length of [0, 32, 512]) await trial(length, "pending")
 }
