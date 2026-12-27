@@ -23,7 +23,7 @@ async function trial(preview) {
   const answers = [answer("ReadPreferences", settings, original), answer("ReadTheme", theme, "dark")]
   if (preview) answers.push(answer("ReadTheme", theme, "blue"))
   const choice = [["choice", original], ["stage", [cover]]]
-  const delivered = [["received", first, "dark"], ["stage", pair]]
+  const delivered = [["returned", "dark"], ["received", first, "dark"], ["stage", pair]]
   const restored = [...choice, ...allowed(first), ...delivered]
   let prior = []
   let saved = 0
@@ -64,7 +64,7 @@ async function trial(preview) {
   await run("deny saved", { deny: first, keep: 2, events: [...choice, ...refused(first)] })
   if (preview) await run("deny final", { deny: "final", keep: 2, events: [...restored, ...refused("final")] })
   unlinkSync(`${dir}/${settings}`)
-  const last = preview ? [...allowed("final"), ...fresh(3, theme, "blue"), ["received", "final", "blue"], ["stage", pages]] : []
+  const last = preview ? [...allowed("final"), ...fresh(3, theme, "blue"), ["returned", "blue"], ["received", "final", "blue"], ["stage", pages]] : []
   await run("finish", { keep: answers.length, events: [...restored, ...last] })
   unlinkSync(`${dir}/${theme}`)
   await run("reopen", { keep: answers.length, deny: first, events: [] })

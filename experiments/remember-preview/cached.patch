@@ -1,0 +1,12 @@
+--- a/experiments/remember-preview/attempt.ts
++++ b/experiments/remember-preview/attempt.ts
+@@ -37,2 +37,3 @@
+   // Instrument the Effect itself. A saved result never reaches the file reader.
++  let granted = false
+   const read = ReadTheme({ path: "theme.txt" }).pipe(
+@@ -41,3 +42,4 @@
+   const page = (role: typeof Role.Type) => Effect.gen(function* () {
+-    yield* check(role)
++    if (!granted) yield* check(role)
++    granted = true
+     trace("ask", role)

@@ -1,0 +1,17 @@
+--- a/experiments/remember-preview/attempt.ts
++++ b/experiments/remember-preview/attempt.ts
+@@ -41,5 +41,6 @@
+   const page = (role: typeof Role.Type) => Effect.gen(function* () {
++    const early = process.env.EARLY === "yes" ? yield* read : undefined
+     yield* check(role)
+     trace("ask", role)
+-    const theme = yield* read
++    const theme = early ?? (yield* read)
+     trace("received", role, theme)
+--- a/experiments/remember-preview/check.mjs
++++ b/experiments/remember-preview/check.mjs
+@@ -35,3 +35,3 @@
+     const child = spawnSync(process.execPath, [resolve("attempt.ts"), deny, stop], {
+-      cwd: dir, timeout: 10000, encoding: "utf8", env: { ...process.env, CHECKPOINT: "second" },
++      cwd: dir, timeout: 10000, encoding: "utf8", env: { ...process.env, EARLY: label === "deny saved" ? "yes" : "no", CHECKPOINT: "second" },
+     })

@@ -1,0 +1,7 @@
+--- a/experiments/remember-preview/attempt.ts
++++ b/experiments/remember-preview/attempt.ts
+@@ -50,3 +50,3 @@
+   yield* Program.addInitializer(Effect.gen(function* () {
+-    const preferences = yield* ReadPreferences({ path: "preferences.json" })
++    const preferences = structuredClone(yield* ReadPreferences({ path: "preferences.json" }))
+     trace("choice", preferences)

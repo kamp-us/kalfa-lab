@@ -34,7 +34,10 @@ const Pages = Schema.Array(Schema.Struct({ role: Schema.Literals(["cover", "prev
 const Book = Program.make("Book", { args: {}, operations: {}, events: {}, outputs: { pages: Pages } })
 const setup = Book.implement(Effect.fn(function* () {
   const { pages } = yield* State.Struct({ pages: State.make(Pages, []) })
-  const read = ReadTheme({ path: "theme.txt" })
+  // Instrument the Effect itself. A saved result never reaches the file reader.
+  const read = ReadTheme({ path: "theme.txt" }).pipe(
+    Effect.tap(theme => Effect.sync(() => trace("returned", theme))),
+  )
   const page = (role: typeof Role.Type) => Effect.gen(function* () {
     yield* check(role)
     trace("ask", role)
