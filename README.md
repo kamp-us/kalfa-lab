@@ -22,6 +22,8 @@ Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/call
 
 ### Earlier comparisons
 
+[Stop Notes after reading a file](experiments/first-read/README.md). Saving the read avoids a second read but records the text even when Policy refuses the import. Run `sh experiments/first-read/run` to compare both temporary builds.
+
 [Run Notes on a patched product build](experiments/notes-save/packed/README.md). The same two files fail on the original package and work on a private build. Six storage failures show when Save can safely answer.
 
 [Can a caller tell which note its Save created?](experiments/notes-save/README.md) Compare the same Save handler in the TypeScript draft and a pinned Kalfa runtime. [Follow two callers](experiments/notes-save/ownership/README.md) through reversed delivery, an absent shared list and a failed journal write.
