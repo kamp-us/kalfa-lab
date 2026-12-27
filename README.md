@@ -28,6 +28,8 @@ Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/call
 
 ### Earlier comparisons
 
+[Replay both save orders on tea's proposed fix](experiments/tea-candidate/README.md). The candidate recovered both answers in all eight trials. Measure what the journal returns on longer histories with `sh experiments/tea-candidate/run`.
+
 [Can tea recover both saved answers?](experiments/tea-parts/README.md) One unfinished command, two restarts. The original messages survive, but tea 0.44.0 can stop returning the first. Run `sh experiments/tea-parts/run --reproduce` to check that failure pattern.
 
 [Stop Notes after reading a file](experiments/first-read/README.md). Saving the read avoids a second read but records the text even when Policy refuses the import. Run `sh experiments/first-read/run` to compare both temporary builds.

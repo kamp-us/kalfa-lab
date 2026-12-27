@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/history.ts
++++ b/experiments/tea-candidate/history.ts
+@@ -82 +82 @@
+-          yield* save(1, "replacement")
++          // Omit the conflicting save.

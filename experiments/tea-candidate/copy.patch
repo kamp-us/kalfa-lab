@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/history.ts
++++ b/experiments/tea-candidate/history.ts
+@@ -70 +70 @@
+-            const result = yield* answers.kept(id)
++            const result = structuredClone(yield* answers.kept(id))
