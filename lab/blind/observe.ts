@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { Effect, Result, Schema } from "effect"
 import { memoryJournal } from "@kampus/tea/mem"
 import { open } from "@kalfa/program/lab"
-import { Notes, NotesLive, type Notebook } from "../../examples/notes/find/Notes.ts"
+import { Notes, NotesLive, type Notebook } from "./Notes.fixture.ts"
 import { expected, type Action, type Observation, type Plan } from "./contract.ts"
 
 export type Implementation = typeof NotesLive

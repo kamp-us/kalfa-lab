@@ -1,0 +1,5 @@
+--- a/examples/desk/Undo.ts
++++ b/examples/desk/Undo.ts
+@@ -26 +26 @@
+-      const entry = (yield* pending.get).find(row => row.edit === edit)
++      const entry = (yield* pending.get).at(-1)

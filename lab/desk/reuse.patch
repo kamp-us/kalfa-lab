@@ -1,0 +1,8 @@
+--- a/examples/desk/button.ts
++++ b/examples/desk/button.ts
+@@ -3 +3 @@
+-import type { Desk } from "./Desk.ts"
++import { ArchiveEdit, type Desk } from "./Desk.ts"
+@@ -15 +15 @@
+-      run: desk.operations.undoArchive(target),
++      run: desk.operations.undoArchive({ edit: ArchiveEdit.make(41) }),

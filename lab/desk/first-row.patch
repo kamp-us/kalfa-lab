@@ -1,0 +1,6 @@
+--- a/examples/notes/find/Notes.ts
++++ b/examples/notes/find/Notes.ts
+@@ -44 +44,2 @@
+-      const note = (yield* notes.get).find(row => row.id === id)
++      const rows = yield* notes.get
++      const note = rows.some(row => row.id === id) ? rows[0] : undefined

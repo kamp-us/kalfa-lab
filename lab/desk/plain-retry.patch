@@ -1,0 +1,7 @@
+--- a/packages/program/src/lab.ts
++++ b/packages/program/src/lab.ts
+@@ -122,0 +123 @@
++        const retry = answer !== undefined
+@@ -135 +136 @@
+-        return known.ok ? value : yield* Effect.fail(value)
++        return known.ok ? value : yield* Effect.fail(retry ? known.reply : value)

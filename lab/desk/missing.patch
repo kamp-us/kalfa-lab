@@ -1,0 +1,11 @@
+--- a/examples/notes/find/Notes.ts
++++ b/examples/notes/find/Notes.ts
+@@ -44 +44,2 @@
+-      const note = (yield* notes.get).find(row => row.id === id)
++      const rows = yield* notes.get
++      const note = rows.find(row => row.id === id) ?? rows[0]
+@@ -46,2 +47,2 @@
+-      yield* notes.update(rows => rows.filter(row => row.id !== id))
+-      yield* emit("archived", { id })
++      yield* notes.update(rows => rows.filter(row => row.id !== note.id))
++      yield* emit("archived", { id: note.id })

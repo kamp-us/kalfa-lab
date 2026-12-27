@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { Deferred, Effect, Fiber } from "effect"
 import { memoryJournal } from "@kampus/tea/mem"
 import { open } from "@kalfa/program/lab"
-import { Notes, NotesLive } from "../../examples/notes/find/Notes.ts"
+import { Notes, NotesLive, NotActive } from "../../examples/notes/find/Notes.ts"
 import type { Delivery, Rows, Stage } from "./challenge.ts"
 
 export type Trial = { readonly pair: string; readonly text: string; readonly archive: 7 | 8 }
@@ -52,7 +52,7 @@ export function observe(request: Trial, version: Version, withSearch: boolean) {
     yield* Deferred.succeed(release, undefined)
     const reply = yield* Fiber.join(pending)
     const released = yield* mark("released")
-    assert.deepEqual(yield* Effect.flip(editor.archive({ id })), { _tag: "NotActive", id })
+    assert.deepEqual(yield* Effect.flip(editor.archive({ id })), new NotActive({ id }))
     const refused = yield* mark("refused")
     assert.deepEqual(yield* editor.save({ text: "login" }), { id: 9, text: "login" })
     const saved = yield* mark("saved")

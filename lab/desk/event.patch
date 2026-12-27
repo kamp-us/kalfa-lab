@@ -1,0 +1,5 @@
+--- a/examples/desk/Desk.ts
++++ b/examples/desk/Desk.ts
+@@ -29 +29 @@
+-    yield* env.emit("restored", note)
++    yield* env.emit("restored", { ...note, id: 7 })

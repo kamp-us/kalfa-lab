@@ -4,6 +4,12 @@
 
 Check `npm view @kampus/tea@latest version dist.integrity --prefer-online` before basing a new implementation on tea. Use the latest published npm release, pin it in the package and lockfile, and verify the packed consumer. Recheck recovery when upgrading. Keep historical comparisons pinned so their results can be replayed.
 
+## Check author conventions before writing a handler
+
+Compare the proposed declaration and handler with the agreed author example, not just the nearest file. For domain failures use `Schema.TaggedError` and `return yield* new Unavailable()` or `return yield* new NotActive({ id })`. Before review, check the constructor at the call site and the actual error class on replay. A matching JSON tag alone misses a plain object. This convention does not turn ordinary tagged messages into errors.
+
+Name frozen TypeScript copies `*.fixture.ts` so a reviewer can tell them apart from current examples in a diff. Preserve their contents. Link the current example first and label historical versions explicitly.
+
 ## Challenge each Program change
 
 Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh check` from the repo root. It includes the separate Save replay test that caught [misplaced recordings](lab/retros/first-six.md). Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.
@@ -14,7 +20,13 @@ Close the PR description with the result, the smallest case worth keeping, what 
 
 Before building or reviewing, name the closest miss, whose promise it tests, and a different case that could expose the same mistake. For existing work, record this before running the new check. For example, sorting note IDs hid swapped replies. Can switching two recordings give credit to the wrong experiment? For a second path through storage, list which failures were tested on that path, not just on its neighbor.
 
-On the review card, show what that check changed or missed. Keep a runnable case for an agreed guarantee. If it revealed an unmade product decision, show the choice instead of encoding your preference in a test. End with the next place to try the lesson. A written reminder is not evidence it helped. Note if a reviewer or Umut had to catch the same mistake again.
+Before implementing a familiar interaction, cite the established pattern or Umut’s decision. Say which parts it leaves open. Don’t turn an example into a requirement. Before review, check what changed immediately, before the next action can hide a mistake. Vary which item is targeted, including a missing item when another one exists.
+
+Every PR card ends with **What changes after this review?** Include this in the walkthrough and PR description, not just in a retrospective note.
+
+- What did the last lesson catch or miss here? Name who caught each repeat: builder, reviewer, Umut or later.
+- What will the builder do differently before the next review? Link the check or decision. Keep a runnable case for an agreed guarantee.
+- Name the next different case and the observation that would show whether the change helped. Report that result on the next card. If untested, say so. A reminder or rerun of a known case is not evidence of improvement.
 
 ## One PR per independently reviewable experiment
 
