@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
-import { parseArgs } from "node:util"
+import { isDeepStrictEqual as same, parseArgs } from "node:util"
 import { compare } from "../compare.ts"
 import { searches, type History } from "./cases.ts"
 import { expected, checks } from "./rules.ts"
@@ -94,7 +94,10 @@ for (const fault of Object.keys(witnesses) as (keyof typeof witnesses)[]) {
     const diffs = await trial(`regression/${fault}`, name, witnesses[fault])
     if (name !== fault) continue
     const wrong = diffs?.find(d => d.step === 2 && d.check === "reader")
-    if (!wrong) errors.push(`Did not detect a missing second note for ${fault}`)
+    const firstOnly = expected(witnesses[fault])[0]!.active
+    if (!wrong || !valid(wrong.actual) || !same(wrong.actual.active, firstOnly)) {
+      errors.push(`Did not detect a missing second note for ${fault}`)
+    }
     else console.log(fault, JSON.stringify(wrong.actual))
   }
 }

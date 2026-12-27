@@ -41,6 +41,14 @@ In [the earlier Save review](https://github.com/kamp-us/kalfa-lab/pull/3), sorti
 
 `node --test lab/save/replay.test.mjs` now checks that an untouched replay matches the run and that both misplaced recordings are inconclusive. Each observation carries its trial and position. All 89 original histories matched after removing the new labels. Scores did not change. This catches misplaced records, not someone rewriting both labels and contents. Old unlabeled files must be replayed with the old harness.
 
+## What the independent reviewer still caught
+
+The swap check preserved *whose* answer this was. It didn't preserve whether Save succeeded. In a disposable copy of the host at `6c963ab`, we changed the last line of the call to `return answer.ok && !/^\d+$/.test(id) ? value : yield* Effect.fail(value)`. The Save still wrote the note but returned it as an error. The ordinary `007` test failed. The Lab ran green and wrote a byte-for-byte identical recording. This was a planted host change, not a bug found in the real host.
+
+[The new checks failed first](https://github.com/kamp-us/kalfa-lab/commit/b098fd256328fa538985786326a00ece9873856e). Now the observer saves the actual Effect result tag. Returning a note as an error or an error as a success invalidates the evidence before scoring. The planted version fails the command with `regression/numericKeys/original: inconclusive`. It earns no detection credit. The reviewer also noticed that **any** different list could stand in for a missing second note. A replay with both notes in reverse order used to pass. The three collision cases now require exactly the first note at that step.
+
+All 267 calls, replies and lists matched the earlier recording after removing the new metadata. No extra discoveries. Run `sh lab/run` and `node --test lab/save/replay.test.mjs` for the observer and replay checks. Recheck this distinction in later graders that flatten successful and failed replies.
+
 Next review: if two readers see the same list, can we tell whose delivery we recorded? Don't assume this fix for Save answers that question.
 
 ## What to try next

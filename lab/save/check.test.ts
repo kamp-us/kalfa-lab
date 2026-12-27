@@ -9,9 +9,9 @@ import { expected, checks } from "./rules.ts"
 const milk = { id: 7, text: "milk" }
 const bread = { id: 8, text: "bread" }
 const trace = [
-  { call: ["a", "milk"], reply: milk, active: [milk] },
-  { call: ["b", "bread"], reply: bread, active: [milk, bread] },
-  { call: ["a", "milk"], reply: milk, active: [milk, bread] },
+  { call: ["a", "milk"], outcome: "Success", reply: milk, active: [milk] },
+  { call: ["b", "bread"], outcome: "Success", reply: bread, active: [milk, bread] },
+  { call: ["a", "milk"], outcome: "Success", reply: milk, active: [milk, bread] },
 ] as const
 const want = expected([trace[0].call, trace[1].call, trace[2].call])
 
@@ -37,6 +37,7 @@ test("the right payload on the wrong Effect channel is not usable evidence", asy
   }))
   assert.deepEqual(rows.map(row => row.reply), [milk, { _tag: "InvalidNote" }, milk])
   assert.deepEqual(rows.map(row => row.active), [[milk], [milk], [milk]])
+  assert.deepEqual(rows.map(row => row.outcome), ["Failure", "Success", "Failure"])
   assert.deepEqual(rows.map(row => valid(row)), [false, false, false])
   assert.equal(compare(expected(history), rows, valid, checks).kind, "inconclusive")
 })

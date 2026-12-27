@@ -5,6 +5,7 @@ type Note = { readonly id: number; readonly text: string }
 type Reply = Note | { readonly _tag: string; readonly id?: string }
 export type Observation = {
   readonly call: Call
+  readonly outcome: "Success" | "Failure"
   readonly reply: Reply
   readonly active: readonly Note[]
 }
@@ -24,13 +25,13 @@ export function expected(history: History): Observation[] {
       if (!("_tag" in reply)) notes.push(reply)
       requests.set(id, { text, reply })
     }
-    return { call, reply, active: [...notes] }
+    return { call, outcome: "_tag" in reply ? "Failure" : "Success", reply, active: [...notes] }
   })
 }
 
 const summary = ({ reply }: Observation) => "_tag" in reply ? reply._tag : reply.id
 export const checks = {
   idOrTag: (want: Observation, got: Observation) => summary(want) === summary(got),
-  reply: (want: Observation, got: Observation) => same(want.reply, got.reply),
+  reply: (want: Observation, got: Observation) => want.outcome === got.outcome && same(want.reply, got.reply),
   reader: (want: Observation, got: Observation) => same(want.active, got.active),
 }
