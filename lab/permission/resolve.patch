@@ -1,0 +1,4 @@
+--- a/packages/program/test/read-permission.test.ts
++++ b/packages/program/test/read-permission.test.ts
+@@ -16,0 +17 @@
++  yield* Markdown

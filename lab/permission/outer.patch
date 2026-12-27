@@ -1,0 +1,7 @@
+--- a/packages/program/test/read-permission.test.ts
++++ b/packages/program/test/read-permission.test.ts
+@@ -34,0 +35,4 @@
++    if (trace.includes("policy deny")) {
++      const entry = log.entries[0]!
++      Object.assign(entry, { record: JSON.stringify({ ...JSON.parse(entry.record), extra: "login" }) })
++    }

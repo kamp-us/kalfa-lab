@@ -37,6 +37,8 @@ The Find experiment keeps its historical name and command. The Notes operation i
 
 [Creation retry](create/README.md). The caller and host both restart. Counting imports alone cannot tell whether a retry opened the wrong notebook. Save through the returned client and locate that edit in the journals.
 
+[Import permission](permission/README.md). The same pending notebook can mean no reads or two. Compare the file reader and the log after each refusal. Runs with `sh packages/program/run`.
+
 ## Reproduce a run
 
 ```sh

@@ -1,0 +1,5 @@
+--- a/packages/program/test/read-permission.test.ts
++++ b/packages/program/test/read-permission.test.ts
+@@ -16,0 +17,2 @@
++  const load = yield* Markdown
++  load(path)

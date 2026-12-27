@@ -1,0 +1,7 @@
+--- a/packages/program/test/read-permission.test.ts
++++ b/packages/program/test/read-permission.test.ts
+@@ -21,0 +22 @@
++  const handlers = yield* ImportNotes(env)
+@@ -23 +24 @@
+-  return yield* ImportNotes(env)
++  return handlers
