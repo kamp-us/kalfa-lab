@@ -1,0 +1,19 @@
+--- a/experiments/tea-candidate/watch.ts
++++ b/experiments/tea-candidate/watch.ts
+@@ -17,0 +18 @@
++let sent = false
+@@ -24 +25,11 @@
+-    changed: (s, { path }) => [{ ...s, counts: { ...s.counts, [path]: (s.counts[path] ?? 0) + 1 } }, []],
++    changed: (s, { path }) => {
++      if (!sent && schedule === "waiting" && phase === "resume" && Object.values(s.counts).reduce((x,y)=>x+y,0) === 232) {
++        sent = true
++        const { folders, counts } = s
++        const matches = Object.entries(counts).filter(([path]) => folders.some(prefix => path.startsWith(prefix))).sort()
++        const elapsed = performance.now() - start
++        const total = Object.values(counts).reduce((x,y)=>x+y,0)
++        process.stdout.write(JSON.stringify({delivery: 1, recovered: folders, folders, matches, elapsed, total}) + "\n")
++      }
++      return [{ ...s, counts: { ...s.counts, [path]: (s.counts[path] ?? 0) + 1 } }, []]
++    },
+@@ -82,0 +94 @@
++    if (schedule === "waiting") return

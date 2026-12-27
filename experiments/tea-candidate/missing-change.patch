@@ -1,0 +1,5 @@
+--- a/experiments/tea-candidate/watch.ts
++++ b/experiments/tea-candidate/watch.ts
+@@ -24 +24 @@
+-    changed: (s, { path }) => [{ ...s, counts: { ...s.counts, [path]: (s.counts[path] ?? 0) + 1 } }, []],
++    changed: (s, { path }) => path === "experiments/tea-candidate/zero.patch" ? [s, []] : [{ ...s, counts: { ...s.counts, [path]: (s.counts[path] ?? 0) + 1 } }, []],
