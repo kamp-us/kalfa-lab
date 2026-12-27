@@ -53,4 +53,10 @@ I also forced the test host to rerun this import after its answer survived. Both
 
 ## Where durability stops
 
-Before a complete answer, one read may happen again on another attempt. After that answer, recovery needs neither the files nor fresh permission to import them. Creation is not access control on later opens. [Saving raw source text early](https://github.com/kamp-us/kalfa-lab/pull/16) is still rejected. This case doesn't decide what intermediate results a Tool may keep. Next, isolate tea's behavior when **two explicitly retainable results** belong to a single unfinished command and tea writes a checkpoint between restarts. Compare each saved part to what the next process can actually recover.
+Before a complete answer, one read may happen again on another attempt. After that answer, recovery needs neither the files nor fresh permission to import them. Creation is not access control on later opens. [Saving raw source text early](https://github.com/kamp-us/kalfa-lab/pull/16) is still rejected. This case doesn't decide what intermediate results a Tool may keep.
+
+## What changes after this review?
+
+The last reviewer caught the missed check when the file was absent. I covered it here, but nearly missed the delayed title and the extra text in the confirmation. I caught both by changing what happened **between** two successful observations. Next time I’ll check what the recovering process sees before it can redo any work.
+
+Use two results the example explicitly allows us to save for one unfinished command. Stop twice, with and without a checkpoint (a shorter starting point for recovery). Compare each result in the original log with what the next process gets back from tea. Count repeated work separately, even if it produces identical results.
