@@ -1,0 +1,9 @@
+# Does the proposed tea fix recover both saved answers?
+
+[Can confirmed the contract](https://github.com/kamp-us/kalfa-lab/pull/19#issuecomment-8130436406): while a delivery is unfinished, the answers it saved should remain available across checkpoints. [PR 19](https://github.com/kamp-us/kalfa-lab/pull/19) reproduced an older answer disappearing in four of eight trials on npm 0.44.0. Keep that historical result separate. Check the packed build from [tea PR 1179](https://github.com/kamp-us/tea/pull/1179), revision `25e8ef0ab8107add016cba178af16db2126fe45b`, not the version string also used by the published release.
+
+First use the same eight trials and parent checks, adapting only the handler's required recovery declaration. These synthetic reads are safe to repeat. Expect all eight to return both values without rereading either file, including both orders with checkpoints on the second application. An incompatible build or evidence format is not a recovery failure.
+
+Then put unrelated work before this command. Count the actual journal entries returned to the host, separate from the grader's inspection, on each restart and during each lookup. I expect the original answers to return, but a lookup behind a checkpoint may read unrelated history. Distinguish the cost of opening the store from looking up an answer. Repeat lookups and a genuinely missing part should not each require another full read. Check that a second save under an existing part cannot replace the original, and that a finished delivery does not run on reopen. Don't infer memory cleanup from an idle command.
+
+The last review caught an omitted lookup disguised as a miss, a wrong checkpoint position and a historical replay using the wrong dependency. Require actual lookup records, actual checkpoint evidence and an identified build. A copy of the returned data should be fine; a swapped answer or skipped observation should not.
