@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+case "$#:${1:-}" in 0:|1:--reproduce) ;; *) echo 'usage: sh experiments/two-reads/run [--reproduce]' >&2; exit 2;; esac
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/two-reads.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+ref=178bc070d7ac5fa1b4ada7763620851a2852c164
+git -C "$here/../.." archive "$ref:packages/program" src package.json pnpm-lock.yaml tsconfig.json > "$work/base.tar"
+cd "$work"
+mkdir build
+tar -xf base.tar -C build
+cd build
+patch -p1 -F 0 < "$here/positions.patch"
+pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+pnpm run build
+pnpm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log"
+cd ..
+mv build/node_modules .
+rm -rf build
+mkdir -p node_modules/@kalfa/program
+tar -xzf kalfa-program-*.tgz -C node_modules/@kalfa/program --strip-components 1
+printf '%s\n' '{"type":"module","private":true}' > package.json
+cp "$here/attempt.ts" "$here/check.mjs" .
+node_modules/.bin/tsc --strict --noUncheckedIndexedAccess --module nodenext --target esnext --skipLibCheck --types node --noEmit attempt.ts
+node check.mjs "$@"
