@@ -50,6 +50,8 @@ export const NotesLive = Notes.implement(
     })
 
     return {
+      // Only the enclosing author can restore rows. No client method or ID reset.
+      restoreRows: notes.set,
       operations: { save, search, archive },
       outputs: { active: notes.get },
     }

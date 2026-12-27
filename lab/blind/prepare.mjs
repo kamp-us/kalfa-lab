@@ -17,7 +17,7 @@ if (process.argv[3] === 'frozen') {
   assert.equal(digest(JSON.stringify(fixture)), 'eaa220ab81d466178428a2396db84547dc8b1205a23f3d5711df5bcbefacd3ba',
     'Grade only with the frozen Program fixture')
 }
-const source = read('../../examples/notes/find/Notes.ts')
+const source = read('Notes.ts')
 const task = read('task.md')
 const privateSet = read('private/controls.json')
 assert.equal(digest(task), '514d02150492cd07ac99bd4303dceed70b096209ee8f25830ff54db14efa02e6')
