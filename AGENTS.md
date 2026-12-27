@@ -6,7 +6,9 @@ Check `npm view @kampus/tea@latest version dist.integrity --prefer-online` befor
 
 ## Check author conventions before writing a handler
 
-Compare the proposed declaration and handler with the agreed author example, not just the nearest file. For domain failures use `Schema.TaggedError` and `return yield* new Unavailable()` or `return yield* new NotActive({ id })`. Before review, check the constructor at the call site and the actual error class on replay. A matching JSON tag alone misses a plain object. Preserve frozen comparisons; this convention does not turn ordinary tagged messages into errors.
+Compare the proposed declaration and handler with the agreed author example, not just the nearest file. For domain failures use `Schema.TaggedError` and `return yield* new Unavailable()` or `return yield* new NotActive({ id })`. Before review, check the constructor at the call site and the actual error class on replay. A matching JSON tag alone misses a plain object. This convention does not turn ordinary tagged messages into errors.
+
+Name frozen TypeScript copies `*.fixture.ts` so a reviewer can tell them apart from current examples in a diff. Preserve their contents. Link the current example first and label historical versions explicitly.
 
 ## Challenge each Program change
 

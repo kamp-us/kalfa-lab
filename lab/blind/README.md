@@ -20,7 +20,9 @@ sh lab/run blind /tmp/answer.json  # One JSON submission, never code
 sh lab/run blind --squad "$SQUAD_LAUNCHER"  # Optional trusted offline launcher
 ```
 
-Each proposal runs unchanged on the [frozen Notes fixture](Notes.ts) from [the original study revision](https://github.com/kamp-us/kalfa-lab/blob/c7ba59bc77b580dd61b6931e8ea9992fc098232c/examples/notes/find/Notes.ts) and four separately compiled edits. Every run gets a fresh fenced memory journal. The [independent rule](contract.ts) checks the reference's outcomes, replies, active list after each action, and applied records including writes and events. A second valid implementation must agree on the public observations. The grader does not claim every aspect of the host is correct. For example, the persisted next ID is an internal check on the pinned reference, not a required field name on every valid rewrite.
+[Notes.fixture.ts](Notes.fixture.ts) preserves the study’s original code, including the older error syntax. For current author code, see [Notes.ts](../../examples/notes/find/Notes.ts).
+
+Each proposal runs unchanged on the frozen copy from [the original study revision](https://github.com/kamp-us/kalfa-lab/blob/c7ba59bc77b580dd61b6931e8ea9992fc098232c/examples/notes/find/Notes.ts) and four separately compiled edits. Every run gets a fresh fenced memory journal. The [independent rule](contract.ts) checks the reference's outcomes, replies, active list after each action, and applied records including writes and events. A second valid implementation must agree on the public observations. The grader does not claim every aspect of the host is correct. For example, the persisted next ID is an internal check on the pinned reference, not a required field name on every valid rewrite.
 
 - Invalid JSON, extra fields, malformed actions or an out-of-budget plan: `invalid`.
 - Valid plan but wrong last expectation on the reference: `false alarm`.

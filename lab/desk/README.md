@@ -42,7 +42,7 @@ yield* env.emit("restored", note)
 return note
 ```
 
-[Notes](../../examples/notes/find/Notes.ts) supplies both functions to the enclosing author, not clients. Its existing public Archive still returns void. Desk's Archive returns a target. Search is unchanged. Save now yields `new InvalidNote()` for a blank submission. IDs increase in save order here, so Notes puts one row back by ID instead of restoring a snapshot that could erase a later Save. The [parked study](../blind/README.md) uses an exact copy of the original Notes file under the same digest.
+[Notes](../../examples/notes/find/Notes.ts) supplies both functions to the enclosing author, not clients. Its existing public Archive still returns void. Desk's Archive returns a target. Search is unchanged. Save now yields `new InvalidNote()` for a blank submission. IDs increase in save order here, so Notes puts one row back by ID instead of restoring a snapshot that could erase a later Save. The [parked study](../blind/README.md) uses [Notes.fixture.ts](../blind/Notes.fixture.ts), a frozen copy with the older error syntax.
 
 The [library](../../examples/desk/Undo.ts) removes bookkeeping from Desk, but adds more code overall for one consumer. It doesn't know what a note is. Program already stages writes and events together. A forced failure after consuming an action and staging the restoration leaves the action usable after reopen. No changes to State, the runtime or tea. Keep the plain example and the comparison. Don't add a public Program API on this evidence.
 
