@@ -56,13 +56,15 @@ export const withTool = <A, E, R>(create: Effect.Effect<A, E, R>, ctx: unknown) 
     let used = false
     const result = yield* Effect.provideService(create, CreationTool, (name, input, read) => Effect.gen(function* () {
       if (used) throw new Error("Only one Tool call is supported during creation")
-      used = true
       if (kept !== undefined) {
         if (kept._tag !== "tool_answer" || kept.name !== name || !same(kept.input, input)) {
           throw new Error("Tool input changed during creation")
         }
+        // Catching a mismatch in user code must not count as using the answer.
+        used = true
         return kept.outcome
       }
+      used = true
       const outcome = yield* read
       yield* answers.save({ _tag: "tool_answer", name, input, outcome }, 1)
       return outcome

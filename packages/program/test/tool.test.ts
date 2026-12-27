@@ -15,7 +15,7 @@ class Paused extends Schema.TaggedError<Paused>()("Paused", {}) {}
 test("a different or missing Tool cannot consume an unfinished creation", async () => {
   const journal = memoryJournal({ fenced: true })
   const calls: string[] = []
-  const attempt = (name: string | null, pause = false) => {
+  const attempt = (name: string | null, mode: "pause" | "catch" | "open" = "open") => {
     const setup = Example.implement(Effect.fn(function* () {
       const { number } = yield* State.Struct({ number: State.make(Schema.Int, 0) })
       if (name !== null) {
@@ -23,9 +23,10 @@ test("a different or missing Tool cannot consume an unfinished creation", async 
           parameters: Schema.Struct({ page: Schema.Int }), success: Schema.Int, error: Schema.Never,
           execute: ({ page }) => Effect.sync(() => { calls.push(name); return page + 1 }),
         })
-        yield* Program.addInitializer(Effect.flatMap(lookup({ page: 6 }), number.set))
+        const write = Effect.flatMap(lookup({ page: 6 }), number.set)
+        yield* Program.addInitializer(mode === "catch" ? Effect.asVoid(Effect.exit(write)) : write)
       }
-      yield* Program.addInitializer(pause ? new Paused() : Effect.void)
+      yield* Program.addInitializer(mode === "pause" ? new Paused() : Effect.void)
       return { operations: {}, outputs: { number: number.get } }
     }))
     return Effect.scoped(Effect.gen(function* () {
@@ -33,9 +34,10 @@ test("a different or missing Tool cannot consume an unfinished creation", async 
       return yield* host.client().outputs.number
     }))
   }
-  assert(await Effect.runPromise(Effect.flip(attempt("Lookup", true))) instanceof Paused)
+  assert(await Effect.runPromise(Effect.flip(attempt("Lookup", "pause"))) instanceof Paused)
   assert.deepEqual(calls, ["Lookup"])
   await assert.rejects(Effect.runPromise(attempt("Other")), /Tool input changed/)
+  await assert.rejects(Effect.runPromise(attempt("Other", "catch")), /Saved Tool call missing/)
   await assert.rejects(Effect.runPromise(attempt(null)), /Saved Tool call missing/)
   assert.equal(await Effect.runPromise(attempt("Lookup")), 7)
   assert.deepEqual(calls, ["Lookup"])
