@@ -119,10 +119,22 @@ async function trial(ticks: number) {
   const frames = finished.map(line => JSON.parse(line))
   const rows = frames.map(f => f.record)
   assert.equal(finished.length, 2 * ticks + 8)
-  assert.equal(rows.filter(r => r.msg?._tag === "tick").length, ticks)
-  assert.deepEqual(frames.slice(-6).filter(f => f.snapshot).map(f => f.snapshot.state), [
-    { ticks, answers: 0 }, { ticks, answers: 1 }, { ticks, answers: 2 },
-  ])
+  assert.equal(rows[0]._tag, "birth")
+  assert.equal(rows.at(-1)._tag, "confirmed")
+  for (let i = 0; i < ticks + 3; i++) {
+    const through = 2 * i + 2
+    const message = frames[through - 1]
+    const applied = frames[through]
+    assert.equal(message.seq, through)
+    assert.equal(message.record._tag, "message")
+    assert.equal(message.record.msg._tag, i < ticks ? "tick" : i === ticks ? "begin" : "part")
+    assert.equal(applied.seq, through + 1)
+    assert.equal(applied.record._tag, "applied")
+    assert.equal(applied.record.sourceId, message.record.id)
+    assert.deepEqual(applied.snapshot, {
+      through, state: { ticks: Math.min(ticks, i + 1), answers: Math.max(0, i - ticks) },
+    }, `wrong checkpoint for message ${through}`)
+  }
   const issued = rows.flatMap(r => r.owed ?? [])
   assert.equal(issued.length, 1)
   assert(Number.isSafeInteger(issued[0].id))

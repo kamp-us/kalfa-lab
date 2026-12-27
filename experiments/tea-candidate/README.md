@@ -40,8 +40,10 @@ This is not a claim about disk bytes or time. The [Node adapter](https://github.
 
 ## What changes after this review?
 
-[PR 19](https://github.com/kamp-us/kalfa-lab/pull/19) caught missing lookup evidence and a historical version that could drift. This time the installed build matters more than its version label. I also challenged the new cost test before review. Its first draft printed the counts without comparing them. Adding an unnecessary full read raised the second restart from 19 to 83 to 1043 entries in the altered version and the draft still passed. Omitting the second save passed too: nothing had tried to replace the answer.
+[PR 19](https://github.com/kamp-us/kalfa-lab/pull/19) caught missing lookup evidence and a historical version that could drift. This time the installed build matters more than its version label. I also challenged the new cost test before review. Its first draft printed the counts without comparing them. Adding an unnecessary full read raised the second restart from 19 to 83 to 1043 entries in the altered version and the draft still passed. Omitting the conflicting save passed too: nothing had tried to replace the answer.
 
 Now each trial must match the short trial's counts and report which saves completed and what each lookup returned. In separate disposable copies apply `git apply --unidiff-zero experiments/tea-candidate/scan.patch` or [skip the save](skip.patch), then rerun. [The extra scan](scan.patch) and omitted save fail. [Copying the values](copy.patch) passes. Those are planted mistakes in the test, not bugs found in tea.
+
+The independent reviewer caught a repeat of PR 19's checkpoint mistake in the new test. Dropping the first tick's checkpoint or changing the message covered by the last checkpoint passed. Now each applied message must match its own checkpoint position and state. Both alterations fail. The reviewer also caught a shell error: simulated install and build failures still reached packing. Explicitly chaining the build steps stopped both at the failure.
 
 Next, distinguish work before a command from work while it is pending. Hold the first answer open across increasing numbers of checkpoints. Require the same result and measure entries returned before and during lookup separately, without assuming the same cost.
