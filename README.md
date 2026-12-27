@@ -6,6 +6,12 @@ How can humans and agents build the software they intended to build, with increa
 
 To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and name a session or set of PRs. [First six reviews: what can we delegate?](lab/retros/first-six.md)
 
+## What you can replay
+
+The [Notes evaluation](lab/blind/README.md) includes the answers so anyone can check the scoring. These cases are examples now. A new blind study needs new cases that participants haven't seen.
+
+The historical comparisons include material from [Kalfa Program](notices/kalfa-program-LICENSE) and [tea](notices/tea-LICENSE). The [retro skill](.agents/skills/retro/SKILL.md) adapts [Matt Pocock's work](.agents/skills/UPSTREAM-mattpocock-skills-LICENSE). These notices apply to the respective sources, not to the Lab as a whole.
+
 ## Challenge the tests
 
 Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program tests, the Lab comparisons and the Save replay test, stopping at the first failure.

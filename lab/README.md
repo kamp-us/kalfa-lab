@@ -31,7 +31,7 @@ The Find experiment keeps its historical name and command. The Notes operation i
 
 [Save test grader](eval/README.md). A planted version that needed an event before delivering the handler's answer passed 19 package tests. The test without events caught it. Handwritten cases calibrate the grader, not a model. The optional Delegation rehearsal uses scripted replies only.
 
-[Blind Notes preparation](blind/README.md). A worker chooses a sequence and a last result to check. The everyday example caught 0/3 hidden mistakes. That's a baseline, not a worker score. Keep this repo away from study participants.
+[Replay the Notes evaluation](blind/README.md). A worker chooses a sequence and a last result to check. The everyday example caught 0/3 planted mistakes. That's a baseline, not a worker score. Use fresh, unseen cases for future blind studies.
 
 [Desk Undo](desk/README.md). Offer Undo on the message for a specific Archive. Two notes have the same text. Click both actions in either order, then try an old button after archiving the same note again.
 

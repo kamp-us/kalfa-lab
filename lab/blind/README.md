@@ -1,5 +1,7 @@
 # Can a worker choose a test without seeing the fault choices?
 
+**Retired from blind use.** These cases and their answers are for checking the grader. The `private/` name is historical. A future blind study needs fresh cases kept outside this repository until scoring is complete. Keep individual submissions and session records private.
+
 **Offline preparation, not a model result.** The [six-turn pilot proposal](pilot.md) is blocked: the installed model selector accepts an alias, not the proposed release.
 
 The [earlier Save task](../eval/task.md) handed the writer a switch that exposed the bug. This [assignment](task.md) gives the writer an empty notebook, up to six actions and one final assertion. It does not supply a test, a list of fault choices, or a way to run the grader. All actions are sequential. The writer can choose when to reopen and what to observe, but can't invent a new observer.
