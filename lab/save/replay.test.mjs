@@ -27,4 +27,14 @@ test('replay never credits a different version for the same three Save calls', t
   const swapped = run('--replay')
   assert.equal(swapped.status, 1, swapped.stdout)
   for (const key of [a, b]) assert.ok(swapped.stderr.includes(`${key}: inconclusive`), swapped.stderr)
+
+  // A different list is not necessarily missing the second note.
+  ;[evidence[a], evidence[b]] = [evidence[b], evidence[a]]
+  const group = 'regression/numericKeys'
+  const both = evidence[`${group}/original`][1].row.active
+  evidence[`${group}/numericKeys`][1].row.active = both.toReversed()
+  writeFileSync(file, JSON.stringify(evidence))
+  const reversed = run('--replay')
+  assert.equal(reversed.status, 1, reversed.stdout)
+  assert.match(reversed.stderr, /Did not detect a missing second note for numericKeys/)
 })
