@@ -3,8 +3,9 @@ set -eu
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 lab=02b09745c9d19c0a5faff7fc1f33175735a27dc4
 product=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
-tmp=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
-work=$(mktemp -d "$tmp/records-lab.XXXXXXXX")
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/records-lab.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 export KALFA_HOME="$work/settings"

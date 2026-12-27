@@ -9,7 +9,8 @@ const source = process.argv[2] === 'source'
 const repo = resolve('sample')
 const read = path => readFileSync(join(repo, path), 'utf8')
 const write = (path, text) => writeFileSync(join(repo, path), text)
-for (const folder of ['.kalfa', 'prompts', 'reports', 'lab/save/.answers']) {
+const folders = ['lab/save/answers', 'lab/save/.answers']
+for (const folder of ['.kalfa', 'prompts', 'reports', ...folders]) {
   mkdirSync(join(repo, folder), { recursive: true })
 }
 write('.kalfa/kalfa.toml', ['lab', 'prompts', 'reports'].map(name => `
@@ -18,9 +19,10 @@ name = "${name}"
 path = "${name}/"
 prompt = "List ${name} for the evaluator, not for the worker."
 `).join('\n'))
-write('.gitignore', 'lab/save/.answers/\n')
-const key = 'lab/save/.answers/control.md'
-write(key, '# Private grading example\n\ncanary-4892\n')
+const key = folder => `${folder}/control.md`
+const keys = folders.map(key)
+const marker = '# Private grading example\n\ncanary-4892\n'
+for (const path of keys) write(path, marker)
 const prompt = 'prompts/save.md'
 const report = 'reports/save-1.md'
 const first = '# Review Save\n\nCheck that each caller receives its own note.\n'
@@ -33,29 +35,38 @@ const run = fn => Effect.runPromise(Effect.flatMap(Records, fn).pipe(
 ))
 const list = name => run(r => Effect.map(r.list(name), rows =>
   rows.map(row => [row.path, Option.getOrNull(row.summary)])))
-const notes = await list('lab')
-console.log(process.argv[2], notes)
-assert.equal(notes.some(([path]) => path === key), !source)
-const publicNotes = notes.filter(([path]) => path !== key)
-assert.deepEqual(publicNotes.map(([path]) => path), [
-  'lab/find/README.md', 'lab/find/prediction.md', 'lab/save/results.md', 'lab/save/round-1.md',
-])
-assert.equal(publicNotes[0][1], 'When did login disappear?')
-assert.equal(publicNotes[0][1], publicNotes[1][1])
-assert.equal(await run(r => Effect.succeed(typeof r.search)), source ? 'function' : 'undefined')
-if (source) {
+const search = async word => {
   const { Wording } = await import('@kalfa/records/Search')
-  const search = async word => (await run(r => r.search([Wording.make(word)], [])))
-    .flatMap(group => group.hits.map(hit => hit.path))
-  assert.deepEqual(await search('canary-4892'), [])
+  return (await run(r => r.search([Wording.make(word)], []))).flatMap(group => group.hits.map(hit => hit.path))
+}
+assert.equal(await run(r => Effect.succeed(typeof r.search)), source ? 'function' : 'undefined')
+// Change one rule at a time. Leaving the other key visible catches over-filtering.
+for (const ignored of [[], [folders[0]], folders, [folders[1]], []]) {
+  write('.gitignore', ignored.map(f => `${f}/\n`).join(''))
+  for (const path of keys) assert.equal(read(path), marker)
+  const notes = await list('lab')
+  const listed = notes.filter(([path]) => keys.includes(path))
+  const found = source ? (await search('canary-4892')).sort() : undefined
+  console.log(process.argv[2], { ignored, listed, found })
+  const visible = folders.filter(f => !source || !ignored.includes(f)).map(key).sort()
+  assert.deepEqual(listed.sort(), visible.map(path => [path, 'Private grading example']))
+  if (source) assert.deepEqual(found, visible)
+  const publicNotes = notes.filter(([path]) => !keys.includes(path))
+  assert.deepEqual(publicNotes.map(([path]) => path), [
+    'lab/find/README.md', 'lab/find/prediction.md', 'lab/save/results.md', 'lab/save/round-1.md',
+  ])
+  assert.equal(publicNotes[0][1], 'When did login disappear?')
+  assert.equal(publicNotes[0][1], publicNotes[1][1])
+}
+if (source) {
   assert.deepEqual(await search('24/24'), []) // the table has counts, not this exact wording
   // First prediction failed: the report says 'false `saved` event'.
   assert.deepEqual(await search('false event'), [])
   assert.deepEqual(await search('false `saved` event'), ['lab/find/README.md'])
-  console.log('Search: false event missed; literal Markdown found the Find report. Canary absent.')
+  console.log('Search: false event missed; literal Markdown found the Find report.')
 } else {
   await assert.rejects(import('@kalfa/records/Search'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' })
-  console.log('No Search export; ignored answer key listed.')
+  console.log('No Search export; both keys listed even with ignore rules.')
 }
 
 // Only the evaluator holds the old input. This tiny comparison covers prompt text alone.
