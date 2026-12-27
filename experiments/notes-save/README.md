@@ -1,5 +1,7 @@
 # Can a caller tell which note its Save created?
 
+These are historical comparisons, not the Program implementation. Keep the tests for which caller got which saved answer. The patched runtime and the live callback are experiments, not a migration plan.
+
 [Latest: Notes on the packed candidate](packed/README.md). Run `sh experiments/notes-save/packed/run` to compare the original import with a private build, including recovery after six storage failures. The first comparisons below remain reproducible.
 
 Saving `milk`, then a blank note, then `milk` again produced exactly the same public lists as saving `milk` twice. The draft caller got three answers, including `InvalidNote` for the blank note.

@@ -4,7 +4,9 @@ set -eu
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 rev=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
 author=78e1c2a1d04aeabd896dac72995dc6c72856ba83
-work=$(mktemp -d "${TMPDIR:-/tmp}/notes-packed.XXXXXXXX")
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/notes-packed.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 if [ "$#" -eq 0 ]; then
