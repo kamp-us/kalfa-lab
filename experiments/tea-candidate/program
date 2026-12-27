@@ -33,10 +33,11 @@ for version in single pair; do
   ln -s ../../node_modules/.bin "$version/node_modules/.bin"
 done
 cp "$pkg/../../examples/notes/Notes.ts" "$pkg/../../examples/notes/caller.ts" "$pkg/test/"*.ts single/
+cp "$here/notice.test.ts" single/
 cp "$pair/attempt.ts" "$pair/check.mjs" pair/
 (
   cd pair &&
-    node_modules/.bin/tsc --strict --noUncheckedIndexedAccess --module nodenext --target esnext --skipLibCheck --types node --noEmit attempt.ts &&
+    node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext --skipLibCheck --types node --noEmit attempt.ts &&
     node check.mjs
 )
 cd single
