@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+case "$#:${1:-}" in
+  0:|1:--reproduce) ;;
+  *) echo 'usage: sh experiments/tea-parts/run [--reproduce]' >&2; exit 2 ;;
+esac
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/tea-parts.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+pkg="$here/../../packages/program"
+cp "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$here/command.ts" "$here/check.mjs" "$work/"
+cd "$work"
+pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+node_modules/.bin/tsc --strict --exactOptionalPropertyTypes --module nodenext --target esnext --skipLibCheck --types node --noEmit command.ts
+node check.mjs "$@"
