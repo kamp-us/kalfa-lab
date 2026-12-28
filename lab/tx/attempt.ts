@@ -47,6 +47,11 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
   const reply = Result.isFailure(result) ? result.failure._tag : result.success
   assert.deepEqual(yield* state, seen)
   assert.deepEqual(yield* snapshot, records)
-  const fresh = phase === "recover" ? yield* host.client("fresh").operations.saveDraft({ fail: false }) : undefined
+  // On the second reopen, look up *both* requests. In the success case their inputs match.
+  const fresh = yield* host.client("fresh").operations.saveDraft({ fail: false })
+  if (phase === "repeat") {
+    assert.deepEqual(yield* state, seen)
+    assert.deepEqual(yield* snapshot, records)
+  }
   console.log(JSON.stringify({ seen, records, reply, fresh }))
 })).pipe(Effect.timeout("6 seconds")))

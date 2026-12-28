@@ -68,6 +68,7 @@ function check([name, declined, old, proposed], cut, notice) {
   const all = [...notes, next]
   assert.deepEqual(b.seen, { attempts: count + 1, draft: "", notes: all })
   assert.deepEqual(b.reply, a.reply)
+  assert.deepEqual(b.fresh, next)
   assert.deepEqual(observe(b.records), [held, {
     id: "fresh", kind: "step_ok", reply: next,
     writes: { ...attempts(count + 1), ...noteWrites(next, all) }, events: [...outside(count + 1), save(next)],
