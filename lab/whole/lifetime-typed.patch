@@ -1,0 +1,15 @@
+--- a/examples/notes/whole/editor.ts
++++ b/examples/notes/whole/editor.ts
+@@ -1,2 +1,2 @@
+-import { Effect } from "effect"
++import { Cause, Effect } from "effect"
+ import type { Program } from "@kalfa/program"
+@@ -18,3 +18,7 @@
+     const target = yield* origin.recover(pending).operations.archive({ id })
+-    return { label: "Undo", run: undo(origin.client(), target) }
++    const run = undo(origin.client(), target).pipe(Effect.catchCause(cause =>
++      Cause.hasInterruptsOnly(cause)
++        ? Effect.fail({ _tag: "NotAccepted", id: "click" } as const)
++        : Effect.failCause(cause)))
++    return { label: "Undo", run }
+   })

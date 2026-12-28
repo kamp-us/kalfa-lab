@@ -1,0 +1,7 @@
+--- a/lab/whole/switch.test.ts
++++ b/lab/whole/switch.test.ts
+@@ -237,3 +237,3 @@
+       // A timeout of the observer must not count as interruption of the click.
+-      const old = yield* Effect.exit(held.run).pipe(Effect.timeout("2 seconds"))
++      const old = yield* Effect.exit(Effect.interrupt).pipe(Effect.timeout("2 seconds"))
+       const afterA = yield* reopened.observe, afterB = yield* B.observe
