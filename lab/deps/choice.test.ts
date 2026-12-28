@@ -29,8 +29,8 @@ const scenarios = [
   ["role other visible", { role: "source", actor: "other", output: "visible" }, "B.visible", "source ← @other.visible"],
 ] as const
 
-for (const [name, edit, source, link] of scenarios) for (const reverse of [false, true]) {
-  test(`one choice: ${name}, ${reverse ? "second" : "first"} reviews first`, () =>
+for (const [name, edit, source, link] of scenarios) for (const reverse of [false, true]) for (const gap of [false, true]) {
+  test(`one choice: ${name}, ${gap ? "after a miss" : "direct"}, ${reverse ? "second" : "first"} reviews first`, () =>
     Effect.runPromise(Effect.scoped(Effect.gen(function* () {
       const trace: string[] = []
       const check = (...expected: string[]) => assert.deepEqual(trace.splice(0), expected)
@@ -70,9 +70,11 @@ for (const [name, edit, source, link] of scenarios) for (const reverse of [false
       const draft = { ...base }
       const first = yield* launch(draft, "first")
       check("resolve mine")
-      directory.delete("mine")
-      assert.equal(choose(draft, resolve), undefined)
-      check("resolve mine")
+      if (gap) {
+        directory.delete("mine")
+        assert.equal(choose(draft, resolve), undefined)
+        check("resolve mine")
+      }
       directory.set("mine", name === "replacement" || name === "new visible" ? b : a)
       Object.assign(draft, edit)
       const second = yield* launch(draft, "second")

@@ -31,7 +31,7 @@ const deps = yield* open(Deps, selected.deps(access), store())
 
 ## What changes after the name moves?
 
-Two Book hosts A and B supply the same matching notes at first. Launch Brief once with `book ← @mine.active`. Remove `mine`, check that a fresh choice fails, give the name to B and launch again with the same choice. Both stay open. The [test](choice.test.ts) inspects each and records which producer actually runs.
+Two Book hosts A and B supply the same matching notes at first. Launch Brief once with `book ← @mine.active`. Give `mine` to B and launch again with the same choice. Try both a direct switch and a failed lookup while the name is absent. Both stay open. The [test](choice.test.ts) inspects each and records which producer actually runs.
 
 | Request | First Brief | Second Brief |
 | --- | --- | --- |
@@ -48,6 +48,8 @@ An independent reviewer suggested a reader that caches the first answer. The fir
 
 Independent review found three more shortcuts: use the last holder of a missing name, sort IDs descending, or always print `book` for `visible`. The builder tried two related mistakes: remember that a name is missing even after it returns, or always read `active` for `source`. All five passed eighteen cases. Remove and restore `mine`, change row order, and use the alternate role with both outputs. In 24 cases the five shortcuts failed 24, 24, 4, 12 and 4 respectively. The immutable record and a reader that copies returned rows both passed all 24.
 
-Each final history uses two providers, two Brief and two Deps instances, five lookups including three misses, eight review calls and six producer visits. Compare replies and both journals after each call, including repeats. Check each inspection separately with its own simulated access decision. These checks don't establish that every nonmatching row arrived, that another Program can discover the record on its own, or that the choice survives restart.
+**Review blocked the [24-case revision](https://github.com/kamp-us/kalfa-lab/blob/0c19b2f9f6d5426d2e0a74f5c5c2bd369757cc70/lab/deps/choice.test.ts).** Adding the failed lookup everywhere removed the direct switch. A cache that keeps the old provider until a miss failed four of the earlier eighteen cases but passed all 24. The builder tried keeping just the output or just the role until a miss. They failed four and two of the earlier eighteen, then passed all 24 too. Keep both histories. Varying the gap separately catches all three. [Lab rule](../../AGENTS.md#own-the-gaps-in-the-check): don't replace a history with a longer one when the inserted step can hide the mistake.
+
+Each of the 48 final histories uses two providers, two Brief and two Deps instances, four lookups including two misses (one additional miss in the gap variant), eight review calls and six producer visits. Compare replies and both journals after each call, including repeats. Check each inspection separately with its own simulated access decision. These checks don't establish that every nonmatching row arrived, that another Program can discover the record on its own, or that the choice survives restart.
 
 Phase 2 step 2 of 9. Keep one author choice, drop the separate link description. Next question: can a third-party inspector distinguish two launches with the same printed name without reading the notebook? Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12.

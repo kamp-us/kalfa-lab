@@ -30,6 +30,7 @@ The builder owns follow-up. Don't wait for Umut or a reviewer to point out the n
 
 - Before testing, list what can change independently and what the caller should observe. Hold one thing fixed while changing another. Repeat after success as well as refusal. For example, after one notebook choice, try the same notebook on a different job **and** a different notebook on the same job.
 - After a miss, name the mistaken rule that passed. Predict and try a different mistake that could pass for the same reason. Keep a valid alternative at the same budget. Check the outcome immediately. Record what escaped, what now catches it and what remains untested. A replay of the reported bug alone isn't enough.
+- When inserting a step into a history, keep the original history too if that step can change the result. A failed lookup between two successful ones can clear a stale choice and hide a bug. Rerun a control that the original caught.
 - Before recommending a merge and again before merging, check the current head, PR conversation, reviews and inline threads on GitHub. Follow up on new feedback yourself. If it changes the evidence, withdraw the recommendation, fix and recheck, then bring back the revised result. Don't treat silence as approval.
 
 ## Use the last review before the next one
