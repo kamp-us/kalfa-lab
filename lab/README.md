@@ -41,6 +41,8 @@ The Find experiment keeps its historical name and command. The Notes operation i
 
 [Two callers of one reader](reader/README.md). Stop between jobs, then after tea saves the import. Check every read and both outputs on restart. Runs with `sh packages/program/run`.
 
+[What can a failed Save leave behind?](tx/README.md) Count the attempt but roll back the edit with `Effect.tx`. Run `sh lab/tx/run` separately to compare the current package with a disposable build.
+
 ## Reproduce a run
 
 ```sh
