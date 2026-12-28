@@ -24,9 +24,12 @@ mkdir -p node_modules/@kalfa/program examples/notes/whole examples/desk
 tar -xzf "$work"/kalfa-program-*.tgz --strip-components 1 -C node_modules/@kalfa/program
 cp "$root/examples/notes/whole/Notes.ts" "$root/examples/notes/whole/Theme.ts" examples/notes/whole/
 cp "$root/examples/desk/Undo.ts" examples/desk/
-cp "$here/notes.ts" .
+mkdir -p lab/whole
+cp "$root/lab/whole/lost.ts" lab/whole/
+cp "$root/examples/notes/whole/caller.ts" examples/notes/whole/
+cp "$here/notes.ts" "$here/reopen.ts" .
 node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --target esnext --noUncheckedIndexedAccess \
-  --allowImportingTsExtensions --skipLibCheck --types node --noEmit notes.ts
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit notes.ts reopen.ts lab/whole/lost.ts
 export BRIEF_NOTES="$work/client/notes.ts"
 
 # Patch only the prompt's test fixture in a disposable copy, not the script runner.
@@ -37,8 +40,8 @@ tar -xzf "$work/product.tgz" --strip-components 1
 git apply "$here/fixture.patch"
 pnpm install --ignore-scripts --frozen-lockfile --prefer-offline --silent
 cd kalfa/os
-cp "$here/desk.fab" "$here/brief.fab.ts" "$here/brief-script.test.ts" .
+cp "$here/desk.fab" "$here/desk.ts" "$here/brief.fab.ts" "$here/brief-script.test.ts" "$here/brief-replacement.test.ts" .
 ../../node_modules/.bin/tsc --ignoreConfig --strict --exactOptionalPropertyTypes --skipLibCheck --noEmit \
   --target esnext --module ESNext --moduleResolution Bundler --allowImportingTsExtensions \
-  --noUncheckedIndexedAccess --types node brief-script.test.ts
-../../node_modules/.bin/vitest run brief-script.test.ts --reporter verbose
+  --noUncheckedIndexedAccess --types node brief-script.test.ts brief-replacement.test.ts
+../../node_modules/.bin/vitest run brief-script.test.ts brief-replacement.test.ts --reporter verbose
