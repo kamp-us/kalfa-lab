@@ -1,11 +1,11 @@
 --- a/lab/whole/switch.test.ts
 +++ b/lab/whole/switch.test.ts
-@@ -61,3 +61,7 @@
-   })
--  return { host, notebook, before, ready, observe }
+@@ -62,3 +62,7 @@
+   const entries = () => ({ clicks: [...clicks], archives: [...archives] })
+-  return { host, notebook, before, ready, observe, entries }
 +  const wrong: typeof host = {
 +    client: host.client,
 +    recover: pending => host.client(pending.id),
 +  }
-+  return { host: wrong, notebook, before, ready, observe }
++  return { host: wrong, notebook, before, ready, observe, entries }
  })
