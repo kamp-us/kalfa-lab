@@ -38,8 +38,9 @@ function prepare(policy: Policy, offer: Offer) {
 
 function typeCheck(text: Effect.Effect<readonly { id: string, text: string }[]>) {
   const read = prepare("each", Numeric.outputs.active)
+  if (!read) return
   // @ts-expect-error a value check must not widen the typed caller to accept string IDs
-  if (read) using(read(text))
+  using(read(text))
 }
 
 const store = () => memoryJournal({ fenced: true })
@@ -52,20 +53,19 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
   test(`${policy}: ${source}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const visits: unknown[] = [], delivered: unknown[] = [], starts: string[] = []
     const journal = store()
-    const read = prepare(policy, providers[source].outputs.active)
-    const blocked = policy === "before" && (source === "removal" || source === "fraction")
-    assert.equal(read === undefined, blocked)
-    if (!read) {
-      assert.deepEqual([starts, visits, delivered], [[], [], []])
-      return
-    }
-
-    // Use the real notebook for one history. Independent books need no Notes imports or state.
+    // Keep the provider's visits separate from the rows that reach Brief.
+    const history = Effect.promise(async () => {
+      const log = await journal.read('["Brief","log"]', 0)
+      assert.equal(log._tag, "read")
+      return log.entries.map(e => JSON.parse(e.record).record)
+    })
     let rows = initial
     const start = Effect.fnUntraced(function* () {
-      starts.push("provider")
       if (source === "Notes") {
-        const host = yield* open(Notes, NotesLive, store()).pipe(
+        const host = yield* open(Notes, env => {
+          starts.push("provider")
+          return NotesLive(env)
+        }, store()).pipe(
           Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => "dark"),
         )
         const { operations, outputs } = host.client()
@@ -79,18 +79,36 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
       }
       const Book = providers[source]
       const active = Effect.sync(() => rows)
-      const host = yield* open(Book, Book.implement(() => Effect.succeed({ operations: {}, outputs: { active } })), store())
+      const host = yield* open(Book, Book.implement(() => {
+        starts.push("provider")
+        return Effect.succeed({ operations: {}, outputs: { active } })
+      }), store())
       return {
         active: host.client().outputs.active,
         change: Effect.sync(() => { rows = source === "fraction" ? broken : removed }),
         repair: Effect.sync(() => { rows = repaired }),
       }
     })
-    const book = yield* start()
-    const offered = Effect.tap(book.active, value => Effect.sync(() => { visits.push(structuredClone(value)) }))
-    const reader = Effect.tap(read(offered), value => Effect.sync(() => { delivered.push(structuredClone(value)) }))
-    starts.push("Brief")
-    const brief = yield* open(Brief, using(reader), journal)
+    const launch = Effect.gen(function* () {
+      const read = prepare(policy, providers[source].outputs.active)
+      if (!read) return undefined
+      const book = yield* start()
+      const offered = Effect.tap(book.active, value => Effect.sync(() => { visits.push(structuredClone(value)) }))
+      const reader = Effect.tap(read(offered), value => Effect.sync(() => { delivered.push(structuredClone(value)) }))
+      const brief = yield* open(Brief, env => {
+        starts.push("Brief")
+        return using(reader)(env)
+      }, journal)
+      return { book, brief }
+    })
+    const job = yield* launch
+    if (policy === "before" && (source === "removal" || source === "fraction")) {
+      assert.equal(job, undefined)
+      assert.deepEqual([starts, visits, delivered, yield* history], [[], [], [], []])
+      return
+    }
+    assert(job)
+    const { book, brief } = job
     assert.deepEqual([starts, visits, delivered], [["provider", "Brief"], [], []])
 
     const reports = new Map<string, unknown>()
@@ -105,9 +123,7 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
         assert.deepEqual(yield* call, data)
         reports.set(change, [{ _tag: "event", name: "reported", data }])
       }
-      const log = yield* Effect.promise(() => journal.read('["Brief","log"]', 0))
-      assert.equal(log._tag, "read")
-      const records = log.entries.map(e => JSON.parse(e.record).record)
+      const records = yield* history
       const messages = records.filter(r => r._tag === "message")
       assert.deepEqual(records.filter(r => r._tag === "applied").map(r => r.sourceId), messages.map(r => r.id))
       const answers = messages.filter(r => r.msg._tag === "step_ok" || r.msg._tag === "step_err")
