@@ -1,0 +1,120 @@
+diff --git a/src/State.ts b/src/State.ts
+index d2e8b88..79fc780 100644
+--- a/src/State.ts
++++ b/src/State.ts
+@@ -13,7 +13,5 @@ export function make<S extends Schema.Codec<unknown, unknown>>(schema: S, initia
+     const seed = structuredClone(encode(initial))
+-    const get = Effect.map(Read, read => {
+-      const current = read(key)
+-      return decode(structuredClone(current === undefined ? seed : current))
+-    })
+-    const set = (value: S["Type"]) => Effect.map(Write, write => write(key, structuredClone(encode(value))))
++    const get = Effect.flatMap(Read, read => Effect.map(read(key), current =>
++      decode(structuredClone(current === undefined ? seed : current))))
++    const set = (value: S["Type"]) => Effect.flatMap(Write, write => write(key, structuredClone(encode(value))))
+     const update = (f: (value: S["Type"]) => S["Type"]) => Effect.flatMap(get, value => set(f(value)))
+diff --git a/src/internal/context.ts b/src/internal/context.ts
+index fa5d43a..fda4cd9 100644
+--- a/src/internal/context.ts
++++ b/src/internal/context.ts
+@@ -1,2 +1,2 @@
+-import { Context, type Schema } from "effect"
++import { Context, type Effect, type Schema } from "effect"
+
+@@ -7,4 +7,4 @@ export class Location extends Context.Service<Location, {
+
+-export class Read extends Context.Service<Read, (key: string) => Schema.Json | undefined>()("@kalfa/program/Read") {}
+-export class Write extends Context.Service<Write, (key: string, value: Schema.Json) => void>()("@kalfa/program/Write") {}
+-export class Announce extends Context.Service<Announce, (name: string, value: unknown) => void>()("@kalfa/program/Announce") {}
++export class Read extends Context.Service<Read, (key: string) => Effect.Effect<Schema.Json | undefined>>()("@kalfa/program/Read") {}
++export class Write extends Context.Service<Write, (key: string, value: Schema.Json) => Effect.Effect<void>>()("@kalfa/program/Write") {}
++export class Announce extends Context.Service<Announce, (name: string, value: unknown) => Effect.Effect<void>>()("@kalfa/program/Announce") {}
+diff --git a/src/internal/execute.ts b/src/internal/execute.ts
+index d71cc14..84053ca 100644
+--- a/src/internal/execute.ts
++++ b/src/internal/execute.ts
+@@ -1,2 +1,2 @@
+-import { Effect, Result, Schema } from "effect"
++import { Effect, Result, Schema, TxRef } from "effect"
+ import type { Declaration, Handlers } from "../Program.js"
+@@ -12,3 +12,3 @@ export const decode = <A>(schema: Schema.Codec<A, unknown>, data: Schema.Json) =
+
+-// Only a checked success returns the staged changes. A declared refusal carries just its answer.
++// Experiment: each handler attempt starts with an empty private workspace.
+ export function execute(program: Declaration, handlers: Handlers<Declaration>) {
+@@ -20,7 +20,9 @@ export function execute(program: Declaration, handlers: Handlers<Declaration>) {
+     const input = yield* Effect.orDie(decode(op.input, cmd.input))
+-    const writes: Record<string, Schema.Json> = {}
+-    const events: Array<Commit["events"][number]> = []
++    const draft = yield* TxRef.make<Pick<Commit, 'writes' | 'events'>>({ writes: {}, events: [] })
+     const result = yield* handler(input).pipe(
+-      Effect.provideService(Read, key => Object.hasOwn(writes, key) ? writes[key] : cells[key]),
+-      Effect.provideService(Write, (key, value) => { writes[key] = value }),
++      Effect.provideService(Read, key => Effect.map(TxRef.get(draft), ({ writes }) =>
++        Object.hasOwn(writes, key) ? writes[key] : cells[key])),
++      Effect.provideService(Write, (key, value) => TxRef.update(draft, d => ({
++        ...d, writes: { ...d.writes, [key]: value },
++      }))),
+       Effect.provideService(Announce, (name, value) => {
+@@ -29,3 +31,4 @@ export function execute(program: Declaration, handlers: Handlers<Declaration>) {
+         const data = Schema.encodeUnknownSync(Schema.toCodecJson(schema), strict)(value)
+-        events.push({ _tag: "event", name, data: structuredClone(data) })
++        const event = { _tag: "event", name, data: structuredClone(data) } as const
++        return TxRef.update(draft, d => ({ ...d, events: [...d.events, event] }))
+       }),
+@@ -33,5 +36,9 @@ export function execute(program: Declaration, handlers: Handlers<Declaration>) {
+     )
++    const { writes, events } = yield* TxRef.get(draft)
+     if (Result.isFailure(result)) {
+       const reply = yield* Effect.orDie(encode(op.error, result.failure))
+-      return yield* Effect.fail({ _tag: "declined", reply } as const)
++      return yield* Effect.fail({ _tag: "declined", reply,
++        ...(Object.keys(writes).length ? { writes } : {}),
++        ...(events.length ? { events } : {}),
++      } as const)
+     }
+diff --git a/src/internal/initializers.ts b/src/internal/initializers.ts
+index 6f91bdd..166840e 100644
+--- a/src/internal/initializers.ts
++++ b/src/internal/initializers.ts
+@@ -29,4 +29,4 @@ export const prepare = <H, T extends Construction>(build: () => Effect.Effect<H,
+       const cells: Record<string, Schema.Json> = {}
+-      const state = Context.make(Read, key => cells[key]).pipe(
+-        Context.add(Write, (key, value) => { cells[key] = value }),
++      const state = Context.make(Read, key => Effect.sync(() => cells[key])).pipe(
++        Context.add(Write, (key, value) => Effect.sync(() => { cells[key] = value })),
+       )
+diff --git a/src/internal/machine.ts b/src/internal/machine.ts
+index e197b77..b513317 100644
+--- a/src/internal/machine.ts
++++ b/src/internal/machine.ts
+@@ -54,3 +54,7 @@ function settle(model: Model, cmd: Command, ok: boolean, reply: Schema.Json, wri
+
+-const Declined = Schema.TaggedStruct("declined", { reply: Schema.Json })
++const Declined = Schema.TaggedStruct("declined", {
++  reply: Schema.Json,
++  writes: Schema.optionalKey(Cells),
++  events: Schema.optionalKey(Schema.Array(Event)),
++})
+ export const machine = defineMachine({
+@@ -75,4 +79,4 @@ export const machine = defineMachine({
+     step_err: (model, { cmd, error }) => {
+-      const { reply } = Schema.decodeUnknownSync(Declined)(error)
+-      return [settle(model, cmd, false, reply), []]
++      const { reply, writes } = Schema.decodeUnknownSync(Declined)(error)
++      return [settle(model, cmd, false, reply, writes), []]
+     },
+diff --git a/src/lab.ts b/src/lab.ts
+index 98c7b83..9cbb7d6 100644
+--- a/src/lab.ts
++++ b/src/lab.ts
+@@ -50,3 +50,3 @@ export function open<D extends Declaration & { readonly name: string }, T extend
+       args: {} as D["args"],
+-      emit: (name, data) => Effect.map(Announce, send => send(name, data)),
++      emit: (name, data) => Effect.flatMap(Announce, send => send(name, data)),
+     }))
+@@ -150,3 +150,3 @@ export function open<D extends Declaration & { readonly name: string }, T extend
+         if (stopped || cells === null) throw new Error("Reopen the notebook before reading")
+-        const value = yield* Effect.provideService(handlers.outputs[name]!, Read, key => cells[key])
++        const value = yield* Effect.provideService(handlers.outputs[name]!, Read, key => Effect.succeed(cells[key]))
+         if (!Schema.is(schema)(value)) throw new TypeError(`Invalid output: ${name}`)
