@@ -17,3 +17,35 @@ Vary holder, actor spelling, role, output and call order separately. Start with 
 ## Before extending the comparison
 
 The [first twelve cases](https://github.com/kamp-us/kalfa-lab/blob/3c0800c36ea3666a0a60f8a70f5b14877de74bf7/lab/deps/choice.test.ts) caught resolving again, reading a changed caller draft and saving the first list instead of the reader. Four disposable shortcuts still passed: always permit the second inspection, use the original provider for an alternate output, always print `mine` for that output, or keep only the first row. We changed one thing at a time but never crossed output with provider. We revoked only the first job's access and never had more than one row. Test both jobs separately, both providers on `visible`, and two matching notes. Try a different wrong version too: reversing the matching rows or ignoring revocation when both inspections are denied. Keep the copied launch record as the valid alternative.
+
+## What the caller writes
+
+```ts
+const selected = choose(choice, resolve)
+if (!selected) return
+const brief = yield* open(Brief, selected.brief, store())
+const deps = yield* open(Deps, selected.deps(access), store())
+```
+
+[The caller helper](choose.ts) takes the three fields by value. It looks up the provider once and captures the output, not a list of notes. It constructs the inspection facts from the same fields when access allows it. No extra description from the script author. Both Programs are unchanged. This is one typed slot: `role` names it for inspection. It does not select between several reader arguments or check spelling against a declaration. `active` and `visible` are already known outputs of the test providers. The function does not discover requirements, parse a script or check arbitrary providers.
+
+## What changes after the name moves?
+
+Two Book hosts A and B supply the same matching notes at first. Launch Brief once with `book ← @mine.active`. Move `mine` to B and launch it again with the same choice. Both stay open. The [test](choice.test.ts) inspects each and records which producer actually runs.
+
+| Request | First Brief | Second Brief |
+| --- | --- | --- |
+| `one`, after the name moves | A.active → `[7, 3]` | B.active → `[7, 3]` |
+| Change A, repeat `one` | no read → `[7, 3]` | no read → `[7, 3]` |
+| Fresh `two` | A.active → `[9, 3]` | B.active → `[7, 3]` |
+| Change B, fresh `three` | A.active → `[9, 3]` | B.active → `[11, 3]` |
+
+**Both listings still say `book ← @mine.active`.** They describe the choice, not the identity of the notebook or proof that a read happened. It's the test's recorder inside each provider that can tell the two apart. The caller can also change just the role or use an alias without changing which output runs. A missing name gives no launch, even with other providers present.
+
+## What changes after this review?
+
+An independent reviewer suggested a reader that caches the first answer. The first tests caught that. The builder's six later broken versions passed all twelve original cases. In the revised eighteen, using A for every alternate output failed four, as did always printing `mine` for it. Always permitting the second inspection, allowing later denials through after the first denial, dropping the second row and reversing the two rows each failed eighteen. An immutable record holding the selected reader and copied fields passed all eighteen. These were deliberate changes in disposable copies. The ordinary suite keeps the detecting histories, not a score for outside implementations.
+
+Each history uses two providers, two Brief and two Deps instances, four lookups including two misses, eight review calls and six producer visits. Compare replies and both journals after each call, including repeats. Check each inspection separately with its own simulated access decision. These checks don't establish that every nonmatching row arrived, that another Program can discover the record on its own, or that the choice survives restart.
+
+Phase 2 step 2 of 9. Keep one author choice, drop the separate link description. Next question: can a third-party inspector distinguish two launches with the same printed name without reading the notebook? Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12.
