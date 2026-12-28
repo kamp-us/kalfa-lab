@@ -2,7 +2,7 @@ import { Program } from "@kalfa/program"
 import { Effect, Schema } from "effect"
 
 // A test of the existing API. The declaration alone doesn't tell a script about this reader.
-const Rows = Schema.Array(Schema.Struct({ id: Schema.Int, text: Schema.String }))
+export const Rows = Schema.Array(Schema.Struct({ id: Schema.Int, text: Schema.String }))
 export class Unavailable extends Schema.TaggedError<Unavailable>()("Unavailable", {}) {}
 export type Reader = Effect.Effect<typeof Rows.Type, Unavailable>
 
