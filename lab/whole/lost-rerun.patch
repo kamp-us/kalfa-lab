@@ -1,0 +1,7 @@
+--- a/packages/program/src/internal/machine.ts
++++ b/packages/program/src/internal/machine.ts
+@@ -39,3 +39,3 @@
+       if (!Schema.is(Model)(state)) throw new Error("Invalid notebook")
+-      return answerFor(state, kept.id) ? null : { ...kept, cells: state.cells }
++      return kept.operation !== "archive" && answerFor(state, kept.id) ? null : { ...kept, cells: state.cells }
+     },

@@ -1,0 +1,10 @@
+--- a/lab/whole/lost.ts
++++ b/lab/whole/lost.ts
+@@ -90,3 +90,6 @@
+   const { pending, note } = Schema.decodeUnknownSync(Pending)(JSON.parse(readFileSync("pending", "utf8")))
+-  const lookup = host.recover(pending).operations.archive
++  const lookup = (input: { id: number }) => host.recover(pending).operations.archive(input).pipe(
++    Effect.tapError(error => error._tag === "OutcomeUnknown"
++      ? Effect.ignore(host.client(pending.id).operations.archive(input)) : Effect.void),
++  )
+   if (replacement) {

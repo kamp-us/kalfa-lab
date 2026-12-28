@@ -8,4 +8,4 @@ cp "$root/examples/desk/Undo.ts" examples/desk/
 cp "$root/lab/whole/"*.ts lab/whole/
 node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
   --allowImportingTsExtensions --skipLibCheck --types node --declaration --emitDeclarationOnly --outDir whole-types lab/whole/*.ts
-node --test lab/whole/whole.test.ts
+node --test lab/whole/*.test.ts

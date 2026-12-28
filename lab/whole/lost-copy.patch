@@ -1,0 +1,7 @@
+--- a/lab/whole/lost.ts
++++ b/lab/whole/lost.ts
+@@ -98,3 +98,3 @@
+     trace("wrong input", yield* Effect.flip(lookup({ id: note === 7 ? 8 : 7 })))
+-    const target = yield* lookup({ id: note })
++    const target = { ...yield* lookup({ id: note }) }
+     trace("found", target, yield* active, yield* records)
