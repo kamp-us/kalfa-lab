@@ -7,7 +7,7 @@ import test from "node:test"
 import { Cause, Effect, Exit, Fiber, Schema, Scope } from "effect"
 import { fileJournal } from "@kampus/tea/node"
 import type { FencedJournal } from "@kampus/tea/persistence"
-import { open } from "@kalfa/program/lab"
+import { open, type Host } from "@kalfa/program/lab"
 import { Notes, NotesLive, Target } from "../../examples/notes/whole/Notes.ts"
 import { editor } from "../../examples/notes/whole/editor.ts"
 import { CanRead, Load } from "../../examples/notes/whole/Theme.ts"
@@ -70,10 +70,31 @@ const cases = {
   "answer-saved":     { paused: 3, stopped: 5, runsAgain: false },
 } as const
 type Cut = keyof typeof cases
+
+// Count attempts even when the host refuses them without appending a record.
+function observe(host: Host<typeof Notes>) {
+  const requests: { via: "client" | "recover", edit: number }[] = []
+  const watch = (via: "client" | "recover", ops: ReturnType<typeof host.client>["operations"]): typeof ops => ({
+    ...ops,
+    undoArchive: input => Effect.suspend(() => {
+      requests.push({ via, edit: input.edit })
+      return ops.undoArchive(input)
+    }),
+  })
+  const book: Host<typeof Notes> = {
+    client(id) {
+      const { outputs, operations } = host.client(id)
+      return { outputs, operations: watch("client", operations) }
+    },
+    recover: pending => ({ operations: watch("recover", host.recover(pending).operations) }),
+  }
+  return { book, requests }
+}
 function pause(base: FencedJournal, cut: Cut) {
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
   const done = Promise.withResolvers<void>()
   const attempts: string[][] = [], receipts: string[] = []
+  let holding = false
   const journal: FencedJournal = { ...base, async appendFenced(stream, rows, expected) {
     const match = cut.startsWith("request") ? "call" : "step_ok"
     if (cut === "live" || !rows.some(line => {
@@ -84,12 +105,14 @@ function pause(base: FencedJournal, cut: Cut) {
     const response = cut.endsWith("saved") ? await base.appendFenced(stream, rows, expected) :
       { _tag: "journal_io", operation: "append", uncertain: false, message: "not written" } as const
     receipts.push(response._tag)
+    holding = true
     entered.resolve()
     await release.promise
+    holding = false
     done.resolve()
     return response
   } }
-  return { journal, entered, release, done, attempts, receipts }
+  return { journal, entered, release, done, attempts, receipts, holding: () => holding }
 }
 
 function checkAttempt(cut: Cut, gate: ReturnType<typeof pause>, paused: string[], prefix: number) {
@@ -106,6 +129,7 @@ function checkAttempt(cut: Cut, gate: ReturnType<typeof pause>, paused: string[]
     const id = record.msg.id
     assert(typeof id === "string" && id.length && !plan.some(call => call[0] === id))
     assert.deepEqual(record.msg, { _tag: "call", id, operation: "undoArchive", input: target })
+    assert.deepEqual(JSON.parse(record.id), ["caller", id])
   } else {
     assert.equal(seq, prefix + 3)
     const owed = JSON.parse(paused[prefix + 1]!).record.owed[0]
@@ -133,23 +157,25 @@ for (const cut of Object.keys(cases) as Cut[]) {
       assert.deepEqual(yield* other.active, [b])
       checkLog(before, "dark", plan)
       checkLog(untouched, "dark", plan)
+      for (const [book, lines] of [[A, before], [B, untouched]] as const) {
+        const notebook = JSON.parse(lines[0]!).record.state.notebook
+        assert.deepEqual(book.request, { note: 7, pending: { _tag: "OutcomeUnknown", notebook, id: "007" } })
+      }
       assert.notEqual(A.request.pending.notebook, B.request.pending.notebook)
-      const requests: number[] = []
-      const desk = editor({ ...old.host, client() {
-        const { outputs, operations } = old.host.client()
-        return { outputs, operations: { ...operations, undoArchive: input => Effect.suspend(() => {
-          requests.push(input.edit)
-          return operations.undoArchive(input)
-        }) } }
-      } })
+      const origin = observe(old.host), selected = observe(other.host)
+      const desk = editor(origin.book)
       const held = yield* desk.recoverUndo(A.request.pending, A.request.note)
-      desk.select(other.host)
-      assert.deepEqual(requests, [])
+      desk.select(selected.book)
+      assert.deepEqual(origin.requests, [])
       const unchangedB = Effect.gen(function* () {
+        assert.deepEqual([...selected.requests], [], "B must not receive even a refused Undo")
         assert.deepEqual(yield* B.records, untouched)
         assert.deepEqual([...other.calls], [])
         assert.deepEqual(yield* other.active, [b])
       })
+      assert.deepEqual(yield* A.records, before)
+      assert.deepEqual([...old.calls], [])
+      yield* unchangedB
       const expected = cases[cut]
       const click = yield* Effect.forkChild(held.run)
       let paused = before
@@ -159,15 +185,18 @@ for (const cut of Object.keys(cases) as Cut[]) {
         const atPause = [...old.calls]
         // The last finalizer registered runs first. Do not release storage until
         // the session has actually started shutting down with the click pending.
-        let started = false
-        yield* Scope.addFinalizer(session, Effect.sync(() => { started = true }))
+        const atClose: boolean[] = []
+        yield* Scope.addFinalizer(session, Effect.sync(() => {
+          atClose.push(click.pollUnsafe() === undefined && gate.holding())
+        }))
         assert.equal(click.pollUnsafe(), undefined)
         const closing = yield* Effect.forkChild(Scope.close(session, Exit.void), { startImmediately: true })
         // The caller can stop waiting while the notebook is still shutting down.
         // Keep storage held until we observe both notebooks at that instant.
         yield* Effect.gen(function* () {
           const reported = yield* Fiber.await(click)
-          assert(started && closing.pollUnsafe() === undefined)
+          assert.deepEqual(atClose, [true], "click and storage must still be pending when shutdown begins")
+          assert(gate.holding() && closing.pollUnsafe() === undefined)
           assert(Exit.isFailure(reported) && Cause.hasInterruptsOnly(reported.cause))
           assert.deepEqual(yield* A.records, paused)
           assert.deepEqual([...old.calls], atPause)
@@ -182,7 +211,7 @@ for (const cut of Object.keys(cases) as Cut[]) {
       const exit = yield* Fiber.await(click)
       if (cut === "live") yield* Scope.close(session, Exit.void)
       const stopped = yield* A.records
-      assert.deepEqual(requests, [41])
+      assert.deepEqual(origin.requests, [{ via: "client", edit: 41 }])
       assert.deepEqual([...old.calls], expected.stopped ? [41] : [])
       assert.deepEqual(paused.slice(0, before.length), before)
       assert.deepEqual(stopped.slice(0, paused.length), paused)
@@ -195,6 +224,14 @@ for (const cut of Object.keys(cases) as Cut[]) {
         assert(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause), "expected an interrupted click")
       }
 
+      if (expected.stopped) {
+        const [request, applied] = stopped.slice(before.length).map(line => JSON.parse(line).record)
+        assert.equal(request._tag, "message")
+        assert.equal(request.msg._tag, "call")
+        assert.equal(applied._tag, "applied")
+        assert.equal(applied.sourceId, request.id)
+        assert.deepEqual(JSON.parse(request.id), ["caller", request.msg.id])
+      }
       const reopened = yield* start(A.journal())
       const ready = yield* A.records
       assert.deepEqual(ready.slice(0, stopped.length), stopped)

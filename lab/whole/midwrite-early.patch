@@ -1,0 +1,6 @@
+--- a/lab/whole/midwrite.test.ts
++++ b/lab/whole/midwrite.test.ts
+@@ -164,2 +164,3 @@
+         assert.equal(click.pollUnsafe(), undefined)
++        yield* Fiber.interrupt(click)
+         const closing = yield* Effect.forkChild(Scope.close(session, Exit.void), { startImmediately: true })

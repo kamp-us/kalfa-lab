@@ -1,0 +1,8 @@
+--- a/packages/program/src/lab.ts
++++ b/packages/program/src/lab.ts
+@@ -127,3 +127,4 @@
+         if (!answer && !recovering && !stopped) {
+-          const sent = yield* Effect.exit(live.dispatch({ _tag: "call", id, operation, input }, { id }))
++          const envelope = operation === "undoArchive" ? crypto.randomUUID() : id
++          const sent = yield* Effect.exit(live.dispatch({ _tag: "call", id, operation, input }, { id: envelope }))
+           answer = answerFor(live.getState(), id)

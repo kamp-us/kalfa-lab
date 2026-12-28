@@ -1,0 +1,7 @@
+--- a/lab/whole/midwrite.test.ts
++++ b/lab/whole/midwrite.test.ts
+@@ -85,3 +85,3 @@
+       { _tag: "journal_io", operation: "append", uncertain: false, message: "not written" } as const
+-    receipts.push(response._tag)
++    if (cut !== "answer-saved") receipts.push(response._tag)
+     holding = true
