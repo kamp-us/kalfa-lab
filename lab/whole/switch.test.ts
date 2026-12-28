@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { Effect, Schema } from "effect"
+import { Deferred, Effect, Fiber, Schema } from "effect"
 import { fileJournal } from "@kampus/tea/node"
 import { open } from "@kalfa/program/lab"
 import { Unavailable } from "../../examples/desk/Undo.ts"
@@ -143,6 +143,52 @@ for (const id of [7, 8] as const) for (const first of ["A", "B"] as const) {
     })).pipe(Effect.timeout("10 seconds")))
   })
 }
+
+test("switch to B while A's recovered Archive answer is still on the way", async t => {
+  const root = mkdtempSync(join(tmpdir(), "waiting-switch-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const A = yield* prepare(join(root, "A"), 7)
+    const B = yield* prepare(join(root, "B"), 7)
+    assert.notEqual(A.notebook, B.notebook)
+    const marker = { id: 9, text: "Only in B" }
+    yield* B.host.client("marker").operations.save({ text: marker.text })
+    const before = yield* B.observe
+    checkLog(before.journal, "dark", [...B.plan, ["marker", "save", { text: marker.text }, marker, event("saved", marker)]])
+    assert.deepEqual(before.active, [b, marker])
+
+    const arrived = yield* Deferred.make<typeof Target.Type>()
+    const release = yield* Deferred.make<void>()
+    const desk = editor({
+      client: A.host.client,
+      recover(pending) {
+        const { operations } = A.host.recover(pending)
+        return { operations: {
+          ...operations,
+          archive: input => operations.archive(input).pipe(Effect.tap(target => Effect.gen(function* () {
+            yield* Deferred.succeed(arrived, target)
+            yield* Deferred.await(release)
+          }))),
+        } }
+      },
+    })
+    const waiting = yield* Effect.forkChild(desk.recoverUndo(A.request.pending, A.request.note))
+    assert.deepEqual(yield* Deferred.await(arrived), { edit: 41 })
+    desk.select(B.host)
+    assert.deepEqual(yield* desk.active, [b, marker])
+    assert.equal(waiting.pollUnsafe(), undefined)
+    yield* Deferred.succeed(release, undefined)
+    const held = yield* Fiber.join(waiting)
+    check(A, yield* A.observe, A.ready, 0)
+    assert.deepEqual(yield* B.observe, before)
+    const reply = yield* held.run
+    const afterA = yield* A.observe, afterB = yield* B.observe
+    assert.deepEqual(afterB, before, "B received A's Undo while recovery was waiting")
+    check(A, afterA, A.ready, 1)
+    assert.deepEqual(reply, { restored: a, active: [a, b] })
+    assert.deepEqual(yield* desk.active, [b, marker])
+  })).pipe(Effect.timeout("10 seconds")))
+})
 
 test("a switch before recovery: refuse the other notebook both before and after a matching Archive", async t => {
   const root = mkdtempSync(join(tmpdir(), "early-switch-"))
