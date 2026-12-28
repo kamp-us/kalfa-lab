@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+root=$(CDPATH='' cd -- "$here/../.." && pwd -P)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/brief-script.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+export KALFA_HOME="$work/settings"
+mkdir "$KALFA_HOME" "$work/product" "$work/build" "$work/client"
+
+# The two packages called @kalfa/program have different APIs and dependencies.
+pkg="$root/packages/program"
+cp -R "$pkg/src" "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$pkg/tsconfig.json" "$work/build/"
+cd "$work/build"
+pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+pnpm run build
+pnpm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log"
+cd "$work/client"
+printf '%s\n' '{"private":true,"type":"module"}' > package.json
+mv "$work/build/node_modules" .
+mkdir -p node_modules/@kalfa/program examples/notes/whole examples/desk
+tar -xzf "$work"/kalfa-program-*.tgz --strip-components 1 -C node_modules/@kalfa/program
+cp "$root/examples/notes/whole/Notes.ts" "$root/examples/notes/whole/Theme.ts" examples/notes/whole/
+cp "$root/examples/desk/Undo.ts" examples/desk/
+cp "$here/notes.ts" .
+node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --target esnext --noUncheckedIndexedAccess \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit notes.ts
+export BRIEF_NOTES="$work/client/notes.ts"
+
+# Patch only the prompt's test fixture in a disposable copy, not the script runner.
+product=4aa4bf94e58581d16fc408ce9f3c20c4439806e9
+gh api "repos/kamp-us/tea-fabrika/tarball/$product" > "$work/product.tgz"
+cd "$work/product"
+tar -xzf "$work/product.tgz" --strip-components 1
+git apply "$here/fixture.patch"
+pnpm install --ignore-scripts --frozen-lockfile --prefer-offline --silent
+cd kalfa/os
+cp "$here/desk.fab" "$here/brief.fab.ts" "$here/brief-script.test.ts" .
+../../node_modules/.bin/tsc --ignoreConfig --strict --exactOptionalPropertyTypes --skipLibCheck --noEmit \
+  --target esnext --module ESNext --moduleResolution Bundler --allowImportingTsExtensions \
+  --noUncheckedIndexedAccess --types node brief-script.test.ts
+../../node_modules/.bin/vitest run brief-script.test.ts --reporter verbose
