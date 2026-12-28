@@ -1,0 +1,10 @@
+--- a/experiments/remember-preview/attempt.ts
++++ b/experiments/remember-preview/attempt.ts
+@@ -29,3 +29,6 @@
+   trace("permission", role, denied !== role)
+-  if (denied === role) return yield* new Denied({ role })
++  if (denied === role) {
++    load("theme.txt")
++    return yield* new Denied({ role })
++  }
+ })

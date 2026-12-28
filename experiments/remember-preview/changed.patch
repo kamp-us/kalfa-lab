@@ -1,0 +1,7 @@
+--- a/experiments/remember-preview/attempt.ts
++++ b/experiments/remember-preview/attempt.ts
+@@ -55,3 +55,3 @@
+     if (stop === "settings") process.exit(17)
+-    if (preferences.preview) yield* page("preview")
++    if (JSON.parse(load("preferences.json")).preview) yield* page("preview")
+     yield* page("final")

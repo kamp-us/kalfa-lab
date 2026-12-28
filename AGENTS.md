@@ -20,6 +20,8 @@ Close the PR description with the result, the smallest case worth keeping, what 
 
 ## Use the last review before the next one
 
+Before each experiment, look for the closest original trial in Chief 2's earlier `lab/findings` work as well as this Lab. Read the relevant test or trace, not only a summary. Record what it already answered, what remains open and what changed in the new check. Include that comparison on the merge card. Distinguish reading a record from rerunning it. If there is no match or the source is unavailable, say so.
+
 Before building or reviewing, name the closest miss, whose promise it tests, and a different case that could expose the same mistake. For existing work, record this before running the new check. For example, sorting note IDs hid swapped replies. Can switching two recordings give credit to the wrong experiment? For a second path through storage, list which failures were tested on that path, not just on its neighbor.
 
 Before implementing a familiar interaction, cite the established pattern or Umut’s decision. Say which parts it leaves open. Don’t turn an example into a requirement. Before review, check what changed immediately, before the next action can hide a mistake. Vary which item is targeted, including a missing item when another one exists.
