@@ -31,21 +31,23 @@ const deps = yield* open(Deps, selected.deps(access), store())
 
 ## What changes after the name moves?
 
-Two Book hosts A and B supply the same matching notes at first. Launch Brief once with `book ← @mine.active`. Move `mine` to B and launch it again with the same choice. Both stay open. The [test](choice.test.ts) inspects each and records which producer actually runs.
+Two Book hosts A and B supply the same matching notes at first. Launch Brief once with `book ← @mine.active`. Remove `mine`, check that a fresh choice fails, give the name to B and launch again with the same choice. Both stay open. The [test](choice.test.ts) inspects each and records which producer actually runs.
 
 | Request | First Brief | Second Brief |
 | --- | --- | --- |
 | `one`, after the name moves | A.active → `[7, 3]` | B.active → `[7, 3]` |
 | Change A, repeat `one` | no read → `[7, 3]` | no read → `[7, 3]` |
 | Fresh `two` | A.active → `[9, 3]` | B.active → `[7, 3]` |
-| Change B, fresh `three` | A.active → `[9, 3]` | B.active → `[11, 3]` |
+| Change B and reverse row order, fresh `three` | A.active → `[3, 9]` | B.active → `[3, 11]` |
 
 **Both listings still say `book ← @mine.active`.** They describe the choice, not the identity of the notebook or proof that a read happened. It's the test's recorder inside each provider that can tell the two apart. The caller can also change just the role or use an alias without changing which output runs. A missing name gives no launch, even with other providers present.
 
 ## What changes after this review?
 
-An independent reviewer suggested a reader that caches the first answer. The first tests caught that. The builder's six later broken versions passed all twelve original cases. In the revised eighteen, using A for every alternate output failed four, as did always printing `mine` for it. Always permitting the second inspection, allowing later denials through after the first denial, dropping the second row and reversing the two rows each failed eighteen. An immutable record holding the selected reader and copied fields passed all eighteen. These were deliberate changes in disposable copies. The ordinary suite keeps the detecting histories, not a score for outside implementations.
+An independent reviewer suggested a reader that caches the first answer. The first tests caught that. The builder's six later broken versions passed all twelve original cases. In the [next eighteen](https://github.com/kamp-us/kalfa-lab/blob/fe9d1593f73b5ae4086c68de54e170c26c3ea1dd/lab/deps/choice.test.ts), using A for every alternate output failed four, as did always printing `mine` for it. Always permitting the second inspection, allowing later denials through after the first denial, dropping the second row and reversing the two rows each failed eighteen. An immutable record holding the selected reader and copied fields passed all eighteen. These were deliberate changes in disposable copies. The ordinary suite keeps the detecting histories, not a score for outside implementations.
 
-Each history uses two providers, two Brief and two Deps instances, four lookups including two misses, eight review calls and six producer visits. Compare replies and both journals after each call, including repeats. Check each inspection separately with its own simulated access decision. These checks don't establish that every nonmatching row arrived, that another Program can discover the record on its own, or that the choice survives restart.
+Independent review found three more shortcuts: use the last holder of a missing name, sort IDs descending, or always print `book` for `visible`. The builder tried two related mistakes: remember that a name is missing even after it returns, or always read `active` for `source`. All five passed eighteen cases. Remove and restore `mine`, change row order, and use the alternate role with both outputs. In 24 cases the five shortcuts failed 24, 24, 4, 12 and 4 respectively. The immutable record and a reader that copies returned rows both passed all 24.
+
+Each final history uses two providers, two Brief and two Deps instances, five lookups including three misses, eight review calls and six producer visits. Compare replies and both journals after each call, including repeats. Check each inspection separately with its own simulated access decision. These checks don't establish that every nonmatching row arrived, that another Program can discover the record on its own, or that the choice survives restart.
 
 Phase 2 step 2 of 9. Keep one author choice, drop the separate link description. Next question: can a third-party inspector distinguish two launches with the same printed name without reading the notebook? Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12.
