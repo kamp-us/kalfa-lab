@@ -12,6 +12,12 @@ Compare the proposed declaration and handler with the agreed author example, not
 
 Name frozen TypeScript copies `*.fixture.ts` so a reviewer can tell them apart from current examples in a diff. Preserve their contents. Link the current example first and label historical versions explicitly.
 
+## Discover the API in the Lab first
+
+Treat the product as prior work, not a dependency of the design. If borrowing an idea, bring the smallest useful example here, preserve attribution and cut it down before proposing an API. Start from the caller's promise. Remove one part at a time and show what actually breaks without it. Use the Lab packages for the runnable example. Keep historical product comparisons clearly separate. Migration is a later decision.
+
+On the review card, say what we borrowed, what we removed, what still works in the Lab alone and what the remaining gap means for the author. A product adapter working does not show that the Lab API can do the job.
+
 ## Challenge each Program change
 
 Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh check` from the repo root. It includes the separate Save replay test that caught [misplaced recordings](lab/retros/first-six.md). Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.

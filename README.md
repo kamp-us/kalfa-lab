@@ -20,7 +20,9 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 ## Program meets fabsh
 
-[Can Brief switch notebooks without knowing Notes?](lab/brief/README.md) The same reader code worked with Notes and a map. The first test missed a shared cache even though it counted every visit. Run `sh packages/program/run` to replay the TypeScript side. [Which notebook answered the script?](experiments/brief-script/README.md) Run `sh experiments/brief-script/run` separately to try the product prompt with two Lab notebooks and a test adapter. It needs the GitHub CLI and network access.
+[Can Brief switch notebooks without knowing Notes?](lab/brief/README.md) The same reader code worked with Notes and a map. The first test missed a shared cache even though it counted every visit. [Does Brief still see the next edit after Notes reopens?](lab/brief/replacement.md) Run `sh packages/program/run` to try both with the packed Lab Program alone.
+
+Historical product comparison: [Which notebook answered the script?](experiments/brief-script/README.md) uses the product's Program and a different Brief. It is not part of the Lab API check. Run `sh experiments/brief-script/run` separately with the GitHub CLI and network access.
 
 ## Program v1
 
