@@ -20,7 +20,7 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 ## Program v1
 
-[Run Program on the packed tea candidate](experiments/tea-candidate/program.md) with `sh experiments/tea-candidate/run --program`. This checks the existing package, two reads, [a fresh third read after an interruption](experiments/three-reads/README.md), [a retry that skips the preview](experiments/conditional-read/README.md) and [a saved preference with live permission](experiments/remember-preview/README.md). `sh check` stays on published npm dependencies.
+[Run Program on the packed tea candidate](experiments/tea-candidate/program.md) with `sh experiments/tea-candidate/run --program`. This checks the existing package, two reads, [a fresh third read after an interruption](experiments/three-reads/README.md), [a retry that skips the preview](experiments/conditional-read/README.md) and [a saved preference with live permission](experiments/remember-preview/README.md). The [shared reader](experiments/checked-reader/README.md) tests saved successes and failures with two initializers. `sh check` stays on published npm dependencies.
 
 Start with [Notes](examples/notes/Notes.ts) and [its caller](examples/notes/caller.ts). Run `sh packages/program/run` to try [the standalone package](packages/program/README.md). It builds here on Effect and tea, without the product.
 
