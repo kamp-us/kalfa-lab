@@ -73,7 +73,9 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
     const generic = (decision: ReturnType<typeof inspect>) => decision.kind === "ready"
       ? "Ready" : "Can't verify integer IDs."
     assert.equal(generic(initial), generic(other))
-    const launch = Effect.fnUntraced(function* (decision: ReturnType<typeof inspect>, consent?: Unknown) {
+    const launch = Effect.fnUntraced(function* (
+      decision: ReturnType<typeof inspect>, consent?: Unknown, log = journal,
+    ) {
       if (decision.kind === "mismatch") return undefined
       if (decision.kind === "unknown" && consent !== decision) return undefined
       if (decision.kind === "ready" && consent) return undefined
@@ -84,7 +86,7 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
       return yield* open(Brief, env => {
         setups.push(job)
         return using(Effect.tap(reader, list => Effect.sync(() => { delivered.push(structuredClone(list)) })))(env)
-      }, journal)
+      }, log)
     })
     assert.equal(yield* launch(initial), undefined)
     assert.equal(yield* launch(other), undefined)
@@ -135,21 +137,32 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
     })
     const start = [cart, login]
     yield* review("first", 7)
-    // After success, try the same alternatives on both jobs without opting in.
-    // The checked choice was second/@mine. Vary the job independently of the provider.
+    // Consent for one launch is not a default for the next, even with the same reader.
+    const denied = Effect.fnUntraced(function* (attempt: ReturnType<typeof inspect>, consent?: Unknown) {
+      assert.equal(yield* launch(attempt, consent), undefined, attempt.message)
+      assert.deepEqual(setups, [source, job])
+      assert.deepEqual(visits, [[source, start]])
+      assert.deepEqual(delivered, [start])
+    })
     const guest = notebook(quarter, "E")
-    for (const mismatch of [swapped, other]) {
-      const target = mismatch.selection.job
-      const unknown = inspect({ job: target, name: "guest", ...guest })
-      const successor = inspect({ ...newHolder.selection, job: target })
-      assert.equal(unknown.kind, "unknown")
-      assert.equal(successor.kind, "unknown")
-      for (const attempt of [unknown, successor, mismatch]) {
-        assert.equal(yield* launch(attempt), undefined, attempt.message)
-        assert.deepEqual(setups, [source, job])
-        assert.deepEqual(visits, [[source, start]])
-        assert.deepEqual(delivered, [start])
+    const successor = notebook(mine.provider, "F")
+    for (const [sameBook, mismatch] of [[initial, swapped], [moved, other]] as const) {
+      const target = sameBook.selection.job
+      const alternatives: ReturnType<typeof inspect>[] = [
+        inspect({ job: target, name: "guest", ...guest }),
+        inspect({ ...newHolder.selection, job: target }),
+        inspect({ job: target, name: "mine", ...successor }),
+        sameBook,
+        inspect({ ...sameBook.selection }), // same selection, newly asked question
+        inspect({ job: target, name: "alias", ...mine }),
+      ]
+      for (const attempt of alternatives) {
+        assert.equal(attempt.kind, "unknown")
+        yield* denied(attempt)
+        if (attempt !== moved) yield* denied(attempt, moved)
       }
+      yield* denied(mismatch)
+      yield* denied(mismatch, moved)
     }
     const bad = choice === "quarter"
     rows = bad ? [cart, { ...login, id: 8.25 }] : [cart]
@@ -164,5 +177,18 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
     const final = [{ id: 9, text: "cart.ts" }]
     assert.deepEqual(visits, [...seen, [source, final]])
     assert.deepEqual(delivered, [...received, final])
+
+    // A fresh choice for the original job still works. Use a separate Brief journal.
+    rows = [{ id: 10, text: "cart.ts" }]
+    const again = yield* launch(initial, initial, store())
+    assert(again)
+    assert.deepEqual(setups, [source, job, "A", first])
+    assert.deepEqual(visits, [...seen, [source, final]])
+    const input = { path: "cart.ts", change: "fresh" }
+    assert.deepEqual(yield* again.client("fresh").operations.review(input), { ...input, ids: [10] })
+    const latest = [{ id: 10, text: "cart.ts" }]
+    assert.deepEqual(setups, [source, job, "A", first])
+    assert.deepEqual(visits, [...seen, [source, final], ["A", latest]])
+    assert.deepEqual(delivered, [...received, final, latest])
   })).pipe(Effect.timeout("6 seconds"))))
 }

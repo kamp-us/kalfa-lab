@@ -37,7 +37,7 @@ An independent reviewer suggested swapping the providers between jobs. The test 
 | Choose checks for `two` with the independently built integer reader | `[7] → [7] → [7] → [9]` |
 | Choose checks for `two` with the reader that returns `8.25` | `[7] → refused → refused → [9]` |
 
-Run all four again with the job names exchanged. The fractional ID is on an unrelated row. A refused review returns `Unavailable`, delivers no list to Brief and emits no report. Repeating that request after repair doesn't read again. Every successful launch gets four calls and three reads. Setup and provider observations come from the actual implementations, not the printed names. These test books share a controlled list of inputs. This isn't a test of independent storage.
+Run all four again with the job names exchanged. The fractional ID is on an unrelated row. A refused review returns `Unavailable`, delivers no list to Brief and emits no report. Repeating that request after repair doesn't read again. Each launch in the table gets four calls and three reads. Setup and provider observations come from the actual implementations, not the printed names. These test books share a controlled list of inputs. This isn't a test of independent storage.
 
 The test accepts an explicit choice only for the exact question it just presented. It uses the same in-memory object, so rebuilding even an unchanged question requires a new choice. That's deliberately conservative, not a proposed identity or persistence mechanism. The two jobs are checked separately, not started as an atomic script. No terminal, parser, shared room, installation or user study.
 
@@ -53,8 +53,16 @@ Can spotted two gaps after that change. The [eight cases](https://github.com/kam
 
 After the first successful review, try the same three choices without opting in on **each** job: a new `@guest`, a different notebook under `@mine`, and the known mismatch `@other`. Now each mistake fails all four opt-in histories. The four switch histories still pass: switching never opted in.
 
-## After the same notebook was missed: prediction
+### After the same notebook was missed: prediction
 
 [Can noticed](https://github.com/kamp-us/kalfa-lab/pull/45#issuecomment-8161594357) that all later selections used different notebook setups. A shortcut remembering the successful setup should escape. So should remembering the exact earlier question, or the job together with the notebook setup. Vary the job, displayed name, declaration and actual setup separately after success. Try the same question without opting in again. None should start. A fresh explicit choice must still work. This is the existing test's rule for one launch, not a decision about future scripts.
+
+### What escaped
+
+All three shortcuts passed the [previous eight cases](https://github.com/kamp-us/kalfa-lab/blob/b14210c1d714baf1ac3d4e6861b2957360a29fa8/lab/brief/choice.test.ts#L137-L152). Reusing the exact same setup on the other job now catches the first. Trying the same question again without an explicit choice catches the other two. Each shortcut fails all four opt-in histories and leaves the four switch histories alone.
+
+The test also asks again with the same selections, tries an alias and a replacement with the same declaration, and tries the old choice against a different question. A separate launch with an explicit choice for the original job still works. It gets its own journal and reads note 10 rather than replaying note 9 for the same request name. This doesn't prove that a choice survives restart or that an explicit action can only be used once.
+
+The [review rule](../../AGENTS.md#own-the-gaps-in-the-check) now makes the builder responsible for finding related mistakes without waiting for another reviewer to name them. This is one application of the rule, not evidence it generalizes.
 
 Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12. Phase 2, step 2 of 9. Keep the two reasons separate and try every offered correction. Drop the generic message and any assumption that the words identify a selection. The caller decision is still open: should an unknown match offer a checked read at all? No new flag, syntax or API.
