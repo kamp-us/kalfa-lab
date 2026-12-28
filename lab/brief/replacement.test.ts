@@ -7,10 +7,10 @@ import test from "node:test"
 import { memoryJournal } from "@kampus/tea/mem"
 import { fileJournal } from "@kampus/tea/node"
 import { open } from "@kalfa/program/lab"
-import { Effect, Schema } from "effect"
+import { Effect, Ref, Schema } from "effect"
 import { Notes, NotesLive } from "../../examples/notes/whole/Notes.ts"
 import { CanRead, Load } from "../../examples/notes/whole/Theme.ts"
-import { Brief, using } from "./Brief.ts"
+import { Brief, type Reader, Unavailable, using } from "./Brief.ts"
 
 // Reuse the real lost Archive. Only the caller's receipt crosses the process boundary.
 const Receipt = Schema.TaggedStruct("OutcomeUnknown", { notebook: Schema.NonEmptyString, id: Schema.Literal("007") })
@@ -24,7 +24,7 @@ function seed(dir: string, note: number) {
   return Schema.decodeUnknownSync(Receipt)(saved.pending)
 }
 
-const versions = ["reopen", "move", "independent", "copy", "split"] as const
+const versions = ["reopen", "move", "independent", "copy", "split", "reread"] as const
 for (const note of [7, 8]) for (const version of versions) {
   test(`one Brief, ${version} after Archive ${note}`, async t => {
     const root = mkdtempSync(join(tmpdir(), "brief-"))
@@ -36,7 +36,7 @@ for (const note of [7, 8]) for (const version of versions) {
     const edit = { edit: note === 7 ? 41 : 42 }
     const visits: string[] = []
 
-    // Open the chosen book for just one action. Observe actual output and operation entries.
+    // Observe handler entries inside each mounted book, separately from the caller.
     const mount = Effect.fnUntraced(function* (book: string) {
       const log = fileJournal(join(root, book), { fenced: true })
       const counted = Notes.implement(env => Effect.map(NotesLive(env), live => ({
@@ -66,16 +66,12 @@ for (const note of [7, 8]) for (const version of versions) {
       })
       return { ...host.client(), lookup }
     })
-    const lookup = (book: string, receipt = pending) =>
-      Effect.scoped(Effect.flatMap(mount(book), host => host.lookup(receipt)))
     const checkVisits = (...expected: string[]) => assert.deepEqual(visits.splice(0), expected)
 
     await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-      assert.deepEqual(yield* lookup("b/book", other), edit)
-      checkVisits("lookup b/book")
-      let original = "a/book"
-      let selected = original
-      const active = Effect.suspend(() => Effect.scoped(Effect.flatMap(mount(selected), book => book.outputs.active)))
+      // The test chooses the reader. Brief gets neither a host nor a filename.
+      const current = yield* Ref.make<Reader>(Effect.fail(new Unavailable()))
+      const active = Effect.flatten(Ref.get(current))
       const journal = memoryJournal({ fenced: true })
       const brief = yield* open(Brief, using(active), journal)
       const review = (change: string, ids: number[]) => Effect.gen(function* () {
@@ -83,33 +79,65 @@ for (const note of [7, 8]) for (const version of versions) {
         const reply = yield* brief.client(change).operations.review(input)
         assert.deepEqual(reply, { ...input, ids })
       })
-      yield* review("first", [remaining])
-      assert.deepEqual(yield* lookup(original), edit)
-      checkVisits("read a/book", "lookup a/book")
+      let original = "a/book"
+      yield* Effect.scoped(Effect.gen(function* () {
+        const a = yield* mount(original)
+        const b = yield* mount("b/book")
+        assert.deepEqual(yield* b.lookup(other), edit)
+        checkVisits("lookup b/book")
+        yield* Ref.set(current, a.outputs.active)
+        yield* review("first", [remaining])
+        assert.deepEqual(yield* a.lookup(pending), edit)
+        checkVisits("read a/book", "lookup a/book")
+      }))
 
       if (version === "move") {
         renameSync(join(root, original), join(root, "moved"))
         original = "moved"
       }
       if (version === "copy") cpSync(join(root, original), join(root, "copy"), { recursive: true })
-      const connected = version === "reopen" || version === "move"
-      selected = connected ? original : version === "copy" ? "copy" : "b/book"
-      // The split helper asks A about its old request even though Brief reads B.
-      const recoveredFrom = version === "split" ? original : selected
+      const editor = yield* mount(original)
+      const disconnected = version === "copy" || version === "independent" || version === "split"
+      const selected = !disconnected ? original : version === "copy" ? "copy" : "b/book"
+      const book = disconnected ? yield* mount(selected) : editor
+      yield* Ref.set(current, book.outputs.active)
+      const helper = version === "split" ? editor : book
       const answer = version === "independent" ? pending : edit
+      const checkLookup = Effect.gen(function* () {
+        assert.deepEqual(yield* helper.lookup(pending), answer)
+        checkVisits(`lookup ${version === "split" ? original : selected}`)
+      })
       yield* review("second", [remaining])
-      assert.deepEqual(yield* lookup(recoveredFrom), answer)
-      checkVisits(`read ${selected}`, `lookup ${recoveredFrom}`)
+      checkVisits(`read ${selected}`)
+      yield* checkLookup
+      assert.deepEqual(yield* editor.operations.archive({ id: remaining }), { edit: edit.edit + 1 })
+      assert.deepEqual(yield* editor.outputs.active, [])
+      checkVisits(`archive ${original}`, `read ${original}`)
 
-      yield* Effect.scoped(Effect.flatMap(mount(original), book => book.operations.archive({ id: remaining })))
-      checkVisits(`archive ${original}`)
-      const before = yield* Effect.promise(() => journal.read('["Brief","log"]', 0))
+      const history = Effect.promise(async () => {
+        const log = await journal.read('["Brief","log"]', 0)
+        assert.equal(log._tag, "read")
+        return log.entries.map(e => e.record)
+      })
+      const before = yield* history
+      // A faulty caller reads again before requesting the same stored report.
+      if (version === "reread") yield* active
       yield* review("second", [remaining])
-      checkVisits()
-      assert.deepEqual(yield* Effect.promise(() => journal.read('["Brief","log"]', 0)), before)
-      yield* review("third", connected ? [] : [remaining])
-      assert.deepEqual(yield* lookup(recoveredFrom), answer)
-      checkVisits(`read ${selected}`, `lookup ${recoveredFrom}`)
+      checkVisits(...(version === "reread" ? [`read ${original}`] : []))
+      assert.deepEqual(yield* history, before)
+      const last = disconnected ? [remaining] : []
+      yield* review("third", last)
+      checkVisits(`read ${selected}`)
+      yield* checkLookup
+      const rows = (yield* history).map(line => JSON.parse(line).record)
+      const messages = rows.filter(row => row._tag === "message")
+      assert.deepEqual(rows.filter(row => row._tag === "applied").map(row => row.sourceId), messages.map(row => row.id))
+      const report = (change: string, ids: number[]) => ({
+        _tag: "event", name: "reported", data: { path: "cart.ts", change, ids },
+      })
+      assert.deepEqual(messages.flatMap(row => row.msg.value?.events ?? []), [
+        report("first", [remaining]), report("second", [remaining]), report("third", last),
+      ])
     })).pipe(
       Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => "dark"),
       Effect.timeout("10 seconds"),
