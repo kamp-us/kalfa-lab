@@ -1,15 +1,34 @@
 import assert from "node:assert/strict"
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
-import { Effect, Schema } from "effect"
+import { Cause, Effect, Exit, Schema, Tracer } from "effect"
 import { fileJournal } from "@kampus/tea/node"
 import { open } from "@kalfa/program/lab"
-import { InvalidNote, Notes, NotesLive, Target } from "../../examples/notes/whole/Notes.ts"
-import { CanRead, Load, ReadDenied } from "../../examples/notes/whole/Theme.ts"
+import { InvalidNote, NotActive, Notes, NotesLive, Target } from "../../examples/notes/whole/Notes.ts"
+import { CanRead, Load, NoTheme, ReadDenied } from "../../examples/notes/whole/Theme.ts"
 import { archive, save, search, undo } from "../../examples/notes/whole/caller.ts"
 import { Unavailable } from "../../examples/desk/Undo.ts"
 
 const [, , phase, selected] = process.argv
 const trace = (...event: unknown[]) => appendFileSync("trace", JSON.stringify(event) + "\n")
+// A saved answer can return without touching the file. Observe the Tool itself.
+const tracer = Tracer.make({
+  span(options) {
+    const span = new Tracer.NativeSpan(options)
+    if (options.name === "Notes.ReadTheme") {
+      trace("invoke")
+      const end = span.end.bind(span)
+      span.end = (time, exit) => {
+        if (Exit.isSuccess(exit)) trace("returned", exit.value)
+        else {
+          const error = Cause.squash(exit.cause)
+          trace("failed", error instanceof NoTheme && Cause.hasFails(exit.cause), error instanceof NoTheme && error.path)
+        }
+        end(time, exit)
+      }
+    }
+    return span
+  },
+})
 const journal = fileJournal("book", { fenced: true })
 const records = Effect.promise(async () => {
   const result = await journal.read('["Notes","log"]', 0)
@@ -25,6 +44,7 @@ const start = open(Notes, NotesLive, {
     return result
   },
 }).pipe(
+  Effect.withTracer(tracer),
   Effect.provideService(CanRead, path => {
     trace("check", path)
     return phase !== "deny"
@@ -47,11 +67,20 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
   trace("beforeClient", yield* records)
   const view = host.client().outputs
   trace("open", yield* view.theme, yield* view.active)
+  const blank = Effect.gen(function* () {
+    const error = yield* Effect.flip(save(host.client("blank"), " "))
+    assert(error instanceof InvalidNote)
+    trace("blank", error._tag, yield* view.active)
+  })
+  const absent = (id: number) => Effect.gen(function* () {
+    const result = yield* Effect.result(archive(host.client("absent"), id))
+    assert.equal(result._tag, "Failure", `the same note ${id} was archived twice`)
+    assert(result.failure instanceof NotActive)
+    trace("absent", result.failure.id, yield* view.active)
+  })
   if (phase === "edit") {
     const text = "Check cart.ts"
-    const invalid = yield* Effect.flip(save(host.client("blank"), " "))
-    assert(invalid instanceof InvalidNote)
-    trace("blank", invalid._tag, yield* view.active)
+    yield* blank
     const a = yield* save(host.client("007"), text)
     const b = yield* save(host.client("7"), text)
     trace("saved", a, b)
@@ -60,15 +89,16 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const note = selected === "first" ? a : b
     const first = yield* archive(host.client("archive"), note.id)
     trace("archive", first)
+    yield* absent(note.id)
     const later = yield* save(host.client("later"), "Check login.ts")
     trace("later", later, yield* view.active)
     trace("undo", yield* undo(host.client("undo"), first.target))
     const again = yield* archive(host.client("again"), note.id)
     trace("again", again)
-    writeFileSync("targets", JSON.stringify({ previous: first.target, current: again.target }))
+    writeFileSync("targets", JSON.stringify({ id: note.id, previous: first.target, current: again.target }))
     return
   }
-  const { previous, current } = Schema.decodeUnknownSync(Schema.Struct({ previous: Target, current: Target }))(
+  const { id, previous, current } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.Int, previous: Target, current: Target }))(
     JSON.parse(readFileSync("targets", "utf8")),
   )
   if (phase === "retry") {
@@ -83,6 +113,8 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     return
   }
   assert.equal(phase, "reopen")
+  yield* blank
+  yield* absent(id)
   const stale = yield* Effect.flip(undo(host.client("stale"), previous))
   assert(stale instanceof Unavailable)
   trace("stale again", stale._tag, yield* view.active)

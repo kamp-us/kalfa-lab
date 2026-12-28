@@ -8,7 +8,7 @@ export class CanRead extends Context.Service<CanRead, (path: string) => boolean>
 export class Load extends Context.Service<Load, (path: string) => string | undefined>()("theme/Load") {}
 
 // Keep the public choice or a typed failure, never the raw file or permission.
-const ReadTheme = Tool.make("ReadTheme", {
+const loadTheme = Tool.make("ReadTheme", {
   parameters: Schema.Struct({ path: Schema.String }), success: Theme, error: NoTheme,
   execute: Effect.fn(function* ({ path }: { readonly path: string }) {
     const load = yield* Load
@@ -17,6 +17,9 @@ const ReadTheme = Tool.make("ReadTheme", {
     return choice
   }),
 })
+
+const ReadTheme = (input: { path: string }) =>
+  loadTheme(input).pipe(Effect.withSpan("Notes.ReadTheme"))
 
 export const readTheme = Effect.fn(function* (path: string) {
   const allows = yield* CanRead

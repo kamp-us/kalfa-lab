@@ -1,0 +1,11 @@
+--- a/examples/notes/whole/Theme.ts
++++ b/examples/notes/whole/Theme.ts
+@@ -21,5 +21,7 @@
+ export const readTheme = Effect.fn(function* (path: string) {
++  const result = yield* Effect.result(ReadTheme({ path }))
+   const allows = yield* CanRead
+   if (!allows(path)) return yield* new ReadDenied({ path })
+-  return yield* ReadTheme({ path })
++  if (result._tag === "Failure") return yield* result.failure
++  return result.success
+ })

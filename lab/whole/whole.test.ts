@@ -74,6 +74,7 @@ for (const selected of ["first", "second"] as const) {
       ["blank", "save", { text: " " }, { _tag: "InvalidNote" }, "declined"],
       ["007", "save", { text }, a, event("saved", a)], ["7", "save", { text }, b, event("saved", b)],
       ["search", "search", { text: "cart.ts" }, [a, b], []], archive("archive", old),
+      ["absent", "archive", { id: picked.id }, { _tag: "NotActive", id: picked.id }, "declined"],
       ["later", "save", { text: later.text }, later, event("saved", later)],
       undo("undo", old), archive("again", current),
     ]
@@ -97,7 +98,7 @@ for (const selected of ["first", "second"] as const) {
       return seen
     }
     writeFileSync(join(dir, source), theme === "dark" ? theme : "private-marker")
-    assert.deepEqual(await run("stop"), [["check", source], ["reader", source]])
+    assert.deepEqual(await run("stop"), [["check", source], ["invoke"], ["reader", source]])
     assert.equal(prior.length, 2)
     unlinkSync(join(dir, source))
     assert.deepEqual(await run("deny"), [["check", source], ["denied", source]])
@@ -106,9 +107,10 @@ for (const selected of ["first", "second"] as const) {
     const created = prior.slice(0, 6)
     checkLog(created, theme, [])
     assert.deepEqual(edits, [
-      ["check", source], ["beforeClient", created], ["open", theme, []], ["blank", "InvalidNote", []],
+      ["check", source], ["invoke"], theme === "dark" ? ["returned", "dark"] : ["failed", true, source],
+      ["beforeClient", created], ["open", theme, []], ["blank", "InvalidNote", []],
       ["saved", a, b], ["matches", [a, b], [a, b]], ["archive", { target: old, active: [other] }],
-      ["later", later, active], ["undo", { restored: picked, active: all }], ["again", { target: current, active }],
+      ["absent", picked.id, [other]], ["later", later, active], ["undo", { restored: picked, active: all }], ["again", { target: current, active }],
     ])
     checkLog(prior, theme, plan)
     const before = prior
@@ -122,7 +124,8 @@ for (const selected of ["first", "second"] as const) {
     checkLog(prior, theme, plan)
     const finished = prior
     assert.deepEqual(await run("reopen"), [
-      ["beforeClient", finished], ["open", theme, all], ["stale again", "Unavailable", all],
+      ["beforeClient", finished], ["open", theme, all], ["blank", "InvalidNote", all],
+      ["absent", picked.id, all], ["stale again", "Unavailable", all],
     ])
     assert.deepEqual(prior, finished)
   })

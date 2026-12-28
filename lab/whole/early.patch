@@ -1,0 +1,6 @@
+--- a/examples/notes/whole/Theme.ts
++++ b/examples/notes/whole/Theme.ts
+@@ -21,2 +21,3 @@
+ export const readTheme = Effect.fn(function* (path: string) {
++  if (process.argv[2] === "deny") yield* Effect.exit(ReadTheme({ path }))
+   const allows = yield* CanRead
