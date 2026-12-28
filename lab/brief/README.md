@@ -36,7 +36,7 @@ The same Brief also worked with a map instead of a Notes client. A reader that r
 
 ## Replay
 
-Run `sh packages/program/run` from the repository root with Node 26 and pnpm 12. The ten reader cases, twelve [reopen cases](replacement.md), eight [reader discovery cases](discovery.md), seven [output comparisons](fit.md), twenty [launch versus read cases](policy.md), seven [stricter ID cases](positive.md) and eight [script author choices](choice.md) run after the whole Notes tests. `sh check` includes them. A green control means the test reproduced the stated detection or miss. Neither command runs a room or installs a script.
+Run `sh packages/program/run` from the repository root with Node 26 and pnpm 12. The ten reader cases, twelve [reopen cases](replacement.md), eight [reader discovery cases](discovery.md), seven [output comparisons](fit.md), twenty [launch versus read cases](policy.md), seven [stricter ID cases](positive.md), eight [script author choices](choice.md) and three [unattended rerun tests](unattended.md) run after the whole Notes tests. `sh check` includes them. A green control means the test reproduced the stated detection or miss. Neither command runs a room or installs a script.
 
 ## What changes after this review?
 
