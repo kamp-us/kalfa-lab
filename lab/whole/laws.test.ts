@@ -60,6 +60,20 @@ const record = Effect.fn(function* () {
   return records
 })
 
+test("change just the selected output or event, not the observation", () => {
+  // Synthetic recording. These alternatives probe the helpers, not new Notes requirements.
+  const seen = {
+    operation: "save", input: { text: " " }, outcome: { kind: "failure", error: { _tag: "InvalidNote" } },
+    before: { active: [], theme: "dark" }, after: { active: [], theme: "light" },
+    events: [{ name: "archived", data: { id: 7 } }],
+  }
+  const theme = onFailure(Notes, "save", "InvalidNote", unchanged("theme"), noEvent("saved"))
+  const archived = onFailure(Notes, "save", "InvalidNote", unchanged("active"), noEvent("archived"))
+  assert.equal(judge(refusedSave, seen), "pass")
+  assert.equal(judge(theme, seen), "fail")
+  assert.equal(judge(archived, seen), "fail")
+})
+
 const replay = (saved: string) => judge(refusedSave, JSON.parse(saved))
 
 test("the same Notes law checks a live call and its recording without reopening Notes", async () => {

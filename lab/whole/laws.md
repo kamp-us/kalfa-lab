@@ -37,4 +37,6 @@ The brief exposed only the finished law. A judge that ignored the author's choic
 | Add `saved` | pass | fail | fail |
 | Do both | fail | fail | fail |
 
+Removing a helper still left another shortcut. A judge could respect the number of checks but always read `active` or always look for `saved`. Both shortcuts passed the first combined test. Now we hold a synthetic recording fixed and change just one name: `theme` instead of `active`, then `archived` instead of `saved`. The same recording should pass the original law and fail each alternative. Both shortcuts now fail.
+
 **What changes after this review?** Give the verifier the parts as well as the assembled example. Change which promise the author makes, not just the data. Keep the two real calls between refusals. The runner still knows Notes, how the journal attributes events and how to trigger `InvalidNote`. This does not check every input, prove that a note was never briefly visible, or show that the same helpers work for arbitrary Programs.
