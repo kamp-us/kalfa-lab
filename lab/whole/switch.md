@@ -35,6 +35,8 @@ Run `sh packages/program/run` from the root. The [lost-acknowledgement child](lo
 
 Both successful replies describe note 7 with exactly the same text. Both end with all notes visible. The intermediate check rejects [following the selection](switch-focus.patch) in both orders. An additional pair gives B an earlier Archive and Undo so B's pending action is edit 42 for note 8. A shared latest target now fails, even with the right notebook. The fifth case selects B **before** asking about A's request. It must get the same `OutcomeUnknown` while that ID is absent in B and after an identical Archive exists there. The observer checks both notebooks, including handler entries independently of stored events.
 
+The sixth case [stops the actual answer on its way back](switch.test.ts#L147-L191). A has answered with edit 41. B also has edit 41, plus a marker note. The editor sees that marker while recovery is still waiting. After releasing the answer, clicking restores only A. The selected view still shows B. No timer decides when to switch.
+
 ## Roadmap · 4 of 4
 
 The complete Notes example gains an editor. The Program runtime doesn't change. This is a proposed caller policy for two live notebooks with one writer each. No rendered UI, serialized action, migration or general protection against deliberately pairing a bare target with the wrong client. No policy for how long to keep showing a button.
@@ -43,15 +45,18 @@ The complete Notes example gains an editor. The Program runtime doesn't change. 
 
 The [first two tests](https://github.com/kamp-us/kalfa-lab/commit/33839cf7d81df7535deff77e9a488a1018d858dd) caught the first wrong restoration. I found they accepted a constant 41. Independent review flagged the hidden resubmission and asked for distinct IDs across the two notebooks. I confirmed both resubmission and a shared latest target passed the first two tests. The previous trial's missing-request check did not transfer automatically. Carry both the absent and matching request into the next caller test.
 
+Can caught the gap between lookup and delivery after both the builder and independent reviewer had accepted the first five cases. I reproduced it: [choosing the client after the wait](switch-late.patch) passed all five on [the earlier revision](https://github.com/kamp-us/kalfa-lab/commit/744d4fa5f0e77a10761991642e6ce2618740152b). Only the new case caught it. Keep separate checks for switches before, during and after recovery. For the next change, identify which values the caller must keep across a wait, then change those values before releasing the answer.
+
 Apply one control per disposable copy, for example `git apply lab/whole/switch-focus.patch`, then run `sh packages/program/run`.
 
-| Alternative | Five switch cases |
+| Alternative | Six switch cases |
 | --- | --- |
-| [Follow selection](switch-focus.patch) | Four failures |
+| [Follow selection](switch-focus.patch) | Five failures |
+| [Choose the client after the wait](switch-late.patch) | One failure, only the held reply |
 | [Try the other notebook on stale refusal, discard its answer](switch-stale.patch) | Four failures, even though the caller still gets `Unavailable` |
 | [Always use 41](switch-constant.patch) or [keep one latest target](switch-shared.patch) | Two failures each, only the 41/42 pair |
 | [Submit from the editor with a fixed request ID](switch-submit.patch) | TS2554, not runtime evidence. The editor only sees `client()` |
 | [Supply an adapter that submits instead of looking up](switch-fallback.patch) | Compiles. The early-switch test fails on the missing request |
-| [Copy the target and use the original client at click time](switch-copy.patch) | All five pass |
+| [Copy the target and use the original client at click time](switch-copy.patch) | All six pass |
 
 Next, close A after recovering its action. Reopen A while B is selected. Does the old action refuse or restore A? Check B's handler entries and journal even if the click reports failure. Not tested here.
