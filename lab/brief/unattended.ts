@@ -12,7 +12,7 @@ export type Run = {
   lines: readonly Line[]
   answers: Partial<Record<Job, "yes" | "no">> | null
   offer: "rebuilt" | "quarter" | "mismatch" | "integer"
-  change: "empty" | "fraction" | "updated" | "repaired"
+  change: "empty" | "fraction" | "updated" | "repaired" | "one bad list"
 }
 const run: Run = JSON.parse(readFileSync(0, "utf8"))
 const ids = {
@@ -72,14 +72,17 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
       record("setup", job)
       return using(active)(env)
     }, journal)
-    // Give each job the same two changes, even when the first job was skipped.
+    // Reset the fixture for each job. One history gives only `one` an invalid list.
     rows = [{ id: 7, text: "cart.ts" }]
     if (run.change === "repaired") rows.push({ id: 8.25, text: "login.ts" })
     let complete = true
     for (const change of ["initial", "later"]) {
       if (change === "later") {
         rows = run.change === "empty" ? [] : [{ id: 9, text: "cart.ts" }]
-        if (run.change === "fraction") rows.push({ id: 8.25, text: "login.ts" })
+        if (run.change === "fraction" || run.change === "one bad list") {
+          const id = run.change === "one bad list" && job === "two" ? 8 : 8.25
+          rows.push({ id, text: "login.ts" })
+        }
       }
       const reply = yield* Effect.result(brief.client(change).operations.review({ change, path: "cart.ts" }))
       if (reply._tag === "Success") record("reply", job, reply.success)

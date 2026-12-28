@@ -13,7 +13,7 @@ const reversed = [two, one]
 // Expected observations are supplied by the caller, not computed from a policy or schema.
 const ask = (job: Job) => ["ask", job, "@mine"]
 const skipped = (job: Job, why: "needs answer" | "declined" | "mismatch") => ["decision", job, why]
-function ran(job: Job, later: 9 | "empty" | "refused" | "repaired", first: boolean, mode = "checked") {
+function ran(job: Job, later: 9 | "empty" | "refused" | "repaired" | "pair", first: boolean, mode = "checked") {
   const cart = { id: 7, text: "cart.ts" }, next = { id: 9, text: "cart.ts" }
   const firstReply = { change: "initial", path: "cart.ts", ids: [7] }
   const firstAnswer = later === "repaired"
@@ -33,6 +33,7 @@ function ran(job: Job, later: 9 | "empty" | "refused" | "repaired", first: boole
     ["applied", job, [firstAnswer, ["later", { _tag: "declined", reply: { _tag: "Unavailable" } }]]],
   ]
   const rows = later === "empty" ? [] : [next]
+  if (later === "pair") rows.push({ id: 8, text: "login.ts" })
   const reply = { change: "later", path: "cart.ts", ids: later === "empty" ? [] : [9] }
   return [...events, ["read", rows], ["deliver", job, rows], ["reply", job, reply],
     ["applied", job, [firstAnswer, ["later", [{ _tag: "event", name: "reported", data: reply }]]]],
@@ -69,6 +70,8 @@ test("move or remove the instruction without renaming either job", () => {
     1, ["one: complete", "two: declined"], ask("one"), ...ran("one", "empty", true), ask("two"), skipped("two", "declined"))
   replay({ ...tomorrow, lines: [askOne, two], answers: { one: "yes" } },
     1, ["one: complete", "two: needs answer"], ask("one"), ...ran("one", "empty", true), ask("two"), skipped("two", "needs answer"))
+  replay({ ...tomorrow, lines: [two, askOne], answers: { one: "yes", two: "no" } },
+    1, ["two: declined", "one: complete"], ask("two"), skipped("two", "declined"), ask("one"), ...ran("one", "empty", true))
   replay({ ...tomorrow, lines: [one, checkTwo] }, 0, ["one: complete", "two: complete"],
     ...ran("one", "empty", true), ...ran("two", "empty", false))
 })
@@ -84,6 +87,10 @@ test("the instruction survives, not yesterday's verdict about @mine", () => {
     1, ["two: needs answer", "one: review refused"], skipped("two", "needs answer"), ...ran("one", "refused", true))
   replay({ ...today, offer: "quarter", change: "fraction" },
     1, ["one: review refused", "two: review refused"], ...ran("one", "refused", true), ask("two"), ...ran("two", "refused", false))
+  replay({ ...today, offer: "quarter", change: "one bad list" },
+    1, ["one: review refused", "two: complete"], ...ran("one", "refused", true), ask("two"), ...ran("two", "pair", false))
+  replay({ ...today, lines: reversed, offer: "quarter", change: "one bad list" },
+    1, ["two: complete", "one: review refused"], ask("two"), ...ran("two", "pair", true), ...ran("one", "refused", false))
   replay({ ...today, offer: "quarter", change: "repaired" },
     1, ["one: review refused", "two: review refused"], ...ran("one", "repaired", true), ask("two"), ...ran("two", "repaired", false))
 })

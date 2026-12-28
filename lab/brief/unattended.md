@@ -21,7 +21,7 @@ The [first runner](https://github.com/kamp-us/kalfa-lab/blob/3ada1f45f5765256975
 
 ## What happened
 
-The [test](unattended.test.ts) runs the [local runner](unattended.ts) 15 times. Each process gets two instructions and the current notebook declaration. A scripted answer is separate input for that run only. There is no saved answer file or interactive terminal. The names `ask` and `check` only exist in the test. The two jobs run independently and share one provider if either runs.
+The [test](unattended.test.ts) runs the [local runner](unattended.ts) 18 times. Each process gets two instructions and the current notebook declaration. A scripted answer is separate input for that run only. There is no saved answer file or interactive terminal. The names `ask` and `check` only exist in the test. The two jobs run independently and share one provider if either runs.
 
 | Same two jobs | `one` (written check) | `two` (question) | Exit |
 | --- | --- | --- | --- |
@@ -41,5 +41,7 @@ The caller gets an exit status and one outcome per job. The test also checks the
 An independent reviewer suggested reversing the jobs. If an unanswered question stops the whole run, the instructed job vanishes. We tried that shortcut, assigning the instruction by line position, sharing it by notebook name and letting the instruction override a mismatch. Each failed the [first comparison](https://github.com/kamp-us/kalfa-lab/blob/3ada1f45f5765256975ca159d4b903b3cb39d4eb/lab/brief/unattended.test.ts) in a disposable copy.
 
 A later success clearing an earlier failure gave exit 0 instead of 1. Treating an empty list as failure did the opposite when both jobs completed. Checking only the first list missed the later fraction and failed the test. The opposite mistake, skipping the first list, passed [all fourteen runs](https://github.com/kamp-us/kalfa-lab/blob/0da234958bcebd3e8064d52bf3b0f89705a09c69/lab/brief/unattended.test.ts). The builder added a fifteenth: return the fraction first and repair it. The same shortcut gave exit 0 instead of 1. Keep both orders. The later valid request must succeed without erasing the earlier refusal.
+
+The [next fifteen runs](https://github.com/kamp-us/kalfa-lab/blob/ba1c36f4f54acfe8c74ce9dd469212206fbfe837/lab/brief/unattended.test.ts) still missed four mistakes. The builder found that an explicit no could stop the other job or that one job's refusal could mark the next as failed. Independent review pointed out that answers could follow line position, or all two-row lists could be rejected. All four passed in separate copies. Reverse two asking jobs with opposite answers. Give only `one` the fraction and give `two` a valid integer in the same place. Repeat in reverse. Each shortcut now fails. The valid pair reaches Brief intact and reports only the matching ID.
 
 Run `sh packages/program/run` or `sh check` from the Lab root with Node 26 and pnpm 12. Phase 2, step 2 of 9. Repeat the instruction, not an answer or a verdict. Keep partial completion visible. No syntax, public API, access rule or default adopted. The runner assumes independent jobs. It doesn't decide whether a job depending on a skipped one may run.
