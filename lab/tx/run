@@ -34,8 +34,9 @@ for build in $builds; do
     node --test --test-name-pattern='late declared failure' consumer.test.ts
     exit 0
   fi
-  cp "$here/Book.ts" "$here/attempt.ts" "$here/check.mjs" .
+  cp "$here/Book.ts" "$here/attempt.ts" "$here/check.mjs" "$here/overlap.ts" .
   node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --target esnext --allowImportingTsExtensions \
-    --skipLibCheck --types node --noEmit Book.ts attempt.ts
+    --skipLibCheck --types node --noEmit Book.ts attempt.ts overlap.ts
   node check.mjs "$build"
+  node overlap.ts
 done
