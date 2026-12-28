@@ -1,0 +1,12 @@
+--- a/examples/notes/whole/editor.ts
++++ b/examples/notes/whole/editor.ts
+@@ -1,2 +1,3 @@
+-import { Effect } from "effect"
++import { Effect, Schema } from "effect"
++import { Target } from "./Notes.ts"
+ import type { Program } from "@kalfa/program"
+@@ -18,3 +19,3 @@
+     const target = yield* origin.recover(pending).operations.archive({ id })
+-    return { label: "Undo", run: undo(origin.client(), target) }
++    return { label: "Undo", run: undo(origin.client(), Schema.decodeUnknownSync(Target)({ edit: 41 })) }
+   })

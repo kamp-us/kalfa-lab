@@ -1,0 +1,11 @@
+--- a/examples/notes/whole/editor.ts
++++ b/examples/notes/whole/editor.ts
+@@ -14,3 +14,7 @@
+     const target = yield* origin.recover(pending).operations.archive({ id })
+-    return { label: "Undo", run: undo(origin.client(), target) }
++    const run = undo(origin.client(), target).pipe(
++      Effect.tapError(error => error._tag === "Unavailable"
++        ? Effect.ignore(undo(selected.client(), target)) : Effect.void),
++    )
++    return { label: "Undo", run }
+   })

@@ -1,0 +1,18 @@
+--- a/examples/notes/whole/editor.ts
++++ b/examples/notes/whole/editor.ts
+@@ -2,3 +2,3 @@
+ import type { Program } from "@kalfa/program"
+-import type { Notebook } from "./Notes.ts"
++import type { Notebook, Target } from "./Notes.ts"
+ import { undo } from "./caller.ts"
+@@ -13,2 +13,3 @@
+ export function editor(initial: OpenBook) {
++  let latest: typeof Target.Type
+   let selected = initial
+@@ -17,4 +18,4 @@
+     const origin = selected
+-    const target = yield* origin.recover(pending).operations.archive({ id })
+-    return { label: "Undo", run: undo(origin.client(), target) }
++    latest = yield* origin.recover(pending).operations.archive({ id })
++    return { label: "Undo", run: Effect.suspend(() => undo(origin.client(), latest)) }
+   })
