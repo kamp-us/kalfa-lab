@@ -74,7 +74,7 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
   })
   const absent = (id: number) => Effect.gen(function* () {
     const result = yield* Effect.result(archive(host.client("absent"), id))
-    assert.equal(result._tag, "Failure", `the same note ${id} was archived twice`)
+    assert.equal(result._tag, "Failure", `Expected NotActive for note ${id}`)
     assert(result.failure instanceof NotActive)
     trace("absent", result.failure.id, yield* view.active)
   })
