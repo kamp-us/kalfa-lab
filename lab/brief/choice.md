@@ -55,7 +55,7 @@ After the first successful review, try the same three choices without opting in 
 
 ### After the same notebook was missed: prediction
 
-[Can noticed](https://github.com/kamp-us/kalfa-lab/pull/45#issuecomment-8161594357) that all later selections used different notebook setups. A shortcut remembering the successful setup should escape. So should remembering the exact earlier question, or the job together with the notebook setup. Vary the job, displayed name, declaration and actual setup separately after success. Try the same question without opting in again. None should start. A fresh explicit choice must still work. This is the existing test's rule for one launch, not a decision about future scripts.
+[Can noticed](https://github.com/kamp-us/kalfa-lab/pull/45#issuecomment-8161594357) that all later selections used different notebook setups. A shortcut remembering the successful setup should escape. So should remembering the exact earlier question, or the job together with the notebook setup. Change jobs and names while keeping the setup. Then change the setup while keeping the declaration. We don't change the declaration under an existing setup. Try the same question without opting in again. None should start. A fresh explicit choice must still work. This is the existing test's rule for one launch, not a decision about future scripts.
 
 ### What escaped
 
