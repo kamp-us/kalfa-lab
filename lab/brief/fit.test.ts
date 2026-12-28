@@ -30,13 +30,19 @@ function typeChecks(wide: Program.Client<typeof Wide>, extra: Program.Client<typ
   using(converted.outputs.active)
   // @ts-expect-error a string is still possible after this producer reads the row
   using(raw.outputs.active)
+  // @ts-expect-error adding a value check must not legalize a string reader
+  checked(text.outputs.active)
+  // @ts-expect-error the mixed reader is already known to be too wide
+  checked(raw.outputs.active)
+  using(checked(wide.outputs.active))
+  using(checked(extra.outputs.active))
+  using(checked(converted.outputs.active))
 }
 
-const checked = (active: Effect.Effect<unknown>): Reader => Effect.gen(function* () {
-  const rows = yield* active
-  if (!Schema.is(Rows)(rows)) return yield* new Unavailable()
-  return rows
-})
+const checkRows = (rows: unknown): Reader => Schema.is(Rows)(rows)
+  ? Effect.succeed(rows)
+  : Effect.fail(new Unavailable())
+const checked = (active: Reader): Reader => Effect.flatMap(active, checkRows)
 
 const store = () => memoryJournal({ fenced: true })
 test("a counterexample can rule an output out without running it", () => {
@@ -88,11 +94,14 @@ for (const variant of ["direct", "checked", "extra", "mixed", "parsed"] as const
         case "direct": return yield* outputOf(Wide.outputs.active)
         case "checked": return checked(yield* outputOf(Wide.outputs.active))
         case "extra": return checked(yield* outputOf(Extra.outputs.active))
-        case "mixed": return checked(yield* outputOf(Mixed.outputs.active))
+        // Negative control only: bypass the typed entry to test the raw value check in isolation.
+        case "mixed": return Effect.flatMap(yield* outputOf(Mixed.outputs.active), checkRows)
         case "parsed": return checked(yield* outputOf(Parsed.outputs.active))
       }
     })
-    const brief = yield* open(Brief, using(reader), journal)
+    const delivered: unknown[] = []
+    const observed = Effect.tap(reader, rows => Effect.sync(() => { delivered.push(structuredClone(rows)) }))
+    const brief = yield* open(Brief, using(observed), journal)
     assert.equal(reads.length, 0)
     const expected = new Map<string, unknown>()
     const ask = Effect.fnUntraced(function* (change: string, count: number, result: number | "refused") {
@@ -107,6 +116,8 @@ for (const variant of ["direct", "checked", "extra", "mixed", "parsed"] as const
         expected.set(change, [{ _tag: "event", name: "reported", data }])
       }
       assert.equal(reads.length, count)
+      const blocked = variant === "checked" || variant === "mixed"
+      assert.deepEqual(delivered, reads.filter((_, i) => !blocked || i !== 1))
       const log = yield* Effect.promise(() => journal.read('["Brief","log"]', 0))
       assert.equal(log._tag, "read")
       const rows = log.entries.map(e => JSON.parse(e.record).record)

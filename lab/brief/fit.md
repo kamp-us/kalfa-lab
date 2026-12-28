@@ -23,7 +23,7 @@ Schema.Array(Schema.Struct({ id: Schema.Int, text: Schema.String }))
 Schema.Array(Schema.Struct({ id: Schema.Number, text: Schema.String }))
 ```
 
-TypeScript sees `number` for both IDs. It accepts both readers. It rejects `string` and `string | number` (two TS2345 errors when we removed the expected-error comments). The [Lab host](../../packages/program/src/lab.ts) checks each output against the provider's own schema. `7.5` passes the second one.
+TypeScript sees `number` for both IDs. It accepts both readers. It rejects `string` and `string | number`. The [Lab host](../../packages/program/src/lab.ts) checks each output against the provider's own schema. `7.5` passes the second one.
 
 The [test](fit.test.ts) runs the same four requests on each version. The first list includes note 7 about `cart.ts` and note 9 about `login.ts`. Change the **unrelated** ID. Then repair it and change the matching ID to 8 before repeating the second request. Only the fresh request should read again.
 
@@ -32,10 +32,12 @@ The [test](fit.test.ts) runs the same four requests on each version. The first l
 | `7.5`, direct to Brief | `[7] → [7] → [7] → [8]` |
 | `7.5`, check the list against Brief's rows | `[7] → refused → refused → [8]` |
 | Integer `10` plus a color field, checked | `[7] → [7] → [7] → [8]` |
-| String `"10"`, checked | `[7] → refused → refused → [8]` |
+| String `"10"`, raw value check only (negative control) | `[7] → refused → refused → [8]` |
 | Same stored `"10"`, returned as integer `10`, checked | `[7] → [7] → [7] → [8]` |
 
-The last pair came from an independent reviewer. Both producers accept the same stored example. One converts the string before returning rows, the other leaves it alone. Brief receives the returned values. The test checks those rows, counts exactly three reads per version and compares the answers and applied reports by request. The repeat reads nothing. A refusal is a real `Unavailable` with no report, including on replay.
+[Can caught a hole](https://github.com/kamp-us/kalfa-lab/pull/42#issuecomment-8160749124) in the first reader check. Accepting `Effect<unknown>` let both string readers past TypeScript. We narrowed `checked` to `Reader`. In a scratch compile without the expected-error comments, the wide version gave two TS2345 errors (only `using` refused those readers). The narrow version gave four (both `using` and `checked` refused them). The mixed string case deliberately bypasses that typed entry to exercise the raw value check alone.
+
+The last pair came from an independent reviewer. Both producers accept the same stored example. One converts the string before returning rows, the other leaves it alone. Brief receives the returned values. The test records both the producer's rows and what actually reaches Brief, counts exactly three reads per version and compares the answers and applied reports by request. The repeat reads nothing. A refusal is a real `Unavailable` with no report, including on replay.
 
 ## What can we know before a read?
 
