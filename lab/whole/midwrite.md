@@ -1,0 +1,54 @@
+# What did an interrupted Undo do?
+
+**All four clicks ended in interruption. Only one left the note archived.** The [test](midwrite.test.ts) checks the journal while storage is paused, after shutdown finishes and after reopening. It doesn't submit another Undo to find out.
+
+## Before the run
+
+[Last time](lifetime.md) a closed client interrupted without running Undo. This time A is live when the editor clicks. After a switch to B, only A may receive that click. The caller should not treat a stopped wait as proof that nothing happened.
+
+I read [Chief 2's original Jobs test](https://github.com/kamp-us/tea-fabrika/blob/ffb040e7edad1fc1f4fb86f799b676edd609fce9/lab/findings/v1/test/programs.test.ts#L178-L196), not a rerun. Undo removed a job while the fetch was held, but the fetch ran again on restart with the same request ID. [The existing Save test](../../packages/program/test/consumer.test.ts#L106-L137) interrupts the waiter, not the host. Here the pending work is Undo itself. Start closing the host during storage. No outside fetch or network.
+
+Pause the request or its answer. Either withhold the write and report an error, or let it land and hold the acknowledgement. Observe the actual append, start closing the session while the response is blocked, then release it. Wait for the storage callback and close to finish before reopening. Count client requests, handler entries, journal records and restored notes independently. Check B before and after. Distinguish success, typed error, interruption, defect and timeout. Compare with an uninterrupted click.
+
+Prediction: losing the request before it lands leaves A unchanged. A saved request can restore the note on reopen even with no saved answer. Losing the answer before saving can run the handler twice but should commit one restoration. A saved answer should not run the handler again. I suspect the same interruption can accompany different outcomes. If shutdown drains the write instead, record that. Try a wrong destination, a false interruption and an equivalent action. The observer can inspect request IDs in storage. That does not mean the current editor has an ID to recover a click.
+
+## What happened
+
+A and B each have edit 41 for archived note 7. We recover A's Archive result, select B and click A's Undo. The storage callback either writes to A's file or prepares a rejection without writing. It holds back the response. We start closing A, keep the response blocked until the click ends, then let storage return. A finishes closing before we reopen its journal.
+
+| Held response | New records at interruption → after close → reopened | Undo runs by close + on reopen | Note 7 after reopen |
+| --- | --- | --- | --- |
+| Request rejected | 0 → 0 → 0 | 0 + 0 | Archived |
+| Request saved | 1 → 2 → 5 | 1 + 1 | Restored |
+| Answer rejected | 2 → 2 → 5 | 1 + 1 | Restored |
+| Answer saved | 3 → 5 → 5 | 1 + 0 | Restored |
+
+My first timing check was wrong. I expected the caller to still be waiting while shutdown waited for storage. It had **already stopped**. In the second row the Undo handler hadn't even started when the caller was interrupted. It ran after storage returned, then again on reopen. The journal contains one restoration, not two.
+
+The rows count the request, its application, the answer, its application and confirmation. Each starts from 21 records. The checker compares actual records and request identities, not just lengths. The live comparison let Undo finish normally: note 7 in the reply, both notes active, one handler execution, no rerun. B received no Undo request, even through the recovery client, and its handler count, journal and active notes didn't change.
+
+## Reproduce
+
+Run `sh packages/program/run` or `sh check` at the root. The separate packed comparison runs via `sh experiments/tea-candidate/run --program`. Apply one patch at a time in a disposable checkout with `git apply lab/whole/midwrite-early.patch` or the corresponding name below. All alternatives passed strict compilation. Counts are failures out of these five tests, not discovery scores.
+
+| Change | Failures |
+| --- | --- |
+| [Interrupt the click just before shutdown](midwrite-early.patch) | 4 |
+| [Substitute a different storage ID](midwrite-envelope.patch) | 5 |
+| [Try B's recovery client with A's identity](midwrite-lookup.patch) | 4 |
+| [Submit a real Undo in B](lifetime-wrong.patch) | 4 |
+| [Run Undo twice in the handler wrapper](midwrite-extra.patch) | 4 |
+| [Drop evidence of the saved answer](midwrite-receipt.patch) | 1 |
+| [Copy the target and keep the original notebook](switch-copy.patch) | 0 |
+
+## Roadmap · 4 of 4
+
+No author or runtime change. Closing a Lab host is not killing a process. The experiment controls the storage response, not power loss. It shows what happened in these schedules. It does not establish that interruption always precedes storage completion. The editor knows the Archive request, not the fresh Undo ID generated by the host. An observer's access to the journal isn't a caller recovery mechanism.
+
+## What changes after this review?
+
+[The first checker](https://github.com/kamp-us/kalfa-lab/commit/ed4932d85b8f374beb4d6fbc4946039a8e5288e0) passed all five cases when I interrupted the caller **before** starting shutdown. That tested a different question. We now check inside shutdown that the click and storage are both pending, and check the interruption before letting storage return.
+
+Independent review identified two other false passes. A different ID on the stored message escaped because later records referred to that same wrong ID. And a lookup sent to B using A's identity could fail before leaving a trace in B's journal. I reproduced both. Check the ID against the original request, and count attempts on both clients even when nothing ran.
+
+For the whole Program review, use a shell caller that loses its reply. What does it know before sending? How can it report the outcome without repeating the action? No shell syntax or automatic retry policy chosen here.

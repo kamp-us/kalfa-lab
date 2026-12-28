@@ -1,0 +1,14 @@
+--- a/lab/whole/midwrite.test.ts
++++ b/lab/whole/midwrite.test.ts
+@@ -51,4 +51,9 @@
+       undoArchive: Effect.fn(function* (input: typeof Target.Type) {
+-        calls.push(input.edit)
+-        return yield* live.operations.undoArchive(input)
++        const run = Effect.fn(function* () {
++          calls.push(input.edit)
++          return yield* live.operations.undoArchive(input)
++        })
++        const reply = yield* run()
++        yield* Effect.ignore(run())
++        return reply
+       }),
