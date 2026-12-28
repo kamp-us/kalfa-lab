@@ -1,0 +1,8 @@
+#!/bin/sh
+# The packed consumer already has the current Notes example from lab/whole/run.
+set -eu
+mkdir -p lab/brief
+cp "$(dirname "$0")/"*.ts lab/brief/
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/brief/*.ts
+node --test lab/brief/*.test.ts
