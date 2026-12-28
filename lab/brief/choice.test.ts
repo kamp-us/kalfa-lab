@@ -16,7 +16,10 @@ const rebuilt = book(Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)
 const loose = book(Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 99 })))
 const quarter = book(Schema.Number.check(Schema.makeFilter(n => Schema.is(Schema.Int)(n) || n === 8.25)))
 
-type Selection = { readonly job: string, readonly name: string, readonly provider: ReturnType<typeof book> }
+type Book = ReturnType<typeof book>
+type Selection = {
+  readonly job: string, readonly name: string, readonly provider: Book, readonly live: Program.Setup<Book>
+}
 function inspect(selection: Selection) {
   const { job, name, provider } = selection
   const path = `${job}.book ← @${name}.active`
@@ -42,31 +45,40 @@ const store = () => memoryJournal({ fenced: true })
 for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", "switch"] as const) {
   test(`${first} initially selects @mine: ${choice}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const second = first === "one" ? "two" : "one"
-    const mine = choice === "quarter" ? quarter : rebuilt
-    const initial = inspect({ job: first, name: "mine", provider: mine })
-    const other = inspect({ job: second, name: "other", provider: loose })
+    const setups: string[] = [], visits: unknown[] = [], delivered: unknown[] = []
+    const journal = store()
+    const cart = { id: 7, text: "cart.ts" }, login = { id: 8, text: "login.ts" }
+    let rows = [cart, login]
+    // Record at the provider, without using the name that the diagnostic prints.
+    const notebook = (provider: Book, witness: string) => ({
+      provider, live: provider.implement(() => {
+        setups.push(witness)
+        const active = Effect.sync(() => {
+          visits.push([witness, structuredClone(rows)])
+          return rows
+        })
+        return Effect.succeed({ operations: {}, outputs: { active } })
+      }),
+    })
+    const mine = notebook(choice === "quarter" ? quarter : rebuilt, "A")
+    const personal = notebook(known, "B")
+    const initial = inspect({ job: first, name: "mine", ...mine })
+    const other = inspect({ job: second, name: "other", ...notebook(loose, "C") })
     assert(initial.kind === "unknown" && other.kind === "mismatch")
     const reason = "Can't verify integer IDs. Choose another notebook or check each read. A bad list will fail the review."
     const conflict = "Brief needs integer IDs. This output allows 8.5. Choose another notebook."
     assert.equal(initial.message, `${first}.book ← @mine.active: ${reason}`)
     assert.equal(other.message, `${second}.book ← @other.active: ${conflict}`)
 
-    const setups: string[] = [], visits: unknown[] = [], delivered: unknown[] = []
-    const journal = store()
-    const cart = { id: 7, text: "cart.ts" }, login = { id: 8, text: "login.ts" }
-    let rows = [cart, login]
+    const generic = (decision: ReturnType<typeof inspect>) => decision.kind === "ready"
+      ? "Ready" : "Can't verify integer IDs."
+    assert.equal(generic(initial), generic(other))
     const launch = Effect.fnUntraced(function* (decision: ReturnType<typeof inspect>, consent?: Unknown) {
       if (decision.kind === "mismatch") return undefined
       if (decision.kind === "unknown" && consent !== decision) return undefined
-      const { job, name, provider } = decision.selection
-      const host = yield* open(provider, () => {
-        setups.push(name)
-        const active = Effect.sync(() => {
-          visits.push([name, structuredClone(rows)])
-          return rows
-        })
-        return Effect.succeed({ operations: {}, outputs: { active } })
-      }, store())
+      if (decision.kind === "ready" && consent) return undefined
+      const { job, provider, live } = decision.selection
+      const host = yield* open(provider, live, store())
       const output = host.client().outputs.active
       const reader = decision.kind === "unknown" ? checkEach(output) : output
       return yield* open(Brief, env => {
@@ -84,14 +96,21 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
     assert.equal(swapped.message, `${first}.book ← @other.active: ${conflict}`)
     assert.equal(yield* launch(swapped, initial), undefined)
     assert.equal(yield* launch(moved, initial), undefined)
+    // Same job and same message, but someone else now supplies @mine.
+    const newHolder = inspect({ job: first, name: "mine", ...notebook(rebuilt, "D") })
+    assert.equal(newHolder.message, initial.message)
+    assert.equal(yield* launch(newHolder, initial), undefined)
+    // Correct the mismatch on the first job, or accept fresh checks on the second.
+    const replacement = inspect({ job: first, name: "personal", ...personal })
+    assert.equal(yield* launch(replacement, initial), undefined)
     assert.deepEqual([setups, visits, delivered], [[], [], []])
 
-    const replacement = inspect({ job: second, name: "personal", provider: known })
-    assert.equal(replacement.message, `${second}.book ← @personal.active: integer IDs confirmed.`)
+    assert.equal(replacement.message, `${first}.book ← @personal.active: integer IDs confirmed.`)
     const brief = choice === "switch" ? yield* launch(replacement) : yield* launch(moved, moved)
-    const source = choice === "switch" ? "personal" : "mine"
+    const source = choice === "switch" ? "B" : "A"
+    const job = choice === "switch" ? first : second
     assert(brief)
-    assert.deepEqual([setups, visits, delivered], [[source, second], [], []])
+    assert.deepEqual([setups, visits, delivered], [[source, job], [], []])
     const expected = new Map<string, unknown>()
     const review = Effect.fnUntraced(function* (change: string, result: number | "refused") {
       const input = { path: "cart.ts", change }
@@ -104,7 +123,7 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
         assert.deepEqual(yield* call, data)
         expected.set(change, [{ _tag: "event", name: "reported", data }])
       }
-      assert.deepEqual(setups, [source, second])
+      assert.deepEqual(setups, [source, job])
       const log = yield* Effect.promise(() => journal.read('["Brief","log"]', 0))
       assert.equal(log._tag, "read")
       const records = log.entries.map(e => JSON.parse(e.record).record)

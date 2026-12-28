@@ -14,3 +14,36 @@ These are the [existing caller examples](README.md), not syntax implemented here
 Compare a single “can't verify” message with one that names the job, role, provider, output and reason. Keep just two already resolved selections in the test, not a shell or a resolver. Try these proposed actions: choose a known compatible output, or, only if no mismatch is known, explicitly check every fresh list for this selection. Don't treat an unknown match as a proven mismatch or turn a check into a global override. No policy, parser, public API or syntax adoption.
 
 Prediction: a concrete counterexample can rule out one offer without reading it. `8.5` cannot settle the other offer. An unrecognized reader may work or may return a different fraction later. Exercise both. Stop without setup by default. Try the proposed action on just one selection. Change which job and provider were selected. Check actual setup, provider visits, delivered lists, fresh replies, replay after repair and reports. A stale choice must not quietly target the other job. Ask a reviewer for a plausible mistake and valid alternative. This measures whether a suggested correction works, not human comprehension.
+
+## What the author would see
+
+One generic refusal, `Can't verify integer IDs.`, gave the same answer for both lines. Here is the proposed wording from the [test](choice.test.ts), not actual shell output:
+
+```text
+one.book ← @mine.active: Can't verify integer IDs. Choose another notebook or check each read. A bad list will fail the review.
+two.book ← @other.active: Brief needs integer IDs. This output allows 8.5. Choose another notebook.
+```
+
+The second line describes a value the declaration **allows**. It doesn't claim to have seen an actual note. The test uses the [previous narrow integer check](positive.md) and a single counterexample, `8.5`. It never uses a successful sample as proof. `@personal` has the recognized integer check. `@mine` either builds the integer check separately or allows integers plus `8.25`. The same unknown message is appropriate in both cases.
+
+## Can I act on that advice?
+
+An independent reviewer suggested swapping the providers between jobs. The test starts neither while checking. After the swap, `one` has the mismatch. `two` has the unknown. Try the two corrections separately:
+
+| Correction | First → second → repeat after repair → fresh |
+| --- | --- |
+| Choose `@personal` for `one` | `[7] → [7] → [7] → [9]` |
+| Choose checks for `two` with the independently built integer reader | `[7] → [7] → [7] → [9]` |
+| Choose checks for `two` with the reader that returns `8.25` | `[7] → refused → refused → [9]` |
+
+Run all three again with the job names exchanged. The fractional ID is on an unrelated row. A refused review returns `Unavailable`, delivers no list to Brief and emits no report. Repeating that request after repair doesn't read again. Every successful launch gets four calls and three reads. Setup and provider observations come from the actual implementations, not the printed names. These test books share a controlled list of inputs. This isn't a test of independent storage.
+
+The test accepts an explicit choice only for the exact question it just presented. It uses the same in-memory object, so rebuilding even an unchanged question requires a new choice. That's deliberately conservative, not a proposed identity or persistence mechanism. The two jobs are checked separately, not started as an atomic script. No terminal, parser, shared room, installation or user study.
+
+## What changes after this review?
+
+The [first six cases](https://github.com/kamp-us/kalfa-lab/blob/2c6241c93aa8cbd196d7f5f9d6c19f4dc42536bd/lab/brief/choice.test.ts) caught reusing a choice by notebook name but all passed when we reused it by job name. Why? After swapping, that job had a known mismatch. It couldn't start anyway.
+
+Keep the same job, same `@mine` label and same message, but substitute another reader. Now the job-only shortcut failed all six. So did matching only the message or the provider name. In another disposable copy we printed `@personal` but started the previous provider. Both switch cases failed on the actual setup before any list was read.
+
+Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12. Phase 2, step 2 of 9. Keep the two reasons separate and try every offered correction. Drop the generic message and any assumption that the words identify a selection. The caller decision is still open: should an unknown match offer a checked read at all? No new flag, syntax or API.
