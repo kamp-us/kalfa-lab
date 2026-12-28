@@ -18,6 +18,10 @@ I read [Chief 2's held-button test](https://github.com/kamp-us/tea-fabrika/blob/
 
 Reuse the real lost-acknowledgement setup in both notebooks. Give them identical notes and local edit IDs. Recover each action in its own notebook. Switch before using it. Reverse the order. If both actions follow focus instead, I expect the same replies and the same final lists, but the wrong first restoration. Observe both journals and both active lists immediately, plus actual Undo handler entries. Test a repeated click while the other target still works. The previous review caught a fallback hidden by an existing answer, so include a missing or consumed target as well as the collision. Test a wrong binding and a valid alternative. This is a live caller test, not a serialized button or a new Program identity API.
 
+## Before the follow-up: switching during the wait
+
+[Can pointed out](https://github.com/kamp-us/kalfa-lab/pull/35#issuecomment-8134930032) that an editor could look up A's target correctly, then check the selection when the answer arrives. I expect the first five cases to miss it. I read [Chief 2's held scan](https://github.com/kamp-us/tea-fabrika/blob/ffb040e7edad1fc1f4fb86f799b676edd609fce9/lab/findings/v1/w-week/week.test.ts#L53-L72), not a rerun. That delayed a scan, not an Archive reply. Hold the actual recovered target before returning it to the editor. Select B and verify B's distinct view while A waits. Release A, use the action, inspect both notebooks. A must restore 7. B must receive no Undo.
+
 ## Both answers can be right when both clicks went to the wrong notebook
 
 Run `sh packages/program/run` from the root. The [lost-acknowledgement child](lost.ts) saves two identically named notes in each notebook, then loses the acknowledgement for request `007`. Each notebook reopens from its own file journal before the editor recovers its action. The two actions below are separate, not retries of one click.
