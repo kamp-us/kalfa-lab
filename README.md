@@ -18,6 +18,10 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 [How a miss becomes an ordinary test](lab/README.md) · [Save: generated vs handwritten cases](lab/save/results.md) · [Search: when did a note disappear?](lab/find/README.md)
 
+## Program meets fabsh
+
+[Can Brief switch notebooks without knowing Notes?](lab/brief/README.md) The same reader code worked with Notes and a map. The first test missed a shared cache even though it counted every visit. Run `sh packages/program/run` to replay the TypeScript side. The script runner is a separate check.
+
 ## Program v1
 
 [Run Program on the packed tea candidate](experiments/tea-candidate/program.md) with `sh experiments/tea-candidate/run --program`. This checks the existing package, two reads, [a fresh third read after an interruption](experiments/three-reads/README.md), [a retry that skips the preview](experiments/conditional-read/README.md) and [a saved preference with live permission](experiments/remember-preview/README.md). The [shared reader](experiments/checked-reader/README.md) tests saved successes and failures with two initializers. `sh check` stays on published npm dependencies.

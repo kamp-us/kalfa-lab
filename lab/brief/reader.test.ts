@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { isDeepStrictEqual as equal } from "node:util"
+import { type Bind, controls } from "./controls.ts"
 import { memoryJournal } from "@kampus/tea/mem"
 import { open } from "@kalfa/program/lab"
 import { Effect, type Scope } from "effect"
@@ -29,7 +31,7 @@ const notebook = Effect.fn(function* (name: string, visits: string[]) {
   )
   const { operations, outputs } = host.client()
   for (const text of texts) yield* operations.save({ text })
-  return { active: outputs.active, archive: () => operations.archive({ id: 7 }) }
+  return { active: outputs.active, archive: (id: number) => operations.archive({ id }) }
 })
 
 const brief = Effect.fn(function* (active: Reader) {
@@ -51,38 +53,55 @@ const event = (change: string, ids: number[]) => ({
   _tag: "event", name: "reported", data: { path, change, ids },
 })
 
-for (const first of ["A", "B"]) test(`two live readers, ${first} first`, () => run(Effect.gen(function* () {
+// Both checks see the same run. Record the first difference without stopping the other check.
+const compare = Effect.fn(function* (first: "A" | "B", bind: Bind) {
   const visits: string[] = []
   const a = yield* notebook("A", visits)
   const b = yield* notebook("B", visits)
   const second = first === "A" ? "B" : "A"
   const [left, right] = first === "A" ? [a, b] : [b, a]
-  const one = yield* brief(left.active)
-  const two = yield* brief(right.active)
-  const before = event("c1", [7, 9])
-  assert.deepEqual(visits, [])
-  assert.deepEqual(yield* one.review("c1"), before.data)
-  assert.deepEqual(yield* one.events, [before])
-  assert.deepEqual(yield* two.events, [])
-  assert.deepEqual(visits, [first])
-  assert.deepEqual(yield* two.review("c1"), before.data)
-  assert.deepEqual(yield* two.events, [before])
-  assert.deepEqual(visits, [first, second])
+  const [leftReader, rightReader] = bind(left.active, right.active)
+  const jobs = { one: yield* brief(leftReader), two: yield* brief(rightReader) }
+  const events: Record<keyof typeof jobs, ReturnType<typeof event>[]> = { one: [], two: [] }
+  const expectedVisits: string[] = []
+  const miss: { reports?: string, visits?: string } = {}
+  if (visits.length) miss.visits = "setup"
+  const scan = Effect.fn(function* (who: keyof typeof jobs, change: string, ids: number[], repeat = false) {
+    const expected = event(change, ids)
+    if (!repeat) {
+      events[who].push(expected)
+      expectedVisits.push(who === "one" ? first : second)
+    }
+    const reply = yield* jobs[who].review(change)
+    const seen = { one: yield* jobs.one.events, two: yield* jobs.two.events }
+    const step = `${who}/${change}${repeat ? " again" : ""}`
+    if (!equal(reply, expected.data) || !equal(seen, events)) miss.reports ??= step
+    if (!equal(visits, expectedVisits)) miss.visits ??= step
+  })
+  yield* scan("one", "c1", [7, 9])
+  yield* scan("two", "c1", [7, 9])
+  yield* left.archive(7)
+  yield* scan("one", "c1", [7, 9], true)
+  yield* scan("one", "c2", [9])
+  yield* scan("two", "c2", [7, 9])
+  const initial = { ...miss }
+  // Same length again, now with opposite answers. A shared cache can't tell them apart.
+  yield* right.archive(9)
+  yield* scan("two", "c3", [7])
+  yield* scan("one", "c3", [9])
+  return { initial, extended: miss }
+})
 
-  yield* left.archive()
-  assert.deepEqual(yield* one.review("c1"), before.data)
-  assert.deepEqual(yield* one.events, [before])
-  assert.deepEqual(visits, [first, second])
-  const changed = event("c2", [9]), unchanged = event("c2", [7, 9])
-  assert.deepEqual(yield* one.review("c2"), changed.data)
-  assert.deepEqual(yield* one.events, [before, changed])
-  assert.deepEqual(yield* two.events, [before])
-  assert.deepEqual(visits, [first, second, first])
-  assert.deepEqual(yield* two.review("c2"), unchanged.data)
-  assert.deepEqual(yield* two.events, [before, unchanged])
-  assert.deepEqual(yield* one.events, [before, changed])
-  assert.deepEqual(visits, [first, second, first, second])
-})))
+for (const first of ["A", "B"] as const) {
+  test(`two live readers, ${first} first`, async () => {
+    assert.deepEqual(await run(compare(first, (a, b) => [a, b])), { initial: {}, extended: {} })
+  })
+  for (const { name, bind, initial, extended } of controls) {
+    test(`${name}, ${first} first`, async () => {
+      assert.deepEqual(await run(compare(first, bind)), { initial, extended })
+    })
+  }
+}
 
 test("an independent map reader works without a Notes client", () => run(Effect.gen(function* () {
   const files = new Map(texts.map((text, index) => [index + 7, text]))
