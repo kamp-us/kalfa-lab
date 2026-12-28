@@ -22,9 +22,14 @@ function typeChecks(active: Reader, text: Effect.Effect<string>) {
 type Start =
   | { role: null, make: () => ReturnType<typeof using> }
   | { role: string, make: typeof using }
-const fits = (role: string | null, supplied: string[]) => role === null
-  ? supplied.length === 0
-  : supplied.length === 1 && supplied[0] === role
+type Choice = readonly [string, Reader]
+function prepare(entry: Start, choices: readonly Choice[]) {
+  if (entry.role === null) return choices.length === 0 ? entry.make : undefined
+  const [choice] = choices
+  if (choices.length !== 1 || !choice || choice[0] !== entry.role) return undefined
+  const reader = choice[1]
+  return () => entry.make(reader)
+}
 
 for (const role of ["book", "source"]) for (const variant of ["direct", "forwarded", "trial", "ignored"]) {
   test(`${role}: ${variant} versus a supplied reader`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -42,21 +47,26 @@ for (const role of ["book", "source"]) for (const variant of ["direct", "forward
     const ready: Start = { role: null, make: () => { calls.push("ready"); return using(local) } }
     // The exact same definition goes to both opens, so any answer based on it alone is identical.
     assert.deepEqual([needs.make.length, ready.make.length], [variant === "forwarded" ? 0 : 1, 0])
-    const inspect = (entry: Start) => {
-      if (variant === "trial" && entry.role === null) entry.make()
-      return entry.role
+    // Both launches must go through the same check. Preserve duplicate choices.
+    const choice: Choice = [role, selected]
+    const wrong: Choice = [role === "book" ? "source" : "book", local]
+    for (const invalid of [[wrong], [choice, wrong], [choice, choice]]) {
+      assert.equal(prepare(needs, invalid), undefined)
+      assert.equal(prepare(ready, invalid), undefined)
     }
-    const requested = inspect(needs), supplied = inspect(ready)
-    const choices = [[], [role], ["typo"], [role, "extra"], [role, role]]
-    assert.deepEqual(choices.map(names => fits(requested, names)), [false, true, false, false, false])
-    assert.deepEqual(choices.map(names => fits(supplied, names)), [true, false, false, false, false])
+    assert.equal(prepare(needs, []), undefined)
+    assert.equal(prepare(ready, [choice]), undefined)
+    assert.deepEqual([calls, visits], [[], []])
+    // A faulty inspector tries the factory. No read would reveal that it did.
+    if (variant === "trial") ready.make()
+    const makeA = prepare(needs, [choice]), makeB = prepare(ready, [])
+    assert(makeA && makeB)
     assert.deepEqual(visits, [])
-    assert.deepEqual(calls, variant === "trial" ? ["ready"] : [])
-    calls.length = 0
+    assert.deepEqual(calls.splice(0), variant === "trial" ? ["ready"] : [])
 
     const journal = () => memoryJournal({ fenced: true })
-    const a = yield* open(Brief, needs.make(selected), journal())
-    const b = yield* open(Brief, ready.make(), journal())
+    const a = yield* open(Brief, makeA(), journal())
+    const b = yield* open(Brief, makeB(), journal())
     assert.deepEqual(calls, ["needs", "ready"])
     assert.deepEqual(visits, [])
     const ask = Effect.fnUntraced(function* (job: typeof a, change: string, ids: number[], read: string[]) {
