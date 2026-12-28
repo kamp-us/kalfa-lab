@@ -135,14 +135,22 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
     })
     const start = [cart, login]
     yield* review("first", 7)
-    // Accepting one checked read must not enable anyone else's, even after a successful call.
-    const unrelated = inspect({ job: first, name: "guest", ...notebook(quarter, "E") })
-    assert.equal(unrelated.kind, "unknown")
-    assert.equal(yield* launch(unrelated), undefined)
-    assert.equal(yield* launch(newHolder), undefined)
-    assert.deepEqual(setups, [source, job])
-    assert.deepEqual(visits, [[source, start]])
-    assert.deepEqual(delivered, [start])
+    // After success, try the same alternatives on both jobs without opting in.
+    // The checked choice was second/@mine. Vary the job independently of the provider.
+    const guest = notebook(quarter, "E")
+    for (const mismatch of [swapped, other]) {
+      const target = mismatch.selection.job
+      const unknown = inspect({ job: target, name: "guest", ...guest })
+      const successor = inspect({ ...newHolder.selection, job: target })
+      assert.equal(unknown.kind, "unknown")
+      assert.equal(successor.kind, "unknown")
+      for (const attempt of [unknown, successor, mismatch]) {
+        assert.equal(yield* launch(attempt), undefined, attempt.message)
+        assert.deepEqual(setups, [source, job])
+        assert.deepEqual(visits, [[source, start]])
+        assert.deepEqual(delivered, [start])
+      }
+    }
     const bad = choice === "quarter"
     rows = bad ? [cart, { ...login, id: 8.25 }] : [cart]
     const seen = [[source, start], [source, bad ? [cart, { ...login, id: 8.25 }] : [cart]]]
