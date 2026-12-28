@@ -91,12 +91,16 @@ for (const cut of ["before", "after"]) for (const selected of [7, 8]) {
 
     const wrong = await run("replacement", [])
     const replacement = JSON.parse(wrong.lines[0]!).record.state.notebook
-    assert.notEqual(replacement, notebook)
+    assert.equal(typeof replacement, "string")
+    assert(replacement.length > 0 && replacement !== notebook)
+    const missing = wrong.lines.slice(0, prefix)
+    checkLog(missing, "dark", collision.plan)
     checkLog(wrong.lines, "dark", [...collision.plan, firstCall])
     assert.deepEqual(wrong.seen, [
       ["reader", "theme.txt"], ["ready", wrong.lines.slice(0, 6)], ["open", []], ...collision.prior,
+      ["beforeMissing", missing], ["missing", { error: pending }, collision.all, missing],
       ["handler", selected], ["collision", { target: { edit: first }, active: [collision.other] }],
-      ["beforeCollisionLookup", wrong.lines], ["unresolved", pending, [collision.other]],
+      ["beforeCollisionLookup", wrong.lines], ["unresolved", { error: pending }, [collision.other]],
     ])
     const found = await run("recover", next.lines)
     assert.deepEqual(found.seen, [

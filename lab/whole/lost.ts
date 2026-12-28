@@ -68,15 +68,13 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
       const prior = yield* archive(host.client("prior"), a.id)
       trace("prior", prior, yield* undo(host.client("prior undo"), prior.target))
     }
-    const action = archive(host.client("007"), note)
     if (!replacement) {
-      const pending = yield* Effect.flip(action)
+      const pending = yield* Effect.flip(archive(host.client("007"), note))
       assert.equal(pending._tag, "OutcomeUnknown")
       writeFileSync("pending", JSON.stringify({ note, pending }))
       trace("uncertain", pending)
       return
     }
-    trace("collision", yield* action)
   }
   if (phase === "second") {
     const [remaining] = yield* active
@@ -86,12 +84,19 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     trace("second", next)
     return
   }
-  // No journal access or target in this caller's input. Decode the saved uncertainty.
+  // Decode the first editor's saved uncertainty, without a target.
   const { pending, note } = Schema.decodeUnknownSync(Pending)(JSON.parse(readFileSync("pending", "utf8")))
   const lookup = host.recover(pending).operations.archive
   if (replacement) {
+    // Once the ID exists, even an accidental resubmission can look harmless.
+    const attempt = Effect.match(lookup({ id: note }), {
+      onSuccess: target => ({ target }), onFailure: error => ({ error }),
+    })
+    trace("beforeMissing", yield* records)
+    trace("missing", yield* attempt, yield* active, yield* records)
+    trace("collision", yield* archive(host.client("007"), note))
     trace("beforeCollisionLookup", yield* records)
-    trace("unresolved", yield* Effect.flip(lookup({ id: note })), yield* active)
+    trace("unresolved", yield* attempt, yield* active)
     return
   }
   if (phase === "recover") {
