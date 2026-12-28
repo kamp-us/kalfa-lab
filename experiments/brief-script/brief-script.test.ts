@@ -221,7 +221,14 @@ const exercise = Effect.fnUntraced(function* (first: Book, variant: Variant, ord
       entered,
       planned.map(({ alias }) => jobs[alias].provider),
     )
-    compare("reads", readFileSync(log, "utf8"), planned.map(({ alias }) => jobs[alias].book + "\n").join(""))
+    const reads = readFileSync(log, "utf8")
+    const books = planned.map(({ alias }) => jobs[alias].book)
+    compare("reads", reads, books.map(book => book + "\n").join(""))
+    if (variant === "wrong first read") {
+      // Don't give this control credit for a missing or additional read.
+      const actualPlan = books.map((book, i) => (i === 0 ? opposite(book) : book))
+      expect(reads).toBe(actualPlan.map(book => book + "\n").join(""))
+    }
   })
   const scan = Effect.fnUntraced(function* (alias: Alias, change: string, ids: number[]) {
     // Simulate a caller dispatching by launch position. Don't change the expected alias.
