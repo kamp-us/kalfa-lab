@@ -1,5 +1,7 @@
 # Which `@today` did I ask about?
 
+Follow-up: [Can one choice feed Brief and explain it to Deps?](choice.md)
+
 ```fabsh
 deps --process @today
 ```
