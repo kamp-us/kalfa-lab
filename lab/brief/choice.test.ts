@@ -1,0 +1,134 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { Program } from "@kalfa/program"
+import { open } from "@kalfa/program/lab"
+import { memoryJournal } from "@kampus/tea/mem"
+import { Effect, Schema } from "effect"
+import { Brief, type Reader, Rows, Unavailable, using } from "./Brief.ts"
+
+// Already resolved by the test. No parsing, registry or special meaning for `using`.
+const book = (id: Schema.Number) => Program.make("Book", {
+  args: {}, operations: {}, events: {},
+  outputs: { active: Schema.Array(Schema.Struct({ id, text: Schema.String })) },
+})
+const known = book(Schema.Int.check(Schema.isGreaterThan(0)))
+const rebuilt = book(Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)))
+const loose = book(Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 99 })))
+const quarter = book(Schema.Number.check(Schema.makeFilter(n => Schema.is(Schema.Int)(n) || n === 8.25)))
+
+type Selection = { readonly job: string, readonly name: string, readonly provider: ReturnType<typeof book> }
+function inspect(selection: Selection) {
+  const { job, name, provider } = selection
+  const path = `${job}.book ← @${name}.active`
+  const id = provider.outputs.active.value.fields.id
+  const required = Rows.value.fields.id
+  if (required.ast.checks?.every(check => id.ast.checks?.includes(check))) {
+    return { kind: "ready", selection, message: `${path}: integer IDs confirmed.` } as const
+  }
+  // One counterexample, never a compatibility proof. No notebook data is read.
+  if (Schema.is(id)(8.5) && !Schema.is(required)(8.5)) {
+    return { kind: "mismatch", selection,
+      message: `${path}: Brief needs integer IDs. This output allows 8.5. Choose another notebook.` } as const
+  }
+  return { kind: "unknown", selection,
+    message: `${path}: Can't verify integer IDs. Choose another notebook or check each read. A bad list will fail the review.` } as const
+}
+
+type Unknown = Extract<ReturnType<typeof inspect>, { kind: "unknown" }>
+const checkEach = (active: Reader): Reader => Effect.flatMap(active, rows =>
+  Schema.is(Rows)(rows) ? Effect.succeed(rows) : Effect.fail(new Unavailable()))
+const store = () => memoryJournal({ fenced: true })
+
+for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", "switch"] as const) {
+  test(`${first} initially selects @mine: ${choice}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const second = first === "one" ? "two" : "one"
+    const mine = choice === "quarter" ? quarter : rebuilt
+    const initial = inspect({ job: first, name: "mine", provider: mine })
+    const other = inspect({ job: second, name: "other", provider: loose })
+    assert(initial.kind === "unknown" && other.kind === "mismatch")
+    const reason = "Can't verify integer IDs. Choose another notebook or check each read. A bad list will fail the review."
+    const conflict = "Brief needs integer IDs. This output allows 8.5. Choose another notebook."
+    assert.equal(initial.message, `${first}.book ← @mine.active: ${reason}`)
+    assert.equal(other.message, `${second}.book ← @other.active: ${conflict}`)
+
+    const setups: string[] = [], visits: unknown[] = [], delivered: unknown[] = []
+    const journal = store()
+    const cart = { id: 7, text: "cart.ts" }, login = { id: 8, text: "login.ts" }
+    let rows = [cart, login]
+    const launch = Effect.fnUntraced(function* (decision: ReturnType<typeof inspect>, consent?: Unknown) {
+      if (decision.kind === "mismatch") return undefined
+      if (decision.kind === "unknown" && consent !== decision) return undefined
+      const { job, name, provider } = decision.selection
+      const host = yield* open(provider, () => {
+        setups.push(name)
+        const active = Effect.sync(() => {
+          visits.push([name, structuredClone(rows)])
+          return rows
+        })
+        return Effect.succeed({ operations: {}, outputs: { active } })
+      }, store())
+      const output = host.client().outputs.active
+      const reader = decision.kind === "unknown" ? checkEach(output) : output
+      return yield* open(Brief, env => {
+        setups.push(job)
+        return using(Effect.tap(reader, list => Effect.sync(() => { delivered.push(structuredClone(list)) })))(env)
+      }, journal)
+    })
+    assert.equal(yield* launch(initial), undefined)
+    assert.equal(yield* launch(other), undefined)
+    // Move @mine to the other job. The old answer to the prompt must not follow either name.
+    const moved = inspect({ ...initial.selection, job: second })
+    const swapped = inspect({ ...other.selection, job: first })
+    assert(moved.kind === "unknown" && swapped.kind === "mismatch")
+    assert.equal(moved.message, `${second}.book ← @mine.active: ${reason}`)
+    assert.equal(swapped.message, `${first}.book ← @other.active: ${conflict}`)
+    assert.equal(yield* launch(swapped, initial), undefined)
+    assert.equal(yield* launch(moved, initial), undefined)
+    assert.deepEqual([setups, visits, delivered], [[], [], []])
+
+    const replacement = inspect({ job: second, name: "personal", provider: known })
+    assert.equal(replacement.message, `${second}.book ← @personal.active: integer IDs confirmed.`)
+    const brief = choice === "switch" ? yield* launch(replacement) : yield* launch(moved, moved)
+    const source = choice === "switch" ? "personal" : "mine"
+    assert(brief)
+    assert.deepEqual([setups, visits, delivered], [[source, second], [], []])
+    const expected = new Map<string, unknown>()
+    const review = Effect.fnUntraced(function* (change: string, result: number | "refused") {
+      const input = { path: "cart.ts", change }
+      const call = brief.client(change).operations.review(input)
+      if (result === "refused") {
+        assert((yield* Effect.flip(call)) instanceof Unavailable)
+        expected.set(change, { _tag: "declined", reply: { _tag: "Unavailable" } })
+      } else {
+        const data = { ...input, ids: [result] }
+        assert.deepEqual(yield* call, data)
+        expected.set(change, [{ _tag: "event", name: "reported", data }])
+      }
+      assert.deepEqual(setups, [source, second])
+      const log = yield* Effect.promise(() => journal.read('["Brief","log"]', 0))
+      assert.equal(log._tag, "read")
+      const records = log.entries.map(e => JSON.parse(e.record).record)
+      const messages = records.filter(r => r._tag === "message")
+      assert.deepEqual(records.filter(r => r._tag === "applied").map(r => r.sourceId), messages.map(r => r.id))
+      const answers = messages.filter(r => r.msg._tag === "step_ok" || r.msg._tag === "step_err")
+      assert.deepEqual(answers.map(({ msg }) => [msg.cmd.id, msg.value?.events ?? msg.error]), [...expected])
+    })
+    const start = [cart, login]
+    yield* review("first", 7)
+    assert.deepEqual(visits, [[source, start]])
+    assert.deepEqual(delivered, [start])
+    const bad = choice === "quarter"
+    rows = bad ? [cart, { ...login, id: 8.25 }] : [cart]
+    const seen = [[source, start], [source, bad ? [cart, { ...login, id: 8.25 }] : [cart]]]
+    const received = bad ? [start] : [start, [cart]]
+    yield* review("second", bad ? "refused" : 7)
+    assert.deepEqual([visits, delivered], [seen, received])
+    rows = [{ id: 9, text: "cart.ts" }]
+    yield* review("second", bad ? "refused" : 7)
+    assert.deepEqual([visits, delivered], [seen, received])
+    yield* review("fresh", 9)
+    const final = [{ id: 9, text: "cart.ts" }]
+    assert.deepEqual(visits, [...seen, [source, final]])
+    assert.deepEqual(delivered, [...received, final])
+  })).pipe(Effect.timeout("6 seconds"))))
+}
