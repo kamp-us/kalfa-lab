@@ -40,6 +40,8 @@ Run the same six cases with 8 archived first. The remaining note is 7 and the ol
 
 The earlier reviewer asked us to read from one book and look up the answer on another. Recording both visits distinguishes that from a full copy. A fresh reviewer suggested trying an unnecessary read on repeat. The faulty caller reads before replay, yet receives the same reply and leaves the same Brief journal as the valid caller. Only the Notes output recorder catches it. The test checks exact visits at each step and all three applied reports. These observations belong to the test, not the Brief API.
 
+Review also exposed a hole in the [first passing version](https://github.com/kamp-us/kalfa-lab/blob/172d6fda2ad02faead934027cb487ce429b6cf86/lab/brief/replacement.test.ts#L132-L140). In a disposable copy we made Brief hold back the first event and emit both on the second request. The old test accepted it for `reopen after Archive 7`. The new one rejected the empty first event list. Check reports against each request immediately, not just the final list. This is a comparison of the replacement test alone, not a claim that all other checks missed it.
+
 Run `sh packages/program/run` or `sh check` from the Lab root. A passing control means the predicted mistake or miss was reproduced. This uses the existing single-writer Lab host, closed file journals, and no product checkout. No concurrent replacement or live room.
 
 ## What changes after this review?

@@ -74,10 +74,23 @@ for (const note of [7, 8]) for (const version of versions) {
       const active = Effect.flatten(Ref.get(current))
       const journal = memoryJournal({ fenced: true })
       const brief = yield* open(Brief, using(active), journal)
+      const history = Effect.promise(async () => {
+        const log = await journal.read('["Brief","log"]', 0)
+        assert.equal(log._tag, "read")
+        return log.entries.map(e => e.record)
+      })
+      const expected = new Map<string, unknown>()
       const review = (change: string, ids: number[]) => Effect.gen(function* () {
         const input = { path: "cart.ts", change }
-        const reply = yield* brief.client(change).operations.review(input)
-        assert.deepEqual(reply, { ...input, ids })
+        const data = { ...input, ids }
+        assert.deepEqual(yield* brief.client(change).operations.review(input), data)
+        expected.set(change, [{ _tag: "event", name: "reported", data }])
+        const rows = (yield* history).map(line => JSON.parse(line).record)
+        const messages = rows.filter(row => row._tag === "message")
+        const applied = rows.filter(row => row._tag === "applied")
+        assert.deepEqual(applied.map(row => row.sourceId), messages.map(row => row.id))
+        const answers = messages.filter(row => row.msg._tag === "step_ok")
+        assert.deepEqual(answers.map(({ msg }) => [msg.cmd.id, msg.value.events]), [...expected])
       })
       let original = "a/book"
       yield* Effect.scoped(Effect.gen(function* () {
@@ -114,11 +127,6 @@ for (const note of [7, 8]) for (const version of versions) {
       assert.deepEqual(yield* editor.outputs.active, [])
       checkVisits(`archive ${original}`, `read ${original}`)
 
-      const history = Effect.promise(async () => {
-        const log = await journal.read('["Brief","log"]', 0)
-        assert.equal(log._tag, "read")
-        return log.entries.map(e => e.record)
-      })
       const before = yield* history
       // A faulty caller reads again before requesting the same stored report.
       if (version === "reread") yield* active
@@ -129,15 +137,6 @@ for (const note of [7, 8]) for (const version of versions) {
       yield* review("third", last)
       checkVisits(`read ${selected}`)
       yield* checkLookup
-      const rows = (yield* history).map(line => JSON.parse(line).record)
-      const messages = rows.filter(row => row._tag === "message")
-      assert.deepEqual(rows.filter(row => row._tag === "applied").map(row => row.sourceId), messages.map(row => row.id))
-      const report = (change: string, ids: number[]) => ({
-        _tag: "event", name: "reported", data: { path: "cart.ts", change, ids },
-      })
-      assert.deepEqual(messages.flatMap(row => row.msg.value?.events ?? []), [
-        report("first", [remaining]), report("second", [remaining]), report("third", last),
-      ])
     })).pipe(
       Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => "dark"),
       Effect.timeout("10 seconds"),
