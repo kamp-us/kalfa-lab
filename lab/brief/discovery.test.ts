@@ -50,7 +50,8 @@ for (const role of ["book", "source"]) for (const variant of ["direct", "forward
     // Both launches must go through the same check. Preserve duplicate choices.
     const choice: Choice = [role, selected]
     const wrong: Choice = [role === "book" ? "source" : "book", local]
-    for (const invalid of [[wrong], [choice, wrong], [choice, choice]]) {
+    const renamed: Choice = [wrong[0], selected]
+    for (const invalid of [[renamed], [wrong], [choice, wrong], [wrong, choice], [choice, choice]]) {
       assert.equal(prepare(needs, invalid), undefined)
       assert.equal(prepare(ready, invalid), undefined)
     }
