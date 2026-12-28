@@ -13,14 +13,21 @@ const reversed = [two, one]
 // Expected observations are supplied by the caller, not computed from a policy or schema.
 const ask = (job: Job) => ["ask", job, "@mine"]
 const skipped = (job: Job, why: "needs answer" | "declined" | "mismatch") => ["decision", job, why]
-function ran(job: Job, later: 9 | "empty" | "refused", first: boolean, mode = "checked") {
+function ran(job: Job, later: 9 | "empty" | "refused" | "repaired", first: boolean, mode = "checked") {
   const cart = { id: 7, text: "cart.ts" }, next = { id: 9, text: "cart.ts" }
   const firstReply = { change: "initial", path: "cart.ts", ids: [7] }
-  const firstAnswer = ["initial", [{ _tag: "event", name: "reported", data: firstReply }]]
-  const events: unknown[] = [
-    ["decision", job, mode], ...(first ? [["setup", "@mine"]] : []), ["setup", job],
-    ["read", [cart]], ["deliver", job, [cart]], ["reply", job, firstReply], ["applied", job, [firstAnswer]],
-  ]
+  const firstAnswer = later === "repaired"
+    ? ["initial", { _tag: "declined", reply: { _tag: "Unavailable" } }]
+    : ["initial", [{ _tag: "event", name: "reported", data: firstReply }]]
+  const events: unknown[] = [["decision", job, mode]]
+  if (first) events.push(["setup", "@mine"])
+  events.push(["setup", job])
+  if (later === "repaired") {
+    events.push(["read", [cart, { id: 8.25, text: "login.ts" }]], ["refused", job, "initial"])
+  } else {
+    events.push(["read", [cart]], ["deliver", job, [cart]], ["reply", job, firstReply])
+  }
+  events.push(["applied", job, [firstAnswer]])
   if (later === "refused") return [...events,
     ["read", [next, { id: 8.25, text: "login.ts" }]], ["refused", job, "later"],
     ["applied", job, [firstAnswer, ["later", { _tag: "declined", reply: { _tag: "Unavailable" } }]]],
@@ -77,4 +84,6 @@ test("the instruction survives, not yesterday's verdict about @mine", () => {
     1, ["two: needs answer", "one: review refused"], skipped("two", "needs answer"), ...ran("one", "refused", true))
   replay({ ...today, offer: "quarter", change: "fraction" },
     1, ["one: review refused", "two: review refused"], ...ran("one", "refused", true), ask("two"), ...ran("two", "refused", false))
+  replay({ ...today, offer: "quarter", change: "repaired" },
+    1, ["one: review refused", "two: review refused"], ...ran("one", "repaired", true), ask("two"), ...ran("two", "repaired", false))
 })

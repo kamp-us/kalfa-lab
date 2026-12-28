@@ -12,7 +12,7 @@ export type Run = {
   lines: readonly Line[]
   answers: Partial<Record<Job, "yes" | "no">> | null
   offer: "rebuilt" | "quarter" | "mismatch" | "integer"
-  change: "empty" | "fraction" | "updated"
+  change: "empty" | "fraction" | "updated" | "repaired"
 }
 const run: Run = JSON.parse(readFileSync(0, "utf8"))
 const ids = {
@@ -74,6 +74,7 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     }, journal)
     // Give each job the same two changes, even when the first job was skipped.
     rows = [{ id: 7, text: "cart.ts" }]
+    if (run.change === "repaired") rows.push({ id: 8.25, text: "login.ts" })
     let complete = true
     for (const change of ["initial", "later"]) {
       if (change === "later") {
