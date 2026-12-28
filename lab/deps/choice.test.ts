@@ -14,13 +14,16 @@ const Book = Program.make("Book", {
 const store = () => memoryJournal({ fenced: true })
 const base: Choice = { role: "book", actor: "mine", output: "active" }
 const scenarios = [
-  // Each row changes only one thing. The expected reader is independent of the directory.
+  // First vary one thing, then cross names and holders with the alternate output.
   ["unchanged", {}, "A.active", "book ← @mine.active"],
   ["replacement", {}, "B.active", "book ← @mine.active"],
   ["alias", { actor: "desk" }, "A.active", "book ← @desk.active"],
   ["other", { actor: "other" }, "B.active", "book ← @other.active"],
   ["role", { role: "source" }, "A.active", "source ← @mine.active"],
   ["output", { output: "visible" }, "A.visible", "book ← @mine.visible"],
+  ["new visible", { output: "visible" }, "B.visible", "book ← @mine.visible"],
+  ["other visible", { actor: "other", output: "visible" }, "B.visible", "book ← @other.visible"],
+  ["alias visible", { actor: "desk", output: "visible" }, "A.visible", "book ← @desk.visible"],
 ] as const
 
 for (const [name, edit, source, link] of scenarios) for (const reverse of [false, true]) {
@@ -31,7 +34,7 @@ for (const [name, edit, source, link] of scenarios) for (const reverse of [false
       const ids = new Map<string, number>()
       const output = (label: string) => Effect.sync(() => {
         trace.push(`read ${label}`)
-        return [{ id: ids.get(label) ?? 7, text: "cart.ts" }]
+        return [{ id: ids.get(label) ?? 7, text: "cart.ts" }, { id: 3, text: "also cart.ts" }]
       })
       const start = Effect.fnUntraced(function* (label: string) {
         const setup = Book.implement(() => Effect.succeed({ operations: {}, outputs: {
@@ -62,25 +65,26 @@ for (const [name, edit, source, link] of scenarios) for (const reverse of [false
       const draft = { ...base }
       const first = yield* launch(draft, "first")
       check("resolve mine")
-      if (name === "replacement") directory.set("mine", b)
+      if (name === "replacement" || name === "new visible") directory.set("mine", b)
       Object.assign(draft, edit)
       const second = yield* launch(draft, "second")
       check(`resolve ${draft.actor}`)
       unknown()
       // Reuse the caller's object for an unrelated draft after both launches.
       Object.assign(draft, { role: "unused", actor: "missing", output: "visible" })
-      const inspect = Effect.fnUntraced(function* (denyFirst = false) {
+      const inspect = Effect.fnUntraced(function* (denyFirst = false, denySecond = false) {
         first.permit(!denyFirst)
+        second.permit(!denySecond)
         assert.deepEqual(yield* first.current, denyFirst ? { _tag: "denied" }
           : { _tag: "listed", links: ["book ← @mine.active"] })
         check("check first")
-        assert.deepEqual(yield* second.current, { _tag: "listed", links: [link] })
+        assert.deepEqual(yield* second.current, denySecond ? { _tag: "denied" } : { _tag: "listed", links: [link] })
         check("check second")
       })
       yield* inspect()
       const review = Effect.fnUntraced(function* (job: typeof first, change: string, visit: string | null, id: number) {
         const input = { path: "cart.ts", change }
-        const data = { ...input, ids: [id] }
+        const data = { ...input, ids: [id, 3] }
         assert.deepEqual(yield* job.brief.client(change).operations.review(input), data)
         check(...(visit === null ? [] : [`read ${visit}`]))
         job.answers.set(change, [{ _tag: "event", name: "reported", data }])
@@ -99,13 +103,17 @@ for (const [name, edit, source, link] of scenarios) for (const reverse of [false
       const order = reverse ? [...jobs].reverse() : jobs
       for (const [job, visit] of order) yield* review(job, "one", visit, 7)
       ids.set("A.active", 9)
-      yield* inspect(true)
+      yield* inspect(true, false)
+      yield* inspect(true, true)
+      yield* inspect(false, true)
       for (const [job] of order) yield* review(job, "one", null, 7)
       for (const [job, visit] of order) yield* review(job, "two", visit, visit === "A.active" ? 9 : 7)
       ids.set("B.active", 11)
       ids.set("A.visible", 13)
+      ids.set("B.visible", 15)
+      const expected = { "A.active": 9, "B.active": 11, "A.visible": 13, "B.visible": 15 }
       for (const [job, visit] of [...order].reverse()) {
-        yield* review(job, "three", visit, visit === "A.active" ? 9 : visit === "B.active" ? 11 : 13)
+        yield* review(job, "three", visit, expected[visit])
       }
     }))))
 }
