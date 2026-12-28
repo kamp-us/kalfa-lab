@@ -10,7 +10,7 @@ import { Deps, DepsAt, inspect, inspectAt, Ref, type Facts, type Input } from ".
 const store = () => memoryJournal({ fenced: true })
 const listed = (...links: string[]) => ({ _tag: "listed", links })
 const denied = { _tag: "denied" }, missing = { _tag: "missing" }
-const changes = ["same", "different", "local", "deny original", "deny successor", "forget original"] as const
+const changes = ["same", "different", "renamed", "local", "deny original", "deny successor", "forget original"] as const
 
 // The packed host can't pass args. Supply them explicitly in a test-only setup.
 const adapt = (process: Ref, read: (ref: Ref) => Effect.Effect<Facts>) => {
@@ -63,9 +63,9 @@ for (const route of ["argument", "read"] as const) {
 for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]) for (const change of changes) {
   test(`${keep}: ${first} held, ${change}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const trace: string[] = []
-    const start = Effect.fnUntraced(function* (id: string, actor: "mine" | "other" | "local") {
-      const input: Input = actor === "local" ? { role: "book", from: "local" }
-        : { role: "book", from: { actor, output: "active" } }
+    const start = Effect.fnUntraced(function* (id: string, actor: "mine" | "other" | "local", role: string) {
+      const input: Input = actor === "local" ? { role, from: "local" }
+        : { role, from: { actor, output: "active" } }
       const reader = Effect.sync(() => {
         trace.push(`notebook ${id} ${actor}`)
         return [{ id: 7, text: "cart.ts" }]
@@ -84,8 +84,9 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
         forget: () => { inputs = undefined } }
     })
     const alternative = change === "different" ? "other" : change === "local" ? "local" : "mine"
-    const a = yield* start("A", first === "A" ? "mine" : alternative)
-    const b = yield* start("B", first === "B" ? "mine" : alternative)
+    const role = change === "renamed" ? "source" : "book"
+    const a = yield* start("A", first === "A" ? "mine" : alternative, first === "A" ? "book" : role)
+    const b = yield* start("B", first === "B" ? "mine" : alternative, first === "B" ? "book" : role)
     const [original, next] = first === "A" ? [a, b] : [b, a]
     const second = first === "A" ? "B" : "A"
     const launches = new Map([[a.ref, a.read], [b.ref, b.read]])
@@ -113,8 +114,9 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
 
     const fresh = (yield* open(Deps, select(Effect.void), store())).client().outputs.current
     check("resolve today")
-    const other = change === "different" ? listed("book ← @other.active")
-      : change === "local" ? listed() : change === "deny successor" ? denied : mine
+    const nextLinks = change === "different" ? listed("book ← @other.active")
+      : change === "renamed" ? listed("source ← @mine.active") : change === "local" ? listed() : mine
+    const other = change === "deny successor" ? denied : nextLinks
     assert.deepEqual(yield* fresh, other)
     check(...visits(second, change === "deny successor"))
     // A second selection cannot overwrite the earlier one. Recheck access on each read.
@@ -131,6 +133,16 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
     check(`check ${first}`, `facts ${first}`)
     assert.deepEqual(yield* fresh, other)
     check(...visits(second, change === "deny successor"))
+    // The current holder can also lose access or facts, even when the name stays put.
+    next.deny()
+    assert.deepEqual(yield* fresh, denied)
+    check(`check ${second}`)
+    next.allow()
+    assert.deepEqual(yield* fresh, nextLinks)
+    check(`check ${second}`, `facts ${second}`)
+    next.forget()
+    assert.deepEqual(yield* fresh, missing)
+    check(`check ${second}`, `facts ${second}`)
     // Prove both notebook recorders work, after all inspections.
     for (const [instance, id, book] of [[original, first, "mine"], [next, second, alternative]] as const) {
       const scan = { path: "cart.ts", change: "c1" }

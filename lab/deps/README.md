@@ -24,3 +24,40 @@ deps with { process: @today }
 ```
 
 Like a file handed to `grep`, the job might be the subject, not a provider. Can the author inspect a job that supplies no operations or outputs? Prediction: the declared argument will type-check but the packed Lab host will reject a nonempty `args` map. Try a test-only caller that supplies the typed argument to setup. Compare it with supplying just the chosen read. Neither path should need cooperation from the target. Change access or lose facts after a successful read too. If both paths work, that doesn't decide which belongs in the language.
+
+## What the author writes
+
+The [two Deps definitions](Deps.ts) share the same output code. The only difference is what the author needs to obtain the facts:
+
+```ts
+Deps.implement(() => handlers(read))
+DepsAt.implement(({ args }) => handlers(read(args.process)))
+```
+
+The first read already knows its target. The second takes an argument and needs a separate function able to read a selected target. The author gets neither a Brief client nor an answer prepared for `deps`. Deps turns the launch inputs into its own list, leaving out local inputs. `Quiet`, a Program with no operations or outputs, needed no changes. The fixture held a record for it; there was no `Quiet.inspect` call.
+
+**Only the first definition opens directly.** A plain name fails the argument type check (`TS2345` without the expected-error comment). A test UUID with a TypeScript brand, a label distinguishing its type from ordinary strings, works in setup. But [the packed host](../../packages/program/src/lab.ts) refuses the actual argument declaration with `Only argument-free programs in this lab`. The [test adapter](instance.test.ts) explicitly supplies the argument to that setup inside the argument-free definition. Nothing changed in the package's public API or runtime. Neither spelling above runs in a Lab shell.
+
+## What happened while the read waited
+
+Start two [Brief](../brief/Brief.ts) instances with separate journals. The fixture assigns each a reference and records how it supplied the reader. It does not derive a connection by inspecting JavaScript. Hold one Deps read, move `today` to the other instance, then release the read. Both instances remain open. Try a fresh selection, then the old selection again.
+
+| Change | Held read | Fresh selection | Held again |
+| --- | --- | --- | --- |
+| Same link on both | `book ← @mine.active` | `book ← @mine.active` | original |
+| Different notebook | original | `book ← @other.active` | original |
+| Different role | original | `source ← @mine.active` | original |
+| Local reader | original | `[]` | original |
+| Original reader loses access | denied | original link on successor | denied |
+| Successor reader loses access | original | denied | original |
+| Original facts lost | missing | original link on successor | missing |
+
+Here “original” means the original launch's link. In both routes and both assignments, the fixture observed permission checks on the original, the successor, then the original. A denied check didn't reach the facts. A missing record never became `[]`. Later reads lost and regained access separately on both targets. Inspections never ran the notebook reader. A review on each Brief afterward confirmed the two reader recorders worked.
+
+## What changes after this review?
+
+An independent challenge suggested making a fresh selection overwrite a held one. That failed on the second held read. Looking up the current name at read time also failed, even when all the text matched. Taking an early snapshot or resolving the name a second time failed the observation checks. Returning copies of the inputs passed all 31 cases.
+
+The builder found two mistakes that passed the [first 27 cases](https://github.com/kamp-us/kalfa-lab/blob/51b238d6d8e3930612887e1ce61b1ec5903b53b4/lab/deps/instance.test.ts). Caching access only for the current name holder escaped because only the old holder lost access after a read. Printing `book` for every role escaped because we only changed the actor. After varying both, the cache failed all 28 held histories and the fixed label failed the four renamed cases. These are disposable mistakes, not product bugs.
+
+Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12. Phase 2, step 2 of 9. Keep the selected subject separate from the ability to inspect it. Drop the second name lookup. A reference is not permission. The fixture supplies a trusted in-memory record, a simulated reader check and an ordinary function. It doesn't prove actual room access, identity across restart, behavior after termination, or discovery of links by an installed third-party Program. Whether a caller should use an argument or `with` remains open.
