@@ -90,6 +90,7 @@ for (const [name, outcome] of cases) {
       const input = { change, path: "cart.ts" }
       const data = { ...input, ids: matches }
       assert.deepEqual(yield* brief.client(change).operations.review(input), data)
+      assert.deepEqual(setup, ["Book", "Brief"])
       assert.deepEqual(reads, visits)
       assert.deepEqual(delivered, visits)
       expected.set(change, [{ _tag: "event", name: "reported", data }])
