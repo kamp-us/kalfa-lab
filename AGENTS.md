@@ -24,6 +24,14 @@ Use the [lab loop](lab/README.md) on each behavior change. Start with one real p
 
 Close the PR description with the result, the smallest case worth keeping, what to discard and the next change it informs. Give the builder a normal regression test for confirmed behavior. Keep generators, scoring and speculative APIs in `lab/`. Never weaken an agreed check to land a fix. Review a change in intent separately. Ask `@cansirin` tea-specific questions on the relevant PR as the lab agent.
 
+## Own the gaps in the check
+
+The builder owns follow-up. Don't wait for Umut or a reviewer to point out the next case. Within the agreed scope, reproduce misses, fix the check and improve the review process yourself. A change to the promise, a merge or work outside that scope still needs approval.
+
+- Before testing, list what can change independently and what the caller should observe. Hold one thing fixed while changing another. Repeat after success as well as refusal. For example, after one notebook choice, try the same notebook on a different job **and** a different notebook on the same job.
+- After a miss, name the mistaken rule that passed. Predict and try a different mistake that could pass for the same reason. Keep a valid alternative at the same budget. Check the outcome immediately. Record what escaped, what now catches it and what remains untested. A replay of the reported bug alone isn't enough.
+- Before recommending a merge and again before merging, check the current head, PR conversation, reviews and inline threads on GitHub. Follow up on new feedback yourself. If it changes the evidence, withdraw the recommendation, fix and recheck, then bring back the revised result. Don't treat silence as approval.
+
 ## Use the last review before the next one
 
 Before each experiment, look for the closest original trial in Chief 2's earlier `lab/findings` work as well as this Lab. Read the relevant test or trace, not only a summary. Record what it already answered, what remains open and what changed in the new check. Include that comparison on the merge card. Distinguish reading a record from rerunning it. If there is no match or the source is unavailable, say so.
