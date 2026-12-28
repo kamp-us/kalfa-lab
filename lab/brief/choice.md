@@ -32,11 +32,12 @@ An independent reviewer suggested swapping the providers between jobs. The test 
 
 | Correction | First → second → repeat after repair → fresh |
 | --- | --- |
-| Choose `@personal` for `one` | `[7] → [7] → [7] → [9]` |
+| Replace the mismatch on `one` with `@personal` | `[7] → [7] → [7] → [9]` |
+| Replace the unknown on `two` with `@personal` | `[7] → [7] → [7] → [9]` |
 | Choose checks for `two` with the independently built integer reader | `[7] → [7] → [7] → [9]` |
 | Choose checks for `two` with the reader that returns `8.25` | `[7] → refused → refused → [9]` |
 
-Run all three again with the job names exchanged. The fractional ID is on an unrelated row. A refused review returns `Unavailable`, delivers no list to Brief and emits no report. Repeating that request after repair doesn't read again. Every successful launch gets four calls and three reads. Setup and provider observations come from the actual implementations, not the printed names. These test books share a controlled list of inputs. This isn't a test of independent storage.
+Run all four again with the job names exchanged. The fractional ID is on an unrelated row. A refused review returns `Unavailable`, delivers no list to Brief and emits no report. Repeating that request after repair doesn't read again. Every successful launch gets four calls and three reads. Setup and provider observations come from the actual implementations, not the printed names. These test books share a controlled list of inputs. This isn't a test of independent storage.
 
 The test accepts an explicit choice only for the exact question it just presented. It uses the same in-memory object, so rebuilding even an unchanged question requires a new choice. That's deliberately conservative, not a proposed identity or persistence mechanism. The two jobs are checked separately, not started as an atomic script. No terminal, parser, shared room, installation or user study.
 
@@ -45,5 +46,7 @@ The test accepts an explicit choice only for the exact question it just presente
 The [first six cases](https://github.com/kamp-us/kalfa-lab/blob/2c6241c93aa8cbd196d7f5f9d6c19f4dc42536bd/lab/brief/choice.test.ts) caught reusing a choice by notebook name but all passed when we reused it by job name. Why? After swapping, that job had a known mismatch. It couldn't start anyway.
 
 Keep the same job, same `@mine` label and same message, but substitute another reader. Now the job-only shortcut failed all six. So did matching only the message or the provider name. In another disposable copy we printed `@personal` but started the previous provider. Both switch cases failed on the actual setup before any list was read.
+
+An independent code reviewer caught a second gap. The [revised six cases](https://github.com/kamp-us/kalfa-lab/blob/629796f874faceac1c3497315902a7b33b8db1f2/lab/brief/choice.test.ts#L87-L112) tried stale choices only before a successful launch. We deliberately let one accepted check enable all future unknown selections. All six passed. Now try an unrelated unknown after the first successful review, without opting in. The shortcut started another job in all four checked histories. Both switch options still worked in either order. The final test also checks setup, reads and deliveries immediately after the refused attempts.
 
 Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12. Phase 2, step 2 of 9. Keep the two reasons separate and try every offered correction. Drop the generic message and any assumption that the words identify a selection. The caller decision is still open: should an unknown match offer a checked read at all? No new flag, syntax or API.

@@ -42,7 +42,7 @@ const checkEach = (active: Reader): Reader => Effect.flatMap(active, rows =>
   Schema.is(Rows)(rows) ? Effect.succeed(rows) : Effect.fail(new Unavailable()))
 const store = () => memoryJournal({ fenced: true })
 
-for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", "switch"] as const) {
+for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", "switch", "switch unknown"] as const) {
   test(`${first} initially selects @mine: ${choice}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const second = first === "one" ? "two" : "one"
     const setups: string[] = [], visits: unknown[] = [], delivered: unknown[] = []
@@ -100,15 +100,16 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
     const newHolder = inspect({ job: first, name: "mine", ...notebook(rebuilt, "D") })
     assert.equal(newHolder.message, initial.message)
     assert.equal(yield* launch(newHolder, initial), undefined)
-    // Correct the mismatch on the first job, or accept fresh checks on the second.
-    const replacement = inspect({ job: first, name: "personal", ...personal })
+    // Either message offers a switch. Only the unknown offers a check on each read.
+    const job = choice === "switch" ? first : second
+    const switching = choice === "switch" || choice === "switch unknown"
+    const replacement = inspect({ job, name: "personal", ...personal })
     assert.equal(yield* launch(replacement, initial), undefined)
     assert.deepEqual([setups, visits, delivered], [[], [], []])
 
-    assert.equal(replacement.message, `${first}.book ← @personal.active: integer IDs confirmed.`)
-    const brief = choice === "switch" ? yield* launch(replacement) : yield* launch(moved, moved)
-    const source = choice === "switch" ? "B" : "A"
-    const job = choice === "switch" ? first : second
+    assert.equal(replacement.message, `${job}.book ← @personal.active: integer IDs confirmed.`)
+    const brief = switching ? yield* launch(replacement) : yield* launch(moved, moved)
+    const source = switching ? "B" : "A"
     assert(brief)
     assert.deepEqual([setups, visits, delivered], [[source, job], [], []])
     const expected = new Map<string, unknown>()
@@ -134,6 +135,12 @@ for (const first of ["one", "two"]) for (const choice of ["rebuilt", "quarter", 
     })
     const start = [cart, login]
     yield* review("first", 7)
+    // Accepting one checked read must not enable anyone else's, even after a successful call.
+    const unrelated = inspect({ job: first, name: "guest", ...notebook(quarter, "E") })
+    assert.equal(unrelated.kind, "unknown")
+    assert.equal(yield* launch(unrelated), undefined)
+    assert.equal(yield* launch(newHolder), undefined)
+    assert.deepEqual(setups, [source, job])
     assert.deepEqual(visits, [[source, start]])
     assert.deepEqual(delivered, [start])
     const bad = choice === "quarter"
