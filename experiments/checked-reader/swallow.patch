@@ -1,0 +1,7 @@
+--- a/experiments/checked-reader/Reader.ts
++++ b/experiments/checked-reader/Reader.ts
+@@ -33,3 +33,3 @@
+   if (!allows(path)) return yield* new ReadDenied({ path })
+-  return yield* observed(path)
++  return yield* observed(path).pipe(Effect.catchTag("NoTheme", () => Effect.succeed("dark" as const)))
+ })

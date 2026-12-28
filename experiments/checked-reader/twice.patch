@@ -1,0 +1,6 @@
+--- a/experiments/checked-reader/Reader.ts
++++ b/experiments/checked-reader/Reader.ts
+@@ -33,2 +33,3 @@
+   if (!allows(path)) return yield* new ReadDenied({ path })
++  yield* observed(path)
+   return yield* observed(path)

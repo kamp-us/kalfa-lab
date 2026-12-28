@@ -1,0 +1,15 @@
+--- a/experiments/checked-reader/Reader.ts
++++ b/experiments/checked-reader/Reader.ts
+@@ -11,4 +11,6 @@
+ const ReadTheme = Tool.make("ReadTheme", {
+-  parameters: Schema.Struct({ path: Schema.String }), success: Theme, error: NoTheme,
++  parameters: Schema.Struct({ path: Schema.String }), success: Theme, error: Schema.Union([NoTheme, ReadDenied]),
+   execute: Effect.fn(function* ({ path }: { readonly path: string }) {
++    const allows = yield* CanRead
++    if (!allows(path)) return yield* new ReadDenied({ path })
+     const load = yield* Load
+@@ -31,4 +33,2 @@
+ export const read = Effect.fn(function* (path: string) {
+-  const allows = yield* CanRead
+-  if (!allows(path)) return yield* new ReadDenied({ path })
+   return yield* observed(path)
