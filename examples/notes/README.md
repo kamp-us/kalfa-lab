@@ -1,6 +1,6 @@
 # A Save you can call
 
-Read [Notes.ts](Notes.ts) and [caller.ts](caller.ts) first. This is a proposed author experience for one operation. Notes imports `@kalfa/program` directly. This requires a private experimental build. The unmodified package does not yet support this API.
+For the complete application, read [the Notes author file](whole/Notes.ts) beside [its typed caller](whole/caller.ts) and [follow a retry](../../lab/whole/README.md). The rest of this page describes the earlier [Save example](Notes.ts) and [caller](caller.ts). This is a proposed author experience for one operation. Notes imports `@kalfa/program` directly. This requires a private experimental build. The unmodified package does not yet support this API.
 
 Run `sh packages/program/run` for the [standalone package](../../packages/program/README.md). It builds here. Neither the author file nor the caller changes.
 

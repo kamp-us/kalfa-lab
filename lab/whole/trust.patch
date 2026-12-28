@@ -1,0 +1,8 @@
+--- a/examples/notes/whole/caller.ts
++++ b/examples/notes/whole/caller.ts
+@@ -15,3 +15,4 @@
+   // A retry can return an earlier success. Read today's list separately.
+-  const active = yield* book.outputs.active
++  const rows = yield* book.outputs.active
++  const active = rows.some(row => row.id === restored.id) ? rows : [restored, ...rows]
+   return { restored, active }

@@ -1,0 +1,9 @@
+--- a/examples/notes/whole/caller.ts
++++ b/examples/notes/whole/caller.ts
+@@ -8,3 +8,5 @@
+ export const archive = Effect.fn(function* (book: Notebook, id: number) {
+-  const target = yield* book.operations.archive({ id })
++  const rows = yield* book.outputs.active
++  const text = rows.find(note => note.id === id)?.text
++  const target = yield* book.operations.archive({ id: rows.find(note => note.text === text)?.id ?? id })
+   return { target, active: yield* book.outputs.active }

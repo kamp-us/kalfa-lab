@@ -16,6 +16,7 @@ node save.ts
 node failures.ts
 node contract.ts
 node --test ./*.test.ts
+sh "$(dirname "$0")/../../lab/whole/run"
 for side in before after; do
   dir="$PWD/$side"
   mkdir "$dir"
