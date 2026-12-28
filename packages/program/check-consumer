@@ -18,6 +18,7 @@ node contract.ts
 node --test ./*.test.ts
 sh "$(dirname "$0")/../../lab/whole/run"
 sh "$(dirname "$0")/../../lab/brief/run"
+sh "$(dirname "$0")/../../lab/deps/run"
 for side in before after; do
   dir="$PWD/$side"
   mkdir "$dir"

@@ -1,7 +1,7 @@
 import { Program } from "@kalfa/program"
 import { Effect, Schema } from "effect"
 
-// Test only. The caller supplies a read, not a Program client or a finished answer.
+// Test only. Neither author receives the target's client or a finished answer.
 export type Input =
   | { role: string, from: { actor: string, output: string } }
   | { role: string, from: "local" }
@@ -12,11 +12,8 @@ const Answer = Schema.Union([
   Schema.TaggedStruct("denied", {}),
   Schema.TaggedStruct("missing", {}),
 ])
-export const Deps = Program.make("Deps", {
-  args: {}, operations: {}, outputs: { current: Answer }, events: {},
-})
-
-export const inspect = (read: Effect.Effect<Facts>) => Deps.implement(() => Effect.succeed({
+const spec = { operations: {}, outputs: { current: Answer }, events: {} }
+const handlers = (read: Effect.Effect<Facts>) => Effect.succeed({
   operations: {}, outputs: {
     current: Effect.map(read, (facts): typeof Answer.Type => {
       if (facts.kind === "denied") return { _tag: "denied" }
@@ -26,4 +23,15 @@ export const inspect = (read: Effect.Effect<Facts>) => Deps.implement(() => Effe
       return { _tag: "listed", links }
     }),
   },
-}))
+})
+
+// The caller supplies a read already tied to one launch.
+export const Deps = Program.make("Deps", { ...spec, args: {} })
+export const inspect = (read: Effect.Effect<Facts>) => Deps.implement(() => handlers(read))
+
+// Or the author receives the subject separately from the ability to inspect it.
+export const Ref = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("Launch"))
+export type Ref = typeof Ref.Type
+export const DepsAt = Program.make("Deps", { ...spec, args: { process: Ref } })
+export const inspectAt = (read: (target: Ref) => Effect.Effect<Facts>) =>
+  DepsAt.implement(({ args }) => handlers(read(args.process)))

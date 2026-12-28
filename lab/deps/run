@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run in the packed consumer after the Brief example.
+set -eu
+mkdir -p lab/deps
+cp "$(dirname "$0")/"*.ts lab/deps/
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/deps/*.ts
+node --test lab/deps/*.test.ts
