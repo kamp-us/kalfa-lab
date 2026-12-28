@@ -25,6 +25,7 @@ const Mine = Program.make("Mine", {
   args: {}, operations: {}, events: {},
   outputs: { active: Schema.Array(Schema.Struct({ id: ids[run.offer], text: Schema.String })) },
 })
+const outcomes: string[] = []
 const trace: unknown[] = []
 const record = (...entry: unknown[]) => { trace.push(structuredClone(entry)) }
 
@@ -55,7 +56,11 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const decision = decide(line)
     const { job } = line
     record("decision", job, decision)
-    if (decision !== "ready" && decision !== "checked") continue
+    if (decision !== "ready" && decision !== "checked") {
+      outcomes.push(`${job}: ${decision}`)
+      process.exitCode = 1
+      continue
+    }
     mine ??= (yield* start).client()
     const active = Effect.flatMap(mine.outputs.active, list => {
       if (decision === "checked" && !Schema.is(Rows)(list)) return Effect.fail(new Unavailable())
@@ -69,6 +74,7 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     }, journal)
     // Give each job the same two changes, even when the first job was skipped.
     rows = [{ id: 7, text: "cart.ts" }]
+    let complete = true
     for (const change of ["initial", "later"]) {
       if (change === "later") {
         rows = run.change === "empty" ? [] : [{ id: 9, text: "cart.ts" }]
@@ -76,8 +82,11 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
       }
       const reply = yield* Effect.result(brief.client(change).operations.review({ change, path: "cart.ts" }))
       if (reply._tag === "Success") record("reply", job, reply.success)
-      else if (reply.failure instanceof Unavailable) record("refused", job, change)
-      else return yield* Effect.die(reply.failure)
+      else if (reply.failure instanceof Unavailable) {
+        record("refused", job, change)
+        complete = false
+        process.exitCode = 1
+      } else return yield* Effect.die(reply.failure)
       const log = yield* Effect.promise(() => journal.read('["Brief","log"]', 0))
       if (log._tag !== "read") throw new Error("missing Brief history")
       const records = log.entries.map(e => JSON.parse(e.record).record)
@@ -87,6 +96,7 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
       const answers = messages.filter(r => r.msg._tag === "step_ok" || r.msg._tag === "step_err")
       record("applied", job, answers.map(({ msg }) => [msg.cmd.id, msg.value?.events ?? msg.error]))
     }
+    outcomes.push(`${job}: ${complete ? "complete" : "review refused"}`)
   }
 })))
-console.log(JSON.stringify(trace))
+console.log(JSON.stringify({ outcomes, trace }))

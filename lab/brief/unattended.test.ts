@@ -32,36 +32,49 @@ function ran(job: Job, later: 9 | "empty" | "refused", first: boolean, mode = "c
   ]
 }
 
-function replay(run: Run, ...expected: unknown[]) {
+function replay(run: Run, status: 0 | 1, outcomes: [string, string], ...expected: unknown[]) {
   const child = spawnSync(process.execPath, [fileURLToPath(new URL("./unattended.ts", import.meta.url))], {
     input: JSON.stringify(run), encoding: "utf8", timeout: 10000,
   })
   assert.ifError(child.error)
-  assert.equal(child.status, 0, child.stderr)
-  assert.deepEqual(JSON.parse(child.stdout), expected)
+  assert.equal(child.status, status, child.stderr)
+  assert.deepEqual(JSON.parse(child.stdout), { outcomes, trace: expected })
 }
 
 test("a one-time yes is absent on the next run; skipping is different from reporting no matches", () => {
-  replay(today, ...ran("one", 9, true), ask("two"), ...ran("two", 9, false))
-  replay({ ...today, answers: null }, ...ran("one", 9, true), skipped("two", "needs answer"))
-  replay(tomorrow, ...ran("one", "empty", true), skipped("two", "needs answer"))
-  replay({ ...tomorrow, lines: reversed }, skipped("two", "needs answer"), ...ran("one", "empty", true))
+  replay(today, 0, ["one: complete", "two: complete"],
+    ...ran("one", 9, true), ask("two"), ...ran("two", 9, false))
+  replay({ ...today, answers: null }, 1, ["one: complete", "two: needs answer"],
+    ...ran("one", 9, true), skipped("two", "needs answer"))
+  replay(tomorrow, 1, ["one: complete", "two: needs answer"],
+    ...ran("one", "empty", true), skipped("two", "needs answer"))
+  replay({ ...tomorrow, lines: reversed }, 1, ["two: needs answer", "one: complete"],
+    skipped("two", "needs answer"), ...ran("one", "empty", true))
 })
 
 test("move or remove the instruction without renaming either job", () => {
   const askOne: Line = { ...one, policy: "ask" }, checkTwo: Line = { ...two, policy: "check" }
-  replay({ ...tomorrow, lines: [askOne, checkTwo] }, skipped("one", "needs answer"), ...ran("two", "empty", true))
-  replay({ ...tomorrow, lines: [askOne, two] }, skipped("one", "needs answer"), skipped("two", "needs answer"))
+  replay({ ...tomorrow, lines: [askOne, checkTwo] }, 1, ["one: needs answer", "two: complete"],
+    skipped("one", "needs answer"), ...ran("two", "empty", true))
+  replay({ ...tomorrow, lines: [askOne, two] }, 1, ["one: needs answer", "two: needs answer"],
+    skipped("one", "needs answer"), skipped("two", "needs answer"))
   replay({ ...tomorrow, lines: [askOne, two], answers: { one: "yes", two: "no" } },
-    ask("one"), ...ran("one", "empty", true), ask("two"), skipped("two", "declined"))
-  replay({ ...tomorrow, lines: [one, checkTwo] }, ...ran("one", "empty", true), ...ran("two", "empty", false))
+    1, ["one: complete", "two: declined"], ask("one"), ...ran("one", "empty", true), ask("two"), skipped("two", "declined"))
+  replay({ ...tomorrow, lines: [askOne, two], answers: { one: "yes" } },
+    1, ["one: complete", "two: needs answer"], ask("one"), ...ran("one", "empty", true), ask("two"), skipped("two", "needs answer"))
+  replay({ ...tomorrow, lines: [one, checkTwo] }, 0, ["one: complete", "two: complete"],
+    ...ran("one", "empty", true), ...ran("two", "empty", false))
 })
 
 test("the instruction survives, not yesterday's verdict about @mine", () => {
-  replay({ ...tomorrow, offer: "mismatch" }, skipped("one", "mismatch"), skipped("two", "mismatch"))
-  replay({ ...tomorrow, offer: "integer" }, ...ran("one", "empty", true, "ready"), ...ran("two", "empty", false, "ready"))
+  replay({ ...tomorrow, offer: "mismatch" }, 1, ["one: mismatch", "two: mismatch"],
+    skipped("one", "mismatch"), skipped("two", "mismatch"))
+  replay({ ...today, offer: "mismatch" }, 1, ["one: mismatch", "two: mismatch"],
+    skipped("one", "mismatch"), skipped("two", "mismatch"))
+  replay({ ...tomorrow, offer: "integer" }, 0, ["one: complete", "two: complete"],
+    ...ran("one", "empty", true, "ready"), ...ran("two", "empty", false, "ready"))
   replay({ ...tomorrow, lines: reversed, offer: "quarter", change: "fraction" },
-    skipped("two", "needs answer"), ...ran("one", "refused", true))
+    1, ["two: needs answer", "one: review refused"], skipped("two", "needs answer"), ...ran("one", "refused", true))
   replay({ ...today, offer: "quarter", change: "fraction" },
-    ...ran("one", "refused", true), ask("two"), ...ran("two", "refused", false))
+    1, ["one: review refused", "two: review refused"], ...ran("one", "refused", true), ask("two"), ...ran("two", "refused", false))
 })
