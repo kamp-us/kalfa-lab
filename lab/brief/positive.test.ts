@@ -42,8 +42,14 @@ test("a stricter offer goes one way; counting checks doesn't work", () => {
 })
 
 const store = () => memoryJournal({ fenced: true })
-for (const name of ["plain", "positive", "bounded", "rebuilt", "decimal"] as const) {
-  test(`before launch: ${name}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+const cases = [
+  ["plain", "launch"], ["positive", "launch"], ["bounded", "launch"],
+  ["rebuilt", "unknown"], ["decimal", "unknown"],
+  // The author supplies this one directly to see what the conservative decision costs.
+  ["rebuilt", "manual"],
+] as const
+for (const [name, outcome] of cases) {
+  test(`${outcome}: ${name}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const Book = book(ids[name])
     const setup: string[] = [], reads: unknown[] = [], delivered: unknown[] = []
     const journal = store()
@@ -57,8 +63,7 @@ for (const name of ["plain", "positive", "bounded", "rebuilt", "decimal"] as con
       })
       return Effect.succeed({ operations: {}, outputs: { active } })
     })
-    const launch = Effect.gen(function* () {
-      if (evidence(Book.outputs.active.value.fields.id, wanted) === "unknown") return undefined
+    const start = Effect.gen(function* () {
       const host = yield* open(Book, BookLive, store())
       const active = Effect.tap(host.client().outputs.active, rows => Effect.sync(() => {
         delivered.push(structuredClone(rows))
@@ -68,8 +73,12 @@ for (const name of ["plain", "positive", "bounded", "rebuilt", "decimal"] as con
         return using(active)(env)
       }, journal)
     })
-    const brief = yield* launch
-    if (name === "decimal" || name === "rebuilt") {
+    const launch = Effect.gen(function* () {
+      if (evidence(Book.outputs.active.value.fields.id, wanted) === "unknown") return undefined
+      return yield* start
+    })
+    const brief = yield* (outcome === "manual" ? start : launch)
+    if (outcome === "unknown") {
       assert.equal(brief, undefined)
       assert.deepEqual([setup, reads, delivered], [[], [], []])
       return
