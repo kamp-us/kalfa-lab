@@ -1,0 +1,42 @@
+#!/bin/sh
+# Patch only the disposable build, not the checkout or the old test.
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+repo="$here/../.."
+tmp=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+work=$(mktemp -d "$tmp/tx-draft.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+case ${1:-both} in
+  both) builds='current workspace' ;;
+  --legacy) builds=workspace ;;
+  *) echo 'usage: sh lab/tx/run [--legacy]' >&2; exit 2 ;;
+esac
+for build in $builds; do
+  mkdir "$work/$build"
+  cd "$work/$build"
+  mkdir source consumer
+  cd source
+  pkg="$repo/packages/program"
+  cp -R "$pkg/src" "$pkg/package.json" "$pkg/pnpm-lock.yaml" "$pkg/tsconfig.json" .
+  if [ "$build" = workspace ]; then git apply --no-index "$here/workspace.patch"; fi
+  pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+  pnpm run build
+  pnpm pack --ignore-scripts --pack-destination .. > ../pack.log
+  cd ../consumer
+  printf '%s\n' '{"type":"module","private":true}' > package.json
+  mv ../source/node_modules .
+  rm -rf ../source
+  mkdir -p node_modules/@kalfa/program
+  tar -xzf ../kalfa-program-*.tgz -C node_modules/@kalfa/program --strip-components 1
+  if [ "${1:-}" = --legacy ]; then
+    cp "$pkg/test/consumer.test.ts" "$repo/examples/notes/Notes.ts" "$repo/examples/notes/caller.ts" .
+    node --test --test-name-pattern='late declared failure' consumer.test.ts
+    exit 0
+  fi
+  cp "$here/Book.ts" "$here/attempt.ts" "$here/check.mjs" "$here/overlap.ts" .
+  node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --target esnext --allowImportingTsExtensions \
+    --skipLibCheck --types node --noEmit Book.ts attempt.ts overlap.ts
+  node check.mjs "$build"
+  node overlap.ts
+done

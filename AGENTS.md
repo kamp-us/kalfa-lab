@@ -24,6 +24,14 @@ Use the [lab loop](lab/README.md) on each behavior change. Start with one real p
 
 Close the PR description with the result, the smallest case worth keeping, what to discard and the next change it informs. Give the builder a normal regression test for confirmed behavior. Keep generators, scoring and speculative APIs in `lab/`. Never weaken an agreed check to land a fix. Review a change in intent separately. Ask `@cansirin` tea-specific questions on the relevant PR as the lab agent.
 
+## Give the builder and verifier the same promise, separately
+
+For Lab behavior changes, including experimental builds, start two fresh agents in parallel before either sees the other's work. Give both the same caller example, agreed behavior (or labeled hypothesis), public types and observation points. Give the builder the baseline code. Give the verifier a separate folder with just the contract and dependencies, not the builder's code, tests, logs or conclusions. Ask for executable checks. Keep ordinary tests and code review too.
+
+Freeze both submissions before sharing them. Run the unchanged checks on the proposed build, a valid alternative and deliberately broken versions. Check why each failed. Keep the original misses, what each side caught alone and the smallest useful case in the PR. Record setup failures or access to the other side's work as limitations, not independent passes. If a change already exists, label the exercise a retrospective check and withhold that change from the new agents.
+
+[Why both checks matter](lab/tx/README.md#what-a-second-verifier-saw): one caught a lost increment. The other caught the wrong reply on restart.
+
 ## Own the gaps in the check
 
 The builder owns follow-up. Don't wait for Umut or a reviewer to point out the next case. Within the agreed scope, reproduce misses, fix the check and improve the review process yourself. A change to the promise, a merge or work outside that scope still needs approval.
