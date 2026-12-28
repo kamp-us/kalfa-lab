@@ -4,6 +4,10 @@ import type { Unavailable } from "../../examples/desk/Undo.ts"
 import type { InvalidNote, NotActive, Notebook, Target } from "../../examples/notes/whole/Notes.ts"
 import { archive, save, search, undo } from "../../examples/notes/whole/caller.ts"
 
+import type { editor } from "../../examples/notes/whole/editor.ts"
+
+type Recovery = ReturnType<typeof editor>["recoverUndo"]
+type Held = Effect.Success<ReturnType<Recovery>>
 type Same<A, B> = [A, B] extends [B, A] ? true : false
 type Expect<T extends true> = T
 type Failure<F extends (...args: never[]) => Effect.Effect<unknown, unknown, never>> = Effect.Error<ReturnType<F>>
@@ -12,6 +16,8 @@ type Errors = [
   Expect<Same<Failure<typeof search>, Program.HostFailure>>,
   Expect<Same<Failure<typeof archive>, NotActive | Program.HostFailure>>,
   Expect<Same<Failure<typeof undo>, Unavailable | Program.HostFailure>>,
+  Expect<Same<Failure<Recovery>, NotActive | Program.HostFailure>>,
+  Expect<Same<Effect.Error<Held["run"]>, Unavailable | Program.HostFailure>>,
 ]
 
 // Compiled, not executed. The client sees the public contract, never the state or services.

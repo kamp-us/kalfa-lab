@@ -1,0 +1,7 @@
+--- a/examples/notes/whole/editor.ts
++++ b/examples/notes/whole/editor.ts
+@@ -17,3 +17,3 @@
+     const origin = selected
+-    const target = yield* origin.recover(pending).operations.archive({ id })
++    const target = yield* origin.client(pending.id).operations.archive({ id })
+     return { label: "Undo", run: undo(origin.client(), target) }

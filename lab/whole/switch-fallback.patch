@@ -1,0 +1,11 @@
+--- a/lab/whole/switch.test.ts
++++ b/lab/whole/switch.test.ts
+@@ -61,3 +61,7 @@
+   })
+-  return { host, notebook, before, ready, observe }
++  const wrong: typeof host = {
++    client: host.client,
++    recover: pending => host.client(pending.id),
++  }
++  return { host: wrong, notebook, before, ready, observe }
+ })
