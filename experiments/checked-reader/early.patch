@@ -1,0 +1,13 @@
+--- a/experiments/checked-reader/Reader.ts
++++ b/experiments/checked-reader/Reader.ts
+@@ -31,2 +31,3 @@
+ export const read = Effect.fn(function* (path: string) {
++  if (process.env.EARLY === "yes") yield* Effect.exit(observed(path))
+   const allows = yield* CanRead
+--- a/experiments/checked-reader/check.mjs
++++ b/experiments/checked-reader/check.mjs
+@@ -43,3 +43,3 @@
+     const child = spawnSync(process.execPath, [resolve("attempt.ts"), String(deny), stop], {
+-      cwd: dir, timeout: 10000, encoding: "utf8", env: { ...process.env, CHECKPOINT: "second" },
++      cwd: dir, timeout: 10000, encoding: "utf8", env: { ...process.env, EARLY: label === "deny saved preview" ? "yes" : "no", CHECKPOINT: "second" },
+     })
