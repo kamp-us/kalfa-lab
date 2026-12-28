@@ -47,9 +47,10 @@ const store = () => memoryJournal({ fenced: true })
 const cart = { id: 7, text: "cart.ts" }, login = { id: 8, text: "login.ts" }
 const initial = [cart, login], removed = [cart], broken = [cart, { ...login, id: 8.5 }]
 const repaired = [{ id: 9, text: "cart.ts" }]
-const providers = { Notes, independent: Other, removal: Numeric, fraction: Numeric }
+const late = [...repaired, { ...login, id: 8.5 }]
+const providers = { Notes, independent: Other, removal: Numeric, fraction: Numeric, later: Numeric }
 
-for (const policy of policies) for (const source of ["Notes", "independent", "removal", "fraction"] as const) {
+for (const policy of policies) for (const source of ["Notes", "independent", "removal", "fraction", "later"] as const) {
   test(`${policy}: ${source}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const visits: unknown[] = [], delivered: unknown[] = [], starts: string[] = []
     const journal = store()
@@ -59,12 +60,15 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
       assert.equal(log._tag, "read")
       return log.entries.map(e => JSON.parse(e.record).record)
     })
+    const record = (value: unknown) => Effect.sync(() => { visits.push(structuredClone(value)) })
     let rows = initial
     const start = Effect.fnUntraced(function* () {
       if (source === "Notes") {
         const host = yield* open(Notes, env => {
           starts.push("provider")
-          return NotesLive(env)
+          return Effect.map(NotesLive(env), live => ({
+            ...live, outputs: { ...live.outputs, active: Effect.tap(live.outputs.active, record) },
+          }))
         }, store()).pipe(
           Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => "dark"),
         )
@@ -74,11 +78,11 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
         return {
           active: outputs.active,
           change: operations.archive({ id: 8 }),
-          repair: Effect.andThen(operations.archive({ id: 7 }), operations.save({ text: cart.text })),
+          advance: Effect.andThen(operations.archive({ id: 7 }), operations.save({ text: cart.text })),
         }
       }
       const Book = providers[source]
-      const active = Effect.sync(() => rows)
+      const active = Effect.tap(Effect.sync(() => rows), record)
       const host = yield* open(Book, Book.implement(() => {
         starts.push("provider")
         return Effect.succeed({ operations: {}, outputs: { active } })
@@ -86,15 +90,14 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
       return {
         active: host.client().outputs.active,
         change: Effect.sync(() => { rows = source === "fraction" ? broken : removed }),
-        repair: Effect.sync(() => { rows = repaired }),
+        advance: Effect.sync(() => { rows = source === "later" ? late : repaired }),
       }
     })
     const launch = Effect.gen(function* () {
       const read = prepare(policy, providers[source].outputs.active)
       if (!read) return undefined
       const book = yield* start()
-      const offered = Effect.tap(book.active, value => Effect.sync(() => { visits.push(structuredClone(value)) }))
-      const reader = Effect.tap(read(offered), value => Effect.sync(() => { delivered.push(structuredClone(value)) }))
+      const reader = Effect.tap(read(book.active), value => Effect.sync(() => { delivered.push(structuredClone(value)) }))
       const brief = yield* open(Brief, env => {
         starts.push("Brief")
         return using(reader)(env)
@@ -102,7 +105,7 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
       return { book, brief }
     })
     const job = yield* launch
-    if (policy === "before" && (source === "removal" || source === "fraction")) {
+    if (policy === "before" && (source === "removal" || source === "fraction" || source === "later")) {
       assert.equal(job, undefined)
       assert.deepEqual([starts, visits, delivered, yield* history], [[], [], [], []])
       return
@@ -137,10 +140,13 @@ for (const policy of policies) for (const source of ["Notes", "independent", "re
     const received = refused ? [initial] : [initial, bad && policy === "first only" ? broken : removed]
     yield* ask("two", refused ? "refused" : 7)
     assert.deepEqual([visits, delivered], [seen, received])
-    yield* book.repair
+    yield* book.advance
     yield* ask("two", refused ? "refused" : 7)
     assert.deepEqual([visits, delivered], [seen, received])
-    yield* ask("three", 9)
-    assert.deepEqual([visits, delivered], [[...seen, repaired], [...received, repaired]])
+    const later = source === "later", stop = later && policy === "each"
+    yield* ask("three", stop ? "refused" : 9)
+    assert.deepEqual(visits, [...seen, later ? late : repaired])
+    const last = later && policy === "first only" ? late : repaired
+    assert.deepEqual(delivered, stop ? received : [...received, last])
   })).pipe(Effect.timeout("6 seconds"))))
 }

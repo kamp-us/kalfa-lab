@@ -31,7 +31,7 @@ The [test](policy.test.ts) starts with `cart.ts` (7) and `login.ts` (8). One imp
 
 Both policies also worked for the [real Notes example](../../examples/notes/whole/Notes.ts) and an independently written integer declaration with the fields reversed. Those cases exercise the actual `active` output and [Brief](Brief.ts), not scripts. The early check here recognizes just the `Schema.Int` field in these known declarations. It is not a general compatibility test. It may reject equivalent ways of expressing the same guarantee. It still relies on the Lab host checking the producer's own output.
 
-The two wider implementations share one Program definition. Refusing to start spared one bad read but also blocked a book that served every request correctly. With per-read checking, each started book received three reads. A bad list caused `Unavailable` and no report. Repair didn't change the stored refusal. Only a fresh request saw note 9.
+The two wider implementations in the table share one Program definition. Refusing to start prevented the bad list from reaching Brief but also blocked a book that served every request correctly. With per-read checking, each started book received three reads. A bad list caused `Unavailable` and no report. Repair didn't change the stored refusal. Only a fresh request saw note 9.
 
 ## What the checks caught
 
@@ -39,7 +39,12 @@ The two wider implementations share one Program definition. Refusing to start sp
 - An independent reviewer suggested silently filtering the fraction versus a real removal. Checking what reached Brief alone cannot tell them apart. Keep both the provider's rows and the delivered list, plus replies and applied reports by request. In a disposable copy, substituting filtering for per-read checking failed only the fractional history: request two returned `[7]` instead of a refusal.
 - The typed entry still requires a `Reader`. Removing the expected-error comment reproduced TS2345 for a string ID. This rechecks the [previous miss](fit.md), not a new finding about TypeScript.
 
-Run `sh packages/program/run` or `sh check` from the Lab root with Node 26 and pnpm 12. Sixteen cases: four sources times two policies and two deliberate mistakes. Green controls mean the predicted differences were observed. No product imports, new package API, live replacement or parser.
+An independent code reviewer found two mistakes that passed [all sixteen initial cases](https://github.com/kamp-us/kalfa-lab/blob/5984c7b759b6b0275bc1e64ba86da434460855ab/lab/brief/policy.test.ts). We tried each in a disposable copy:
+
+1. Sample `book.active` before giving it to the reader check. The recorder was too late to see it. Recording inside each producer's output now catches that extra read in all 17 starts. Three other cases never start.
+2. Validate only read two. Add a fifth history using the same numeric declaration. Remove the login note, then return a fraction on the third fresh read. The repeat still sees the old report. The next request should fail, but the shortcut produced `[9]`. Only this new history exposed it.
+
+Run `sh packages/program/run` or `sh check` from the Lab root with Node 26 and pnpm 12. Twenty cases: five histories times two policies and two deliberate mistakes. Green controls mean the predicted differences were observed. No product imports, new package API, live replacement or parser.
 
 ## What changes after this review?
 
