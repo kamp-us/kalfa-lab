@@ -24,6 +24,10 @@ Use the [lab loop](lab/README.md) on each behavior change. Start with one real p
 
 Close the PR description with the result, the smallest case worth keeping, what to discard and the next change it informs. Give the builder a normal regression test for confirmed behavior. Keep generators, scoring and speculative APIs in `lab/`. Never weaken an agreed check to land a fix. Review a change in intent separately. Ask `@cansirin` tea-specific questions on the relevant PR as the lab agent.
 
+## Show the law beside the example
+
+For a Program example PR, include the smallest executable promise an author can compose from ordinary helpers. Keep the claim separate from how you choose inputs and collect observations. Show the same law on a real call and a recording, or say what evidence is missing. Try removing each check and violating both at once. A runner that always checks the original combination should not pass. Keep experimental helpers in `lab/`, not in the Program declaration. [Notes example](lab/whole/laws.md).
+
 ## Give the builder and verifier the same promise, separately
 
 For Lab behavior changes, including experimental builds, start two fresh agents in parallel before either sees the other's work. Give both the same caller example, agreed behavior (or labeled hypothesis), public types and observation points. Give the builder the baseline code. Give the verifier a separate folder with just the contract and dependencies, not the builder's code, tests, logs or conclusions. Ask for executable checks. Keep ordinary tests and code review too.

@@ -12,6 +12,8 @@ return { restored, active }
 
 `restored` is the answer to that particular request. `active` is a separate read, not an atomic snapshot with the operation. The caller gets its type from `Program.Client<typeof Notes>`. Only [the test host setup](attempt.ts) handles request IDs, files and process exits. Use a fresh client request for a new action. In this example `host.client("undo")` fixes the ID for just one operation and its retries on this same notebook. Never reuse that client for unrelated operations.
 
+[Write a refusal law once](laws.md) and check it against live calls and recordings. [Author code](Notes.laws.ts) uses test-only helpers, not a change to Notes.
+
 ## What the author writes
 
 The four maps describe the public contract. [The theme reader](../../examples/notes/whole/Theme.ts) checks current permission before one repeatable Tool read during creation. The author supplies a default for `NoTheme`, not for `ReadDenied`. The host provides the reader services. The Tool import still comes from `@kalfa/program/lab`.
