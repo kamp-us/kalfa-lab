@@ -1,0 +1,4 @@
+from . use brief
+inputs scan report.review
+brief as report
+@report: reported -> reported

@@ -1,0 +1,26 @@
+--- a/kalfa/os/src/PromptBinding.test-support.ts
++++ b/kalfa/os/src/PromptBinding.test-support.ts
+@@ -81,4 +81,5 @@
+ /** Programs of a law's own, beside the ones below. */
+ export interface More {
++  readonly probe?: Pick<Parameters<typeof boundCalls>[0], "supply" | "needs">;
+   /** Scripts the prompt can start, by name. They share one plan, and so their steps' programs. */
+   readonly scripts: Readonly<Record<string, string>>;
+@@ -331,8 +332,8 @@
+         ledger: runner,
+         guard: guardFor(runner, place, top),
+-        supply: ({ id }, contract) => ({
++        supply: more?.probe?.supply ?? (({ id }, contract) => ({
+           contract,
+           call: (n) => Effect.sync(() => (bound.push(id), n)),
+-        }),
++        })),
+         shapeOf: ({ program }) => shapes.get(program),
+         declarations: (program, at) =>
+@@ -340,5 +341,5 @@
+             (kind) => Program.binding(kind.program).name === program && kind.version === at,
+           )?.declaration,
+-        needs: [{ service: Watch, contract: needed }],
++        needs: [{ service: Watch, contract: needed }, ...(more?.probe?.needs ?? [])],
+         services: base,
+         end: ProcessLedger.endFlow,
