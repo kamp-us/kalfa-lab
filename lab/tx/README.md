@@ -43,7 +43,7 @@ Each cell shows **attempts / notes**. A saved note means the draft cleared, `sav
 
 The [runner](attempt.ts) exits a Node process just before or just after appending the answer. The first case runs the handler twice, the second once. Repeat both with and without a `tried` event outside the transaction. Six rows times four histories. Both builds matched their own predictions. Only the last two rows agree across builds.
 
-[The observer](check.mjs) checks the saved answer, writes, events, application record and handler entries separately. It reads current state before retrying the first request. Then it makes a fresh Save, restarts again and replays both IDs. A replay must leave the journal and state alone. On success both requests carry the same input but must give back different notes.
+[The observer](check.mjs) checks the saved answer, writes, events, application record and handler entries separately. It reads current state before retrying the first request. Then it makes a fresh Save, restarts again and replays both IDs. A replay must leave the journal and state alone. In the no-error case both requests carry the same input but must give back different notes.
 
 ## What the first check missed
 
