@@ -18,3 +18,35 @@ Give each replacement the same three scans. Start two separate books with identi
 3. Archive the other note in the original only. Scan through the same job again. Expect only the two valid reopens to reflect that change. Repeat the lookup. If the full copy still answers but misses the later edit, successful recovery is not proof of continuing to share one book.
 
 Use the same budgets for all versions and both note choices. An independent challenge should look for a way these observations can disagree. No private notebook field, fabricated recovery token or test path counts as evidence available to Brief.
+
+## A full copy remembers yesterday
+
+[The first plan](https://github.com/kamp-us/kalfa-lab/blob/119b17382b7a62e631882a955fbb4fed6ae9190f/experiments/brief-script/replacement.md) had four versions. An independent reviewer added a fifth. A helper can accidentally reopen the old notebook for recovery even when the new provider reads another one. It looks just like a full copy if we only compare reports and recovery results.
+
+In the first five cases, the caller archived note 7. Every version reported `[8]` on the first scan and `[8]` again after replacement. Then another editor archived 8 **in the original**.
+
+| What the new provider opened | Old caller's lookup before and after the edit | Third report | Read and lookup visited the same directory? |
+| --- | --- | --- | --- |
+| Original | edit 41 | `[]` | yes |
+| Original moved to a new path | edit 41 | `[]` | yes |
+| Independent book with matching requests | original `OutcomeUnknown` | `[8]` | yes |
+| Complete copy, including the saved answer | edit 41 | `[8]` | yes |
+| Independent book, recovery helper still on the original | edit 41 | `[8]` | **no** |
+
+Repeat with note 8 archived first. The [original example](../../lab/whole/lost.ts) first archives and restores 7 in that case. Now the matching row is 7 and the old edit is 42. The same two reopens saw the later change. In all ten histories the launch kept the original provider, the next two calls went to its successor and the same Brief child issued all three. A different provider ID didn't imply a different notebook.
+
+## Who can tell?
+
+- [Brief](brief.fab.ts) receives only active rows. At the second scan it had no way to tell these histories apart from those rows. At the third scan an editor who knew about the later Archive could spot the stale report. Brief alone doesn't know what the editor did.
+- The [Lab host](../../packages/program/src/lab.ts) has `recover`. Setup checks that the second book answers its own caller with the same edit. On every scan the test uses the first caller's real `OutcomeUnknown`, not a new request or the second book's receipt. The [helper](reopen.ts) checks that the lookup didn't append anything. No Archive handler ran during a scan. Success is evidence about one old request. A closed journal copy can answer it too. That is not a failure of recovery.
+- The [test](brief-replacement.test.ts) records entry to the Notes output and the host used for lookup. It compares filesystem device and directory numbers in its own temporary workspace. That catches the split helper. These are test observations, not notebook IDs for use in a language. This experiment assumes ordinary directories, no links or concurrent moves and one writer. Copying a closed journal is a deliberate control, not a supported migration procedure.
+
+## Replay
+
+Run `sh experiments/brief-script/run` from the root. See the [prompt fixture and prerequisites](README.md#what-ran). The original twenty cases and the ten replacement cases run together. This reuses the lost-reply child, not Chief 2's historical runner. It changes no product code or Program API. Only completed calls are followed by replacement. No automatic failover during a call, login or installed Watch is under test.
+
+## What changes after this review?
+
+Roadmap: Phase 2, step 2 of 9. The author files didn't change. The test adapter supplies the rows and runs a separate recovery check. No production provider implements that check here.
+
+Keep the moved original and the full copy. Check which host supplied the evidence before trusting an old answer. Don't infer continuing access to the same data from process identity, a path, identical rows or one recovered answer. Next, take the question back to the author: what can a script verify about a declared reader without knowing the provider's private storage?

@@ -9,6 +9,8 @@ import { CanRead, Load } from "./examples/notes/whole/Theme.ts"
 
 const [, , action, directory, fallback] = process.argv
 assert(directory)
+// Only the setup check may use the second caller's receipt. Every scan uses the original.
+const receipt = action === "verify-second" ? "second/pending" : "original/pending"
 const { note, pending } = Schema.decodeUnknownSync(
   Schema.Struct({
     note: Schema.Int,
@@ -17,7 +19,7 @@ const { note, pending } = Schema.decodeUnknownSync(
       id: Schema.Literal("007"),
     }),
   }),
-)(JSON.parse(readFileSync("original/pending", "utf8")))
+)(JSON.parse(readFileSync(receipt, "utf8")))
 
 const visits: [string, string][] = []
 const mount = Effect.fnUntraced(function* (path: string) {
@@ -71,7 +73,7 @@ const result = await Effect.runPromise(
         yield* book.host.client("later").operations.archive({ id: 15 - note })
         return { visits, rows: yield* book.host.client().outputs.active }
       }
-      assert.equal(action, "scan")
+      assert(action === "scan" || action === "verify-second")
       const rows = yield* book.host.client().outputs.active
       const source = fallback ? yield* mount(fallback) : book
       return { rows, recovered: yield* source.lookup, visits }

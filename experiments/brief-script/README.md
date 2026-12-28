@@ -41,4 +41,4 @@ The [first run](https://github.com/kamp-us/kalfa-lab/blob/09f253b458c8869359331a
 
 ## What changes after this review?
 
-Keep the opposite archives from the previous comparison. Also vary invocation order independently of launch order. Don't infer which notebook was read from a saved provider ID. This doesn't mean fabsh should inspect hidden TypeScript. Next, compare reopening the original notebook with opening another that holds the same notes. This test doesn't establish replacement behavior, a public inspection API or an installed room.
+Keep the opposite archives from the previous comparison. Also vary invocation order independently of launch order. Don't infer which notebook was read from a saved provider ID. This doesn't mean fabsh should inspect hidden TypeScript. The [next comparison](replacement.md) reopens the original notebook or another that holds the same notes. Neither comparison establishes a public inspection API or an installed room.

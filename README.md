@@ -22,6 +22,8 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 [Can Brief switch notebooks without knowing Notes?](lab/brief/README.md) The same reader code worked with Notes and a map. The first test missed a shared cache even though it counted every visit. Run `sh packages/program/run` to replay the TypeScript side. [Which notebook answered the script?](experiments/brief-script/README.md) Run `sh experiments/brief-script/run` separately to try the product prompt with two Lab notebooks and a test adapter. It needs the GitHub CLI and network access.
 
+[Did the new provider reopen my notebook?](experiments/brief-script/replacement.md) The same command compares a moved notebook, an independent notebook and a full copy that still answers an old request.
+
 ## Program v1
 
 [Run Program on the packed tea candidate](experiments/tea-candidate/program.md) with `sh experiments/tea-candidate/run --program`. This checks the existing package, two reads, [a fresh third read after an interruption](experiments/three-reads/README.md), [a retry that skips the preview](experiments/conditional-read/README.md) and [a saved preference with live permission](experiments/remember-preview/README.md). The [shared reader](experiments/checked-reader/README.md) tests saved successes and failures with two initializers. `sh check` stays on published npm dependencies.

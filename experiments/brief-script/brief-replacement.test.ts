@@ -55,13 +55,24 @@ function books(root: string, selected: 7 | 8) {
     if (version === "copy") expect(reader).not.toBe(independent)
     return { current, source, reader, same }
   }
-  return { pending, original, replace }
+  return { pending, original, independent, replace }
 }
 
 const exercise = Effect.fnUntraced(function* (version: Version, selected: 7 | 8) {
   const root = mkdtempSync(join(tmpdir(), "replacement-"))
   yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(root, { recursive: true, force: true })))
-  const { pending, original, replace } = books(root, selected)
+  const { pending, original, independent, replace } = books(root, selected)
+  const remaining = [{ id: 15 - selected, text: "Check cart.ts" }]
+  const found = { target: { edit: selected === 7 ? 41 : 42 } }
+  // Rule out a missing request: the second book can answer its own caller before we test the first.
+  expect(JSON.parse(run(root, "reopen.ts", "verify-second", "second/book"))).toEqual({
+    rows: remaining,
+    recovered: found,
+    visits: [
+      ["active", independent],
+      ["recover", independent],
+    ],
+  })
   const sourceOf = new Map<string, string[]>()
   const observations: unknown[] = []
   const f = yield* lab({ id: 34, word: 42, order: true }, undefined, {
@@ -105,8 +116,6 @@ const exercise = Effect.fnUntraced(function* (version: Version, selected: 7 | 8)
   const expectedReports: unknown[] = [],
     expectedCalls: unknown[] = [],
     expectedObservations: unknown[] = []
-  const remaining = [{ id: 15 - selected, text: "Check cart.ts" }]
-  const found = { target: { edit: selected === 7 ? 41 : 42 } }
   const scan = Effect.fnUntraced(function* (
     holder: typeof mine,
     change: string,
