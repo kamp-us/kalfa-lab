@@ -149,8 +149,18 @@ for (const id of [7, 8] as const) for (const first of ["A", "B"] as const) {
 const holdAnswer = Effect.fn(function* (book: Book) {
   const arrived = yield* Deferred.make<typeof Target.Type>()
   const release = yield* Deferred.make<void>()
+  const requests: number[] = []
   const desk = editor({
-    client: book.host.client,
+    client() {
+      const { outputs, operations } = book.host.client()
+      return { outputs, operations: {
+        ...operations,
+        undoArchive: input => Effect.suspend(() => {
+          requests.push(input.edit)
+          return operations.undoArchive(input)
+        }),
+      } }
+    },
     recover(pending) {
       const { operations } = book.host.recover(pending)
       return { operations: {
@@ -164,14 +174,15 @@ const holdAnswer = Effect.fn(function* (book: Book) {
   })
   const waiting = yield* Effect.forkChild(desk.recoverUndo(book.request.pending, book.request.note))
   assert.deepEqual(yield* Deferred.await(arrived), { edit: book.edit })
-  return { desk, waiting, release }
+  return { desk, waiting, release, requests }
 })
 
 const marker = { id: 9, text: "Only in B" }
+const markerCall: Call = ["marker", "save", { text: marker.text }, marker, event("saved", marker)]
 const mark = Effect.fn(function* (book: Book) {
   yield* book.host.client("marker").operations.save({ text: marker.text })
   const before = yield* book.observe
-  checkLog(before.journal, "dark", [...book.plan, ["marker", "save", { text: marker.text }, marker, event("saved", marker)]])
+  checkLog(before.journal, "dark", [...book.plan, markerCall])
   assert.deepEqual(before.active, [b, marker])
   assert.deepEqual(before.clicks, [])
   assert.deepEqual(before.archives, [])
@@ -215,7 +226,7 @@ for (const timing of ["before", "after"] as const) {
       const B = yield* prepare(join(root, "B"), 7)
       assert.notEqual(A.notebook, B.notebook)
       const marked = yield* mark(B)
-      const { desk, waiting, release } = yield* holdAnswer(A)
+      const { desk, waiting, release, requests } = yield* holdAnswer(A)
       const deliver = Effect.gen(function* () {
         assert.equal(waiting.pollUnsafe(), undefined)
         yield* Deferred.succeed(release, undefined)
@@ -226,6 +237,8 @@ for (const timing of ["before", "after"] as const) {
       check(A, yield* A.observe, A.ready, 0)
       assert.deepEqual(yield* desk.active, marked.active)
       assert.deepEqual(yield* B.observe, marked)
+      assert.equal(yield* Deferred.isDone(release), timing === "after")
+      assert.equal(waiting.pollUnsafe() === undefined, timing === "before")
       yield* Scope.close(session, Exit.void)
       const reopened = yield* watch(dir)
       assert.equal(reopened.notebook, A.notebook)
@@ -234,9 +247,11 @@ for (const timing of ["before", "after"] as const) {
       assert.deepEqual(yield* desk.active, marked.active)
       check(A, yield* reopened.observe, A.ready, 0)
       assert.deepEqual(yield* B.observe, marked)
+      assert.deepEqual([...requests], [], "Undo invoked before the old click")
       // A timeout of the observer must not count as interruption of the click.
       const old = yield* Effect.exit(held.run).pipe(Effect.timeout("2 seconds"))
       const afterA = yield* reopened.observe, afterB = yield* B.observe
+      assert.deepEqual([...requests], [41], "old click must reach the original client")
       assert.deepEqual(A.entries(), { archives: [], clicks: [] })
       check(A, afterA, A.ready, 0)
       assert.deepEqual(afterB, marked)
@@ -252,13 +267,20 @@ for (const timing of ["before", "after"] as const) {
       check(A, restored, A.ready, 1)
       assert.deepEqual(yield* B.observe, afterB)
       const other = yield* desk.recoverUndo(B.request.pending, B.request.note)
+      assert.deepEqual(yield* B.observe, afterB)
       assert.deepEqual(yield* other.run, { restored: a, active: [a, b, marker] })
       const finalB = yield* B.observe
       assert.deepEqual(finalB.active, [a, b, marker])
       assert.deepEqual(finalB.clicks, [41])
       assert.deepEqual(finalB.archives, [])
       assert.deepEqual(finalB.journal.slice(0, marked.journal.length), marked.journal)
+      const id = JSON.parse(finalB.journal[marked.journal.length]!).record.msg.id
+      assert(typeof id === "string" && id.length > 0)
+      const prior = [...B.plan, markerCall]
+      assert(!prior.some(call => call[0] === id))
+      checkLog(finalB.journal, "dark", [...prior, [id, "undoArchive", { edit: 41 }, a, event("restored", a)]])
       assert.deepEqual(yield* reopened.observe, restored)
+      assert.deepEqual([...requests], [41])
       assert.deepEqual(A.entries(), { archives: [], clicks: [] })
     })).pipe(Effect.timeout("10 seconds")))
   })

@@ -1,0 +1,8 @@
+--- a/examples/notes/whole/editor.ts
++++ b/examples/notes/whole/editor.ts
+@@ -18,3 +18,4 @@
+     const target = yield* origin.recover(pending).operations.archive({ id })
+-    return { label: "Undo", run: undo(origin.client(), target) }
++    const run = undo(origin.client(), target).pipe(Effect.onInterrupt(() => Effect.sleep("3 seconds")))
++    return { label: "Undo", run }
+   })
