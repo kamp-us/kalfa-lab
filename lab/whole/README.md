@@ -1,6 +1,6 @@
 # Did Undo work? Is the note still visible?
 
-[Notes author](../../examples/notes/whole/Notes.ts) · [Typed caller](../../examples/notes/whole/caller.ts) · [Type checks](types.ts) · [First prediction](prediction.md)
+[Notes author](../../examples/notes/whole/Notes.ts) · [Typed caller](../../examples/notes/whole/caller.ts) · [Type checks](types.ts) · [First prediction](prediction.md) · [What if the Archive reply never reached me?](lost.md)
 
 **Yes, Undo worked. No, the note is no longer visible.** The same note was archived again. A caller recovering the old request needs both answers.
 
