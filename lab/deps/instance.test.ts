@@ -10,7 +10,7 @@ import { Deps, DepsAt, inspect, inspectAt, Ref, type Facts, type Input } from ".
 const store = () => memoryJournal({ fenced: true })
 const listed = (...links: string[]) => ({ _tag: "listed", links })
 const denied = { _tag: "denied" }, missing = { _tag: "missing" }
-const changes = ["same", "different", "renamed", "local", "deny original", "deny successor", "forget original"] as const
+const changes = ["same", "different", "renamed", "output", "local", "deny original", "deny successor", "forget original"] as const
 
 // The packed host can't pass args. Supply them explicitly in a test-only setup.
 const adapt = (process: Ref, read: (ref: Ref) => Effect.Effect<Facts>) => {
@@ -21,6 +21,12 @@ const adapt = (process: Ref, read: (ref: Ref) => Effect.Effect<Facts>) => {
 function typeCheck(read: (ref: Ref) => Effect.Effect<Facts>) {
   // @ts-expect-error a display name is not a selected instance
   adapt("today", read)
+  const setup = inspectAt(read)
+  const args: Parameters<typeof setup>[0]["args"] = {
+    // @ts-expect-error the author's inferred args also reject a bare name
+    process: "today",
+  }
+  return args
 }
 
 test("a typed argument isn't a working Lab launch", () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -36,13 +42,24 @@ test("a typed argument isn't a working Lab launch", () => Effect.runPromise(Effe
 
 type Route = "argument" | "read"
 type Target = { ref: Ref, read: Effect.Effect<Facts> }
-const supply = (route: Route, selected: Target, launches: ReadonlyMap<Ref, Effect.Effect<Facts>>, pause = Effect.void) => {
+const supply = (route: Route, selected: Target, lookup: (ref: Ref) => Effect.Effect<Facts>, pause = Effect.void) => {
   if (route === "read") return inspect(Effect.andThen(pause, selected.read))
-  return adapt(selected.ref, ref => Effect.andThen(pause, Effect.suspend(() =>
-    launches.get(ref) ?? Effect.succeed<Facts>({ kind: "missing" }))))
+  return adapt(selected.ref, ref => Effect.andThen(pause, Effect.suspend(() => lookup(ref))))
 }
 
 for (const route of ["argument", "read"] as const) {
+  test(`${route}: list both external links around a local input`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const read = Effect.succeed<Facts>({ kind: "found", inputs: [
+      { role: "source", from: { actor: "mine", output: "visible" } },
+      { role: "config", from: "local" },
+      { role: "book", from: { actor: "mine", output: "active" } },
+    ] })
+    const target = { ref: Ref.make(crypto.randomUUID()), read }
+    const setup = supply(route, target, ref => { assert.equal(ref, target.ref); return read })
+    const deps = yield* open(Deps, setup, store())
+    assert.deepEqual(yield* deps.client().outputs.current, listed("source ← @mine.visible", "book ← @mine.active"))
+  }))))
+
   test(`${route}: the subject offers no operations or outputs`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const Quiet = Program.make("Quiet", { args: {}, operations: {}, outputs: {}, events: {} })
     const host = yield* open(Quiet, Quiet.implement(() => Effect.succeed({ operations: {}, outputs: {} })), store())
@@ -51,21 +68,25 @@ for (const route of ["argument", "read"] as const) {
       trace.push("facts Quiet")
       return { kind: "found", inputs: [] }
     }) }
-    const setup = supply(route, target, new Map([[target.ref, target.read]]))
+    const setup = supply(route, target, ref => {
+      assert.equal(ref, target.ref)
+      trace.push("lookup Quiet")
+      return target.read
+    })
     const deps = yield* open(Deps, setup, store())
     assert.deepEqual(target.host.client(), { operations: {}, outputs: {} })
     assert.deepEqual(trace, [])
     assert.deepEqual(yield* deps.client().outputs.current, listed())
-    assert.deepEqual(trace, ["facts Quiet"])
+    assert.deepEqual(trace, route === "argument" ? ["lookup Quiet", "facts Quiet"] : ["facts Quiet"])
   }))))
 }
 
 for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]) for (const change of changes) {
   test(`${keep}: ${first} held, ${change}`, () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const trace: string[] = []
-    const start = Effect.fnUntraced(function* (id: string, actor: "mine" | "other" | "local", role: string) {
+    const start = Effect.fnUntraced(function* (id: string, actor: "mine" | "other" | "local", role: string, output: string) {
       const input: Input = actor === "local" ? { role, from: "local" }
-        : { role, from: { actor, output: "active" } }
+        : { role, from: { actor, output } }
       const reader = Effect.sync(() => {
         trace.push(`notebook ${id} ${actor}`)
         return [{ id: 7, text: "cart.ts" }]
@@ -85,14 +106,22 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
     })
     const alternative = change === "different" ? "other" : change === "local" ? "local" : "mine"
     const role = change === "renamed" ? "source" : "book"
-    const a = yield* start("A", first === "A" ? "mine" : alternative, first === "A" ? "book" : role)
-    const b = yield* start("B", first === "B" ? "mine" : alternative, first === "B" ? "book" : role)
+    const output = change === "output" ? "visible" : "active"
+    const launch = (id: string) => first === id
+      ? start(id, "mine", "book", "active") : start(id, alternative, role, output)
+    const a = yield* launch("A")
+    const b = yield* launch("B")
     const [original, next] = first === "A" ? [a, b] : [b, a]
     const second = first === "A" ? "B" : "A"
     const launches = new Map([[a.ref, a.read], [b.ref, b.read]])
     let today = original
     const resolve = () => { trace.push("resolve today"); return today }
-    const select = (pause: Effect.Effect<void>) => supply(keep, resolve(), launches, pause)
+    const lookups: Ref[] = []
+    const lookup = (ref: Ref) => {
+      lookups.push(ref)
+      return launches.get(ref) ?? Effect.succeed<Facts>({ kind: "missing" })
+    }
+    const select = (pause: Effect.Effect<void>) => supply(keep, resolve(), lookup, pause)
     const check = (...expected: string[]) => assert.deepEqual(trace.splice(0), expected)
     const waiting = yield* Deferred.make<void>(), release = yield* Deferred.make<void>()
     const pause = Effect.andThen(Deferred.succeed(waiting, undefined), Deferred.await(release))
@@ -100,6 +129,7 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
     const pending = yield* Effect.forkChild(held, { startImmediately: true })
     yield* Deferred.await(waiting)
     check("resolve today")
+    assert.deepEqual(lookups, [])
     today = next
     if (change === "deny original") original.deny()
     if (change === "deny successor") next.deny()
@@ -115,7 +145,8 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
     const fresh = (yield* open(Deps, select(Effect.void), store())).client().outputs.current
     check("resolve today")
     const nextLinks = change === "different" ? listed("book ← @other.active")
-      : change === "renamed" ? listed("source ← @mine.active") : change === "local" ? listed() : mine
+      : change === "renamed" ? listed("source ← @mine.active")
+      : change === "output" ? listed("book ← @mine.visible") : change === "local" ? listed() : mine
     const other = change === "deny successor" ? denied : nextLinks
     assert.deepEqual(yield* fresh, other)
     check(...visits(second, change === "deny successor"))
@@ -143,6 +174,9 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
     next.forget()
     assert.deepEqual(yield* fresh, missing)
     check(`check ${second}`, `facts ${second}`)
+    const old = original.ref, current = next.ref
+    assert.deepEqual(lookups, keep === "argument"
+      ? [old, current, old, old, old, old, current, current, current, current] : [])
     // Prove both notebook recorders work, after all inspections.
     for (const [instance, id, book] of [[original, first, "mine"], [next, second, alternative]] as const) {
       const scan = { path: "cart.ts", change: "c1" }

@@ -36,7 +36,7 @@ DepsAt.implement(({ args }) => handlers(read(args.process)))
 
 The first read already knows its target. The second takes an argument and needs a separate function able to read a selected target. The author gets neither a Brief client nor an answer prepared for `deps`. Deps turns the launch inputs into its own list, leaving out local inputs. `Quiet`, a Program with no operations or outputs, needed no changes. The fixture held a record for it; there was no `Quiet.inspect` call.
 
-**Only the first definition opens directly.** A plain name fails the argument type check (`TS2345` without the expected-error comment). A test UUID with a TypeScript brand, a label distinguishing its type from ordinary strings, works in setup. But [the packed host](../../packages/program/src/lab.ts) refuses the actual argument declaration with `Only argument-free programs in this lab`. The [test adapter](instance.test.ts) explicitly supplies the argument to that setup inside the argument-free definition. Nothing changed in the package's public API or runtime. Neither spelling above runs in a Lab shell.
+**Only the first definition opens directly.** A plain name fails both the adapter's type check and the author's inferred `args.process` type (`TS2345` and `TS2322` without the expected-error comments). A test UUID with a TypeScript brand, a label distinguishing its type from ordinary strings, works in setup. But [the packed host](../../packages/program/src/lab.ts) refuses the actual argument declaration with `Only argument-free programs in this lab`. The [test adapter](instance.test.ts) explicitly supplies the argument to that setup inside the argument-free definition. Nothing changed in the package's public API or runtime. Neither spelling above runs in a Lab shell.
 
 ## What happened while the read waited
 
@@ -47,6 +47,7 @@ Start two [Brief](../brief/Brief.ts) instances with separate journals. The fixtu
 | Same link on both | `book ← @mine.active` | `book ← @mine.active` | original |
 | Different notebook | original | `book ← @other.active` | original |
 | Different role | original | `source ← @mine.active` | original |
+| Different output | original | `book ← @mine.visible` | original |
 | Local reader | original | `[]` | original |
 | Original reader loses access | denied | original link on successor | denied |
 | Successor reader loses access | original | denied | original |
@@ -59,5 +60,7 @@ Here “original” means the original launch's link. In both routes and both as
 An independent challenge suggested making a fresh selection overwrite a held one. That failed on the second held read. Looking up the current name at read time also failed, even when all the text matched. Taking an early snapshot or resolving the name a second time failed the observation checks. Returning copies of the inputs passed all 31 cases.
 
 The builder found two mistakes that passed the [first 27 cases](https://github.com/kamp-us/kalfa-lab/blob/51b238d6d8e3930612887e1ce61b1ec5903b53b4/lab/deps/instance.test.ts). Caching access only for the current name holder escaped because only the old holder lost access after a read. Printing `book` for every role escaped because we only changed the actor. After varying both, the cache failed all 28 held histories and the fixed label failed the four renamed cases. These are disposable mistakes, not product bugs.
+
+The [31-case check](https://github.com/kamp-us/kalfa-lab/blob/49fcd31659705b9f5be514aac7c560bbf7dd729b/lab/deps/instance.test.ts) still accepted always printing `.active` and silently using the supplied read in both routes. Now change only the output and record which references actually reached the lookup function. The wrong output failed four cases. Bypassing the argument failed 17. Independent review also asked about multiple links. A separate synthetic input list puts a local input between two links to the same actor. Keeping only the first link or deduplicating by actor passed 35 cases and failed both new cases. Copying the inputs passed all 37. The synthetic list isn't a three-input Brief launch.
 
 Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12. Phase 2, step 2 of 9. Keep the selected subject separate from the ability to inspect it. Drop the second name lookup. A reference is not permission. The fixture supplies a trusted in-memory record, a simulated reader check and an ordinary function. It doesn't prove actual room access, identity across restart, behavior after termination, or discovery of links by an installed third-party Program. Whether a caller should use an argument or `with` remains open.
