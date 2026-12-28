@@ -53,4 +53,8 @@ Can spotted two gaps after that change. The [eight cases](https://github.com/kam
 
 After the first successful review, try the same three choices without opting in on **each** job: a new `@guest`, a different notebook under `@mine`, and the known mismatch `@other`. Now each mistake fails all four opt-in histories. The four switch histories still pass: switching never opted in.
 
+## After the same notebook was missed: prediction
+
+[Can noticed](https://github.com/kamp-us/kalfa-lab/pull/45#issuecomment-8161594357) that all later selections used different notebook setups. A shortcut remembering the successful setup should escape. So should remembering the exact earlier question, or the job together with the notebook setup. Vary the job, displayed name, declaration and actual setup separately after success. Try the same question without opting in again. None should start. A fresh explicit choice must still work. This is the existing test's rule for one launch, not a decision about future scripts.
+
 Run `sh packages/program/run` or `sh check` with Node 26 and pnpm 12. Phase 2, step 2 of 9. Keep the two reasons separate and try every offered correction. Drop the generic message and any assumption that the words identify a selection. The caller decision is still open: should an unknown match offer a checked read at all? No new flag, syntax or API.
