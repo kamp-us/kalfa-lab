@@ -61,6 +61,10 @@ test('inspect two old Saves after an exit and retry, without running Notes again
     assert.equal(originalReport.kind, 'found')
     assert.deepEqual(originalReport.calls, receipts.map(r => ({ ...r, events: [{ name: 'saved', data: r.reply }] })))
     assert.deepEqual(verdicts(originalReport, receipts, saved), ['pass', 'pass'])
+    assert.deepEqual(verdicts(originalReport, [...receipts].reverse(), saved), ['pass', 'pass'])
+    // Keep the evidence fixed and change only the target, including on the first read.
+    const other = yield* open(History, using('another', Effect.promise(() => load())), memoryJournal({ fenced: true }))
+    assert.deepEqual(yield* other.client().outputs.current, { kind: 'unknown' })
 
     for (const [keys, byReceipt, byEvent] of [
       [['reply'], 'fail', 'fail'],
@@ -78,6 +82,24 @@ test('inspect two old Saves after an exit and retry, without running Notes again
     }
 
     const facts = project(original)
+    // Removing an entire group leaves a valid history. Only the caller knows one is missing.
+    const second = { ...facts, rows: facts.rows.slice(4) }
+    load = async () => second
+    assert.deepEqual(verdicts(yield* current, receipts, saved), ['inconclusive', 'pass'])
+
+    // A matching note number isn't a matching note. Keep the ID and change just the text.
+    const edited = structuredClone(facts)
+    const answer = edited.rows.find(row => row.kind === 'answer')
+    answer.reply.text = 'water'
+    load = async () => edited
+    for (const alsoEvent of [false, true]) {
+      if (alsoEvent) answer.events[0].data.text = 'water'
+      const observed = yield* current
+      assert.deepEqual(verdicts(observed, receipts, onSave(announcedOnce)), [alsoEvent ? 'pass' : 'fail', 'pass'])
+      assert.deepEqual(verdicts(observed, receipts, onSave(matchesReceipt)), ['fail', 'pass'])
+      assert.deepEqual(verdicts(observed, receipts, saved), ['fail', 'pass'])
+    }
+
     // An empty event list is evidence too. It must not inherit a neighbor's events.
     for (const index of [0, 1]) {
       const changed = structuredClone(facts)
