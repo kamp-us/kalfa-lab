@@ -1,0 +1,6 @@
+{
+  "id": "8173916972",
+  "url": "https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173916972",
+  "revision": "b95e005e71bc676b0a0b90bd4faf31f7831fa117",
+  "body": "The law still passes when the recorded input has an extra field, because this equivalence compares only the declared ones. Compare the whole inputs with `isDeepStrictEqual`, as the inspector already does.\n\n[Code](https://github.com/kamp-us/kalfa-lab/blob/b95e005e71bc676b0a0b90bd4faf31f7831fa117/lab/history/Save.laws.ts#L16) · [Evidence](https://github.com/kamp-us/kalfa-lab/blob/b95e005e71bc676b0a0b90bd4faf31f7831fa117/lab/history/history.ts#L49)"
+}

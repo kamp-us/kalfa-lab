@@ -20,6 +20,8 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 ## Program meets fabsh
 
+[First TypeScript flow: could I go to sleep after opening a PR?](lab/flow/README.md) Replay a real review comment, stop after the repair answer, and verify the recovered patch without asking for a second fix. The local recording needs `patch`, not a live agent or GitHub connection.
+
 [Which `@today` did I ask about?](lab/deps/README.md) A separate Deps Program reads launch facts while the name moves. Compare a typed target argument with supplying a read for one instance.
 
 [Can Brief switch notebooks without knowing Notes?](lab/brief/README.md) The same reader code worked with Notes and a map. The first test missed a shared cache even though it counted every visit. [Does Brief still see the next edit after Notes reopens?](lab/brief/replacement.md) [Can the caller tell whether Brief still needs a reader?](lab/brief/discovery.md) [Does an output called active fit Brief?](lab/brief/fit.md) [When should Brief refuse a notebook?](lab/brief/policy.md) [Can a stricter notebook supply Brief?](lab/brief/positive.md) [What can the script author do about an unknown match?](lab/brief/choice.md) [Can I run the same desk tomorrow with nobody there?](lab/brief/unattended.md) Run `sh packages/program/run` to try these with the packed Lab Program alone.
