@@ -17,6 +17,7 @@ node failures.ts
 node contract.ts
 node --test ./*.test.ts
 sh "$(dirname "$0")/../../lab/whole/run"
+sh "$(dirname "$0")/../../lab/history/run"
 sh "$(dirname "$0")/../../lab/brief/run"
 sh "$(dirname "$0")/../../lab/deps/run"
 for side in before after; do

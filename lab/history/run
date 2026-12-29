@@ -1,0 +1,8 @@
+#!/bin/sh
+# Packed consumer; Notes and its dependencies were copied by lab/whole/run.
+set -eu
+mkdir -p lab/history
+cp "$(dirname "$0")/"*.ts "$(dirname "$0")/"*.mjs lab/history/
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/history/*.ts
+node --test lab/history/*.test.mjs
