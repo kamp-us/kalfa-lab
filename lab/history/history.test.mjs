@@ -13,8 +13,8 @@ import { History, using } from './history.ts'
 import { matchesReceipt, announcedOnce, onSave, saved } from './Save.laws.ts'
 import { project } from './facts.mjs'
 
-function run(dir, id, expected) {
-  const child = spawnSync(process.execPath, [fileURLToPath(new URL('save.ts', import.meta.url)), id],
+function run(dir, id, expected, ...options) {
+  const child = spawnSync(process.execPath, [fileURLToPath(new URL('save.ts', import.meta.url)), id, ...options],
     { cwd: dir, encoding: 'utf8', timeout: 15000 })
   assert.equal(child.status, expected, child.error?.message ?? child.stderr)
 }
@@ -37,6 +37,12 @@ function swap(entries, keys) {
 function verdicts(report, receipts, law) {
   return receipts.map(r => law(r, report.calls?.find(c => c.id === r.id)))
 }
+
+test('the live check catches rice delivered for a milk request even when reply and event agree', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'wrong-input-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  run(dir, '007', 0, 'misroute')
+})
 
 test('inspect two old Saves after an exit and retry, without running Notes again', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'two-saves-'))
@@ -82,6 +88,19 @@ test('inspect two old Saves after an exit and retry, without running Notes again
     }
 
     const facts = project(original)
+    // Complete but contradictory evidence must reach the law, not disappear as unknown.
+    for (const change of [{ reply: null }, { input: { text: 'rice' } }, { input: null }, { operation: 'search' }]) {
+      const altered = structuredClone(facts)
+      for (const row of altered.rows) {
+        if (row.call?.id !== '007') continue
+        if ('reply' in change) {
+          if (row.kind === 'answer') row.reply = change.reply
+        } else Object.assign(row.call, change)
+      }
+      load = async () => altered
+      const report = yield* current
+      assert.deepEqual(verdicts(report, receipts, saved), ['fail', 'pass'], JSON.stringify(change))
+    }
     // Removing an entire group leaves a valid history. Only the caller knows one is missing.
     const second = { ...facts, rows: facts.rows.slice(4) }
     load = async () => second

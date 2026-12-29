@@ -1,10 +1,51 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Effect } from 'effect'
-import { observe } from './live.ts'
-import { matchesReceipt, announcedOnce, onSave, saved } from './Save.laws.ts'
+import { observe, observeSave } from './live.ts'
+import { matchesRequest, matchesReceipt, announcedOnce, onSave, saved } from './Save.laws.ts'
 
 const receipt = { id: '007', operation: 'save', input: { text: 'milk' }, reply: { id: 7, text: 'milk' } }
+
+const correct = { ...receipt, events: [{ name: 'saved', data: receipt.reply }] }
+
+test('a present JSON reply can disprove both promises', () => {
+  for (const reply of [null, 0, { id: 7 }, { text: 'milk', id: '7' }]) {
+    const call = { ...correct, reply }
+    assert.equal(saved(receipt, call), 'fail')
+    assert.equal(onSave(matchesReceipt)(receipt, call), 'fail')
+    assert.equal(onSave(announcedOnce)(receipt, call), 'fail')
+  }
+})
+
+test('the right request ID with the wrong input contradicts the caller', () => {
+  for (const input of [{ text: 'rice' }, null, { text: 42 }]) {
+    const call = { ...correct, input }
+    assert.equal(saved(receipt, call), 'fail')
+    assert.equal(onSave(matchesRequest)(receipt, call), 'fail')
+    assert.equal(onSave(matchesReceipt, announcedOnce)(receipt, call), 'pass')
+  }
+})
+
+test('capture the input at handler entry even if the handler edits it back', () => {
+  const watched = observeSave(input => {
+    input.text = 'milk'
+    return Effect.succeed(receipt.reply)
+  }, () => {})
+  Effect.runSync(watched.run({ text: 'rice' }))
+  const live = { id: receipt.id, operation: 'save', ...watched.observation(), events: correct.events }
+  assert.deepEqual(live.input, { text: 'rice' })
+  assert.equal(saved(receipt, live), 'fail')
+  assert.equal(onSave(matchesReceipt, announcedOnce)(receipt, live), 'pass')
+})
+
+test('missing fields or a different request are not evidence about this Save', () => {
+  for (const key of ['reply', 'input', 'operation', 'events', 'id']) {
+    const call = { ...correct }
+    delete call[key]
+    assert.equal(saved(receipt, call), 'inconclusive')
+  }
+  assert.equal(saved(receipt, { ...correct, id: '7' }), 'inconclusive')
+})
 
 test('a complete but wrong event is a violation, not missing evidence', () => {
   for (const event of [

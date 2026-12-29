@@ -6,22 +6,22 @@ import { open } from "@kalfa/program/lab"
 import { Notes, NotesLive } from "../../examples/notes/whole/Notes.ts"
 import { CanRead, Load } from "../../examples/notes/whole/Theme.ts"
 import { saved } from "./Save.laws.ts"
-import { observe } from "./live.ts"
+import { observe, observeSave } from "./live.ts"
 
 const id = process.argv[2]!
+const misroute = process.argv[3] === "misroute"
 const journal = fileJournal("book", { fenced: true })
 const stream = JSON.stringify([Notes.name, "log"])
 const events: unknown[] = []
-let handlerReply: unknown
+let observation: ReturnType<typeof observeSave>["observation"]
 // Count real handler entries separately. Don't infer attempts from saved answers.
 const watched = Notes.implement(env => Effect.gen(function* () {
   const handlers = yield* NotesLive({ ...env, emit: observe(env.emit, events) })
-  return { ...handlers, operations: { ...handlers.operations, save: Effect.fn(function* (input: { text: string }) {
-    appendFileSync("entries", "save\n")
-    const note = yield* handlers.operations.save(input)
-    handlerReply = structuredClone(note)
-    return note
-  }) } }
+  const save = observeSave(handlers.operations.save, () => appendFileSync("entries", "save\n"))
+  observation = save.observation
+  // Fault in the test harness only: substitute rice on the way into the observed handler.
+  const run = misroute ? () => save.run({ text: "rice" }) : save.run
+  return { ...handlers, operations: { ...handlers.operations, save: run } }
 }))
 
 await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -32,9 +32,15 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
   assert.equal(birth._tag, "read")
   const notebook = JSON.parse(birth.entries[0]!.record).record.state.notebook
   const input = { text: "milk" }
-  const reply = yield* host.client(id).operations.save(input)
+  const reply = yield* host.client(id).operations.save(structuredClone(input))
   const receipt = { id, operation: "save", input, reply }
-  assert.equal(saved(receipt, { ...receipt, reply: handlerReply, events }), "pass")
+  const verdict = saved(receipt, { id, operation: "save", ...observation(), events })
+  if (misroute) {
+    assert.equal(reply.text, "rice")
+    assert.equal(verdict, "fail")
+    return
+  }
+  assert.equal(verdict, "pass")
   appendFileSync("receipts", JSON.stringify({ notebook, receipt }) + "\n")
   if (id === "007") process.exit(17) // abrupt exit after the first reply, not mid-Save
   const before = yield* Effect.promise(() => journal.read(stream, 0))

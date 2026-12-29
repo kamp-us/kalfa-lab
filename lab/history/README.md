@@ -30,15 +30,15 @@ If the selected notebook doesn't match or a link is missing, the inspector repor
 
 ## What the author can check
 
-[The Save law](Save.laws.ts) combines two checks:
+[The Save law](Save.laws.ts) combines three checks:
 
 ```ts
-export const saved = onSave(matchesReceipt, announcedOnce)
+export const saved = onSave(matchesRequest, matchesReceipt, announcedOnce)
 ```
 
-The first compares the complete reply with the caller's receipt for that ID. The second requires exactly one `saved` event with that reply. The live check sees the handler's return and emissions. The later check sees recorded replies and events. Neither establishes delivery to a listener. The [earlier refusal law](../whole/laws.md) also needed before and after values of `active`. This read does not supply them.
+Check the operation and input against what the caller requested, the reply against what the caller received, and the single `saved` event against the reply. The live check copies the handler's input at entry, then observes its return and emissions. The host doesn't expose the ID to the handler; we pair by running one fresh Save per process. The later check sees recorded replies and events. Neither establishes delivery to a listener. The [earlier refusal law](../whole/laws.md) also needed before and after values of `active`. This read does not supply them.
 
-[The test](history.test.mjs) changes copies of the saved answers, not Notes. Sorting reply IDs gives `[7, 8]` every time. Both requests get the following verdicts:
+[The test](history.test.mjs) changes copies of the saved answers, not Notes. Sorting reply IDs gives `[7, 8]` every time. The request check passes throughout this table. Both requests get the following verdicts for the other two checks:
 
 | Change | Receipt only | Event only | Both |
 |---|---|---|---|
@@ -60,5 +60,7 @@ Both missed reusing the previous event list when the next one was empty. The coo
 A reviewer found four more shortcuts that passed the original integration test. All four failed after we reversed only the receipts, changed only the requested notebook on the first read and changed text without changing IDs in the reply and then the event. The shortcuts paired by position, trusted the first notebook read, compared only note IDs with receipts or compared only IDs with events.
 
 Two [review](https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173395009) [comments](https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173441988) exposed mistakes in the checks themselves. A complete `restored` event instead of `saved` came back inconclusive. An object edited after emission made the live observer accept an event with the wrong text. Both [regressions](evidence.test.mjs) failed before the fixes. The law now checks the event name and data after reading the evidence. The observer copies data at emission.
+
+Three further comments exposed the same problem elsewhere. A [null reply](https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173618188) or [different input](https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173669942) came back inconclusive. Both now fail for the selected request. Missing data or a different ID stays inconclusive. The [live check](https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173703070) also passed when we deliberately sent `rice` to the handler for a `milk` request: it took both inputs from the receipt. We kept that substitution as a separate test, and varied the input again by editing it inside a handler.
 
 We kept the request links and separate caller evidence, dropped sorted results as proof, and would next test what an outside tool can establish when a receipt is unavailable. No general history interface, flow execution, editor or runtime change follows from this trial.
