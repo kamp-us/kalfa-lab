@@ -20,6 +20,7 @@ sh "$(dirname "$0")/../../lab/whole/run"
 sh "$(dirname "$0")/../../lab/history/run"
 sh "$(dirname "$0")/../../lab/brief/run"
 sh "$(dirname "$0")/../../lab/deps/run"
+sh "$(dirname "$0")/../../lab/flow/run"
 for side in before after; do
   dir="$PWD/$side"
   mkdir "$dir"

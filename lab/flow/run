@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run inside the disposable packed consumer after lab/whole/run has supplied Notes.
+set -eu
+mkdir -p lab/flow
+cp -R "$(dirname "$0")/replay" lab/flow/
+cp "$(dirname "$0")/"*.ts "$(dirname "$0")/"*.mjs "$(dirname "$0")/comment.json" lab/flow/
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/flow/*.ts
+node --test lab/flow/*.test.mjs
