@@ -43,6 +43,8 @@ The Find experiment keeps its historical name and command. The Notes operation i
 
 [What can a failed Save leave behind?](tx/README.md) Count the attempt but roll back the edit with `Effect.tx`. Run `sh lab/tx/run` separately to compare the current package with a disposable build.
 
+[Verify two old Saves](history/README.md). Inspect a file journal after Notes exits. Swapping replies and events together fools a check that only compares those two. The caller's receipts catch it. Runs with `sh packages/program/run`.
+
 ## Reproduce a run
 
 ```sh
