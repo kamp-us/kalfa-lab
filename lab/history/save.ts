@@ -6,6 +6,7 @@ import { open } from "@kalfa/program/lab"
 import { Notes, NotesLive } from "../../examples/notes/whole/Notes.ts"
 import { CanRead, Load } from "../../examples/notes/whole/Theme.ts"
 import { saved } from "./Save.laws.ts"
+import { observe } from "./live.ts"
 
 const id = process.argv[2]!
 const journal = fileJournal("book", { fenced: true })
@@ -14,8 +15,7 @@ const events: unknown[] = []
 let handlerReply: unknown
 // Count real handler entries separately. Don't infer attempts from saved answers.
 const watched = Notes.implement(env => Effect.gen(function* () {
-  const handlers = yield* NotesLive({ ...env, emit: (name, data) =>
-    Effect.tap(env.emit(name, data), () => Effect.sync(() => { events.push({ name, data }) })) })
+  const handlers = yield* NotesLive({ ...env, emit: observe(env.emit, events) })
   return { ...handlers, operations: { ...handlers.operations, save: Effect.fn(function* (input: { text: string }) {
     appendFileSync("entries", "save\n")
     const note = yield* handlers.operations.save(input)

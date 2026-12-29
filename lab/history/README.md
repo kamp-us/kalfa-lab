@@ -59,4 +59,6 @@ Both missed reusing the previous event list when the next one was empty. The coo
 
 A reviewer found four more shortcuts that passed the original integration test. All four failed after we reversed only the receipts, changed only the requested notebook on the first read and changed text without changing IDs in the reply and then the event. The shortcuts paired by position, trusted the first notebook read, compared only note IDs with receipts or compared only IDs with events.
 
+Two [review](https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173395009) [comments](https://github.com/kamp-us/kalfa-lab/pull/51#issuecomment-8173441988) exposed mistakes in the checks themselves. A complete `restored` event instead of `saved` came back inconclusive. An object edited after emission made the live observer accept an event with the wrong text. Both [regressions](evidence.test.mjs) failed before the fixes. The law now checks the event name and data after reading the evidence. The observer copies data at emission.
+
 We kept the request links and separate caller evidence, dropped sorted results as proof, and would next test what an outside tool can establish when a receipt is unavailable. No general history interface, flow execution, editor or runtime change follows from this trial.
