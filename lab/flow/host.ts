@@ -2,9 +2,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileJournal } from '@kampus/tea/node'
+import type { FencedJournal } from '@kampus/tea/persistence'
 import { open, type Host } from '@kalfa/program/lab'
 import type { Program } from '@kalfa/program'
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Predicate, Result, Schema } from 'effect'
 import { check, run, type Occurrence, type Outcome, type Request, type Route } from './flow.ts'
 import { catalog, checking, Checks, feedback, Feedback, NeedsDecision, overnight, repairing, Repair,
   type Comment, type Finding, type Proposal } from './overnight.ts'
@@ -57,11 +58,12 @@ function bind<D extends Program.Declaration>(notebook: string, program: D, host:
 }
 
 // Open the same three Programs on restart. A new comment can arrive before the old one resumes.
-export function start(directory: string, item: Comment | undefined, services: Services, route: Route = overnight) {
+export function start(directory: string, item: Comment | undefined, services: Services, route: Route = overnight,
+  wrap: (alias: string, store: FencedJournal) => FencedJournal = (_, store) => store) {
   check(route, catalog)
   mkdirSync(directory, { recursive: true })
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-    const store = (alias: string) => fileJournal(join(directory, alias), { fenced: true })
+    const store = (alias: string) => wrap(alias, fileJournal(join(directory, alias), { fenced: true }))
     const pr = store('pr'), repairs = store('repair'), checks = store('checks')
     const source = yield* open(Feedback, feedback, pr)
     const worker = yield* open(Repair, repairing(services.prepare), repairs)
@@ -79,7 +81,8 @@ export function start(directory: string, item: Comment | undefined, services: Se
       if (!selected || selected.notebook !== notebook) throw new Error('Recipient changed')
       const result = await Effect.runPromise(Effect.result(selected.call(kind, id, operation, input)))
       const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
-        result.failure instanceof NeedsDecision ? { kind: 'failure', error: result.failure } : { kind: 'unknown' }
+        result.failure instanceof NeedsDecision ? { kind: 'failure', error: result.failure } :
+        kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
       services.observe(kind, request, outcome)
       return outcome
     }
@@ -89,7 +92,12 @@ export function start(directory: string, item: Comment | undefined, services: Se
     for (const event of stream.events) {
       if (event.source[1] === 'commented') statuses.push(yield* Effect.promise(() => run(route, catalog, event, io)))
     }
-    return { statuses, findings: yield* verifier.client().outputs.findings,
+    // A stopped host can recover a saved answer but refuse a current output read.
+    // The packed Lab host reports this one condition as a defect, not a typed error.
+    const findings = yield* verifier.client().outputs.findings.pipe(Effect.catchDefect(error =>
+      error instanceof Error && error.message === 'Reopen the notebook before reading'
+        ? Effect.succeed(undefined) : Effect.die(error)))
+    return { statuses, findings,
       flagged: (yield* read(pr, Feedback.name)).events.filter(event => event.source[1] === 'flagged').map(e => e.data) }
   })))
 }

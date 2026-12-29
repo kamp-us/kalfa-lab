@@ -15,6 +15,7 @@ export type Outcome =
   | { kind: 'success', value: unknown }
   | { kind: 'failure', error: unknown }
   | { kind: 'unknown' }
+  | { kind: 'notAccepted' }
 export type IO = {
   identify: (alias: string) => string
   load: (occurrenceId: string) => unknown
@@ -54,7 +55,7 @@ export function check(route: Route, catalog: Catalog): void {
 
 type Leg = 'call' | 'then' | 'onError'
 type Pin = Omit<Request, 'input'>
-type Checkpoint = Record<Leg, Pin> & { stage: Leg | 'done' }
+type Checkpoint = Record<Leg, Pin> & { stage: Leg | 'done', retry?: Leg }
 
 export async function run(route: Route, catalog: Catalog, occurrence: Occurrence, io: IO): Promise<'done' | 'pending'> {
   check(route, catalog)
@@ -67,19 +68,26 @@ export async function run(route: Route, catalog: Catalog, occurrence: Occurrence
     return { target, notebook: io.identify(target[0]), id: JSON.stringify([id, leg]) }
   }
   const [, alias, name] = route.onError!
-  const state: Checkpoint = saved ?? {
+  const { retry, ...state }: Checkpoint = saved ?? {
     stage: 'call',
     call: pin('call', route.call),
     then: pin('then', route.then),
     onError: pin('onError', [alias, name]),
   }
 
-  // A saved stage may already have been sent, even if no reply reached us.
+  async function invoke(leg: Leg, request: Request, fresh: boolean) {
+    if (!fresh && retry !== leg) return io.lookup(request)
+    // Consume permission before sending: an interrupted send is lookup-only.
+    io.save(id, { ...state, stage: leg })
+    const result = await io.send(request)
+    if (result.kind === 'notAccepted') io.save(id, { ...state, stage: leg, retry: leg })
+    return result
+  }
+
   const first = { ...state.call, input: data }
   if (saved && io.identify(first.target[0]) !== first.notebook) return 'pending'
-  if (!saved) io.save(id, state)
-  const answer = saved ? await io.lookup(first) : await io.send(first)
-  if (answer.kind === 'unknown') return 'pending'
+  const answer = await invoke('call', first, !saved)
+  if (answer.kind === 'unknown' || answer.kind === 'notAccepted') return 'pending'
 
   // Re-read the original answer on restart so errors retain their class.
   const leg = answer.kind === 'success' ? 'then' : 'onError'
@@ -87,9 +95,7 @@ export async function run(route: Route, catalog: Catalog, occurrence: Occurrence
   const last = { ...state[leg], input }
   if (state.stage !== 'call' && state.stage !== leg) return 'pending'
   if (io.identify(last.target[0]) !== last.notebook) return 'pending'
-  const fresh = state.stage === 'call'
-  if (fresh) io.save(id, { ...state, stage: leg })
-  const result = fresh ? await io.send(last) : await io.lookup(last)
+  const result = await invoke(leg, last, state.stage === 'call')
   if (result.kind !== 'success') return 'pending'
 
   io.save(id, { ...state, stage: 'done' })
