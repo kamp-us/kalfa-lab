@@ -8,6 +8,27 @@ const receipt = { id: '007', operation: 'save', input: { text: 'milk' }, reply: 
 
 const correct = { ...receipt, events: [{ name: 'saved', data: receipt.reply }] }
 
+const extra = value => ({ ...value, extra: false })
+const extendedEvent = [{ name: 'saved', data: extra(receipt.reply) }]
+for (const [where, change, expected] of [
+  ['input', { input: extra(receipt.input) }, ['fail', 'pass', 'pass']],
+  ['reply', { reply: extra(receipt.reply) }, ['pass', 'fail', 'fail']],
+  ['event data', { events: extendedEvent }, ['pass', 'pass', 'fail']],
+  ['reply and event data', { reply: extra(receipt.reply), events: extendedEvent }, ['pass', 'fail', 'pass']],
+]) {
+  test(`extra field in ${where}: compare complete values independently`, () => {
+    const call = { ...correct, ...change }
+    assert.deepEqual([matchesRequest, matchesReceipt, announcedOnce].map(check => onSave(check)(receipt, call)), expected)
+    assert.equal(saved(receipt, call), 'fail')
+  })
+}
+
+test('copies and key order do not change a Save', () => {
+  const call = structuredClone(correct)
+  call.reply = { text: 'milk', id: 7 }
+  assert.equal(saved(receipt, call), 'pass')
+})
+
 test('a present JSON reply can disprove both promises', () => {
   for (const reply of [null, 0, { id: 7 }, { text: 'milk', id: '7' }]) {
     const call = { ...correct, reply }

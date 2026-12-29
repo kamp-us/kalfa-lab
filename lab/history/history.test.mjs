@@ -89,7 +89,10 @@ test('inspect two old Saves after an exit and retry, without running Notes again
 
     const facts = project(original)
     // Complete but contradictory evidence must reach the law, not disappear as unknown.
-    for (const change of [{ reply: null }, { input: { text: 'rice' } }, { input: null }, { operation: 'search' }]) {
+    for (const change of [
+      { reply: null }, { input: { text: 'rice' } }, { input: null }, { operation: 'search' },
+      { input: { text: 'milk', extra: false } },
+    ]) {
       const altered = structuredClone(facts)
       for (const row of altered.rows) {
         if (row.call?.id !== '007') continue
