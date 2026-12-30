@@ -1,0 +1,96 @@
+// Run inside the disposable packed consumer. Never edit pnpm's installed files.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { run } from 'node:test'
+import cases from './cases.json' with { type: 'json' }
+
+const text = file => readFileSync(file, 'utf8')
+const suites = ['builder', 'blind']
+
+// A broken import or an incomplete suite is not evidence of detecting a fault.
+async function score(file) {
+  const counts = { passed: 0, caught: 0, error: 0 }
+  for await (const { type, data } of run({ files: [file], isolation: 'none', concurrency: 1 })) {
+    if (type !== 'test:complete') continue
+    const { details, name } = data
+    const cause = details.error?.cause
+    if (!details.passed) console.error(name, cause)
+    if (data.skip || data.todo || data.nesting) counts.error++
+    else if (details.passed) counts.passed++
+    else if (cause?.code === 'ERR_ASSERTION') counts.caught++
+    else counts.error++
+  }
+  console.log(JSON.stringify(counts))
+}
+
+function change(file, { before, after }) {
+  const input = text(file)
+  assert.equal(input.split(before).length, 2, `expected one edit in ${file}`)
+  writeFileSync(file, input.replace(before, () => after))
+}
+
+function attempt(cmd, args, timeout) {
+  const result = spawnSync(cmd, args, { encoding: 'utf8', timeout })
+  if (result.error) throw result.error
+  if (process.env.VERBOSE || result.status !== 0) process.stderr.write(result.stderr)
+  return result
+}
+
+// The reader once shipped green consumers even when its types became `any`.
+function declarations(copy, dir) {
+  for (const loose of [false, true]) {
+    if (loose) change(`${copy}/dist/Diagnostics.d.ts`, {
+      before: '(declared: Diagnostic.Declared, fields: Fields)',
+      after: '(declared: any, fields: any)',
+    })
+    const result = attempt('node_modules/.bin/tsc', [
+      '--noEmit', '--strict', '--exactOptionalPropertyTypes', '--noUncheckedIndexedAccess',
+      '--target', 'es2024', '--module', 'nodenext', '--types', 'node',
+      ...suites.map(suite => `${dir}/${suite}.ts`),
+    ], 30_000)
+    const errors = result.stdout.trim().split('\n').filter(Boolean)
+    if (!loose) assert.equal(result.status, 0, result.stdout)
+    else {
+      assert.ok(result.status === 0 || result.status === 2, result.stdout)
+      assert.ok(errors.every(line => /\.ts\(\d+,\d+\): error TS(2344|2578):/.test(line)), result.stdout)
+      const scores = suites.map(s => errors.some(line => line.includes(`/${s}.ts(`)) ? 'caught' : 'pass')
+      console.log('loose-types', ...scores)
+      if (!scores.includes('caught')) process.exitCode = 1
+    }
+  }
+}
+
+function compare() {
+  const path = 'node_modules/@kalfa/diagnostics'
+  const dir = 'challenge'
+  mkdirSync(dir)
+  const copy = `${dir}/${path}`
+  for (const suite of suites) {
+    for (const file of [`${suite}.test.mjs`, `${suite}.ts`]) copyFileSync(file, `${dir}/${file}`)
+  }
+  const totals = new Map()
+  console.log('version', ...suites)
+  for (const subject of [{ name: 'original', valid: true }, ...cases]) {
+    cpSync(path, copy, { recursive: true, dereference: true })
+    if (subject.file) change(`${copy}/dist/${subject.file}`, subject)
+    const scores = suites.map(suite => {
+      const file = `${dir}/${suite}.test.mjs`
+      const result = attempt(process.execPath, [import.meta.filename, file], 20_000)
+      assert.equal(result.status, 0, result.stderr)
+      const { passed, caught, error } = JSON.parse(result.stdout)
+      if (!totals.has(suite)) totals.set(suite, passed)
+      if ((!passed && !caught) || error || passed + caught !== totals.get(suite)) {
+        console.error(result.stderr)
+        return 'error'
+      }
+      return caught ? 'caught' : 'pass'
+    })
+    console.log(subject.name, ...scores)
+    if (scores.includes('error') || scores.includes('caught') === subject.valid) process.exitCode = 1
+  }
+  declarations(copy, dir)
+}
+
+if (process.argv[2]) await score(process.argv[2])
+else compare()

@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+case "$#:${1:-}" in
+  0:|1:--challenge) ;;
+  *) echo 'usage: sh packages/diagnostics/run [--challenge]' >&2; exit 2 ;;
+esac
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
+work=$(mktemp -d "$TMPDIR/standalone-diagnostics.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+mkdir "$work/build" "$work/consumer"
+cp -R "$here/src" "$here/LICENSE" "$here/package.json" "$here/pnpm-lock.yaml" "$here/tsconfig.json" "$work/build/"
+cd "$work/build"
+pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent
+pnpm run build
+pnpm pack --ignore-scripts --pack-destination "$work" > "$work/pack.log"
+
+cd "$work/consumer"
+mv "$work"/kalfa-diagnostics-*.tgz diagnostics.tgz
+# Seed offline transitive resolutions, not node_modules or the build manifest.
+cp "$work/build/pnpm-lock.yaml" .
+rm -rf "$work/build"
+cat > package.json <<'EOF'
+{
+  "private": true,
+  "type": "module",
+  "dependencies": { "@kalfa/diagnostics": "file:./diagnostics.tgz", "effect": "4.2.2" },
+  "devDependencies": { "@types/node": "26.6.12", "typescript": "7.1.2" }
+}
+EOF
+pnpm install --offline --no-frozen-lockfile --ignore-scripts --silent
+cp "$here/test/"*.ts "$here/test/"*.test.mjs .
+pnpm exec tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
+  --target es2024 --module nodenext --types node ./*.ts
+node --test ./*.test.mjs
+
+if [ "${1:-}" = --challenge ]; then
+  node "$here/../../lab/diagnostics/challenge.mjs"
+fi
