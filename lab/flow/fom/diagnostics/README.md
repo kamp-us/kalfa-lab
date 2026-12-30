@@ -54,6 +54,12 @@ Only 01–04 belong to the original comparison. Compile the same two files at [t
 
 The full reports included the replacement. This trial cannot tell us whether the codes, positions or wording alone helped. One agent per input is too few to estimate success rates. It says nothing about unaided human readers. To repeat it, use a clean folder per trial, the [same task](task.txt) and only the two input files. Compare the explanation to the source. Run the submitted file, unchanged, through `verify(text)`. The automated replay checks the saved edits, not future readers.
 
+## When the hint fixed one error and left another
+
+[Can pointed out](https://github.com/kamp-us/kalfa-lab/pull/63#issuecomment-8237238168) that `$proposal -> @verifier:verify` names the result but never reads it. An independent reader given the report at `21ab46d` fixed line 12 and got `Unused name $proposal` on line 9. The new hint also asks the reader to remove only the unused name. A second fresh reader kept `-> @verifier:verify` and used `.reason` in the handler. The [direct-call test](unused-builder.test.mjs) reproduces the two submitted files exactly. The second passed both receivers and repeated reopens. These two follow-ups used the same task as the original eight, not a retry by the same reader.
+
+The checker consults the actual success binding after checking that path. The original mapping reads `$proposal.patch`, so removing that name would be wrong. Both the [builder](unused-builder.test.mjs) and [independent verifier](unused-blind.test.mjs) caught the earlier omission, a version that recommended removal unconditionally and one that limited the advice to direct calls. Both accepted the revised checker and an equivalent scope copy.
+
 ## What counted as a repair
 
 For each accepted edit, independently check the calls in order: Feedback gets `c17` and its refusal reason, Checks gets the original comment `c42` with its patch, then Feedback gets `c81` and a different reason. Reopen twice after each input. Check that no more work ran, the findings and events agree, and the same Feedback notebook received the original comment and its flag. The Lab uses local Programs and controlled responses, not a live review service.

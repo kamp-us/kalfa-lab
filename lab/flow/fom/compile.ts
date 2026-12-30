@@ -87,7 +87,11 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     const fallback = declaration
       ? 'Use a field from the refusal or a name bound before the call.'
       : 'Check the spelling or bind the name before this read on the same path.'
-    const hint = candidate ? `Use ${candidate} from the refusal here.` : fallback
+    let hint = candidate ? `Use ${candidate} from the refusal here.` : fallback
+    const successValue = declaration && successScope.get(alias)
+    if (successValue && unused.has(successValue.slot)) {
+      hint += ` Remove only the unused $${alias} binding on the success path; keep the -> and the step that follows.`
+    }
     const read = { alias, location: location(file, offset), hint }
     return declaration ? new UnavailableValue({
       ...read, declaration: location(file, declaration.offset), errorHandler: location(file, errorHandler),
@@ -134,7 +138,8 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
   const start = path(first, input, scope)
   if (errorTag(start.error) !== tag) throw new Error(`Call must declare tagged error ${tag}`)
   // Both continuations inherit only names bound at the call, not each other's replies.
-  const then = path(success, start.reply, new Map(scope))
+  const successScope = new Map(scope)
+  const then = path(success, start.reply, successScope)
   const error = direct(start.error)
   const handler = path(failure, error, new Map(scope))
   if (then.error !== Schema.Never || handler.error !== Schema.Never) {
