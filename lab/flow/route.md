@@ -28,6 +28,16 @@ A reviewer tried a parenthesized refusal handler. It worked but broke a test tha
 
 A second independent reviewer caught a regression outside `sh check`. The legacy reader challenge ran the new package test through an adapter that exposed only `read` and `hint`. We reproduced the failure: zero calls and one error on the installed reader. The [adapter](../fabsh/subject.mjs) now forwards `parseRoute` unchanged. Run `sh packages/fabsh/run --challenge` separately when changing the reader exports. The broken route variants run in the flow challenge above.
 
+## Can's two review cases
+
+At `32c43a3`, [a compiler crash could get credit](https://github.com/kamp-us/kalfa-lab/pull/55#issuecomment-8207482673). We made a valid route throw `TypeError`. The builder reported six assertions and zero errors because `doesNotThrow` wrapped the exception. A `RangeError` on invalid input was even quieter: all eight tests passed. `assert.throws` had accepted the crash as a normal refusal.
+
+The [wrapper](challenge/subject.mjs) now records unexpected throws before assertions see them. The [scorer](challenge/score.mjs) checks that record when each serial test finishes, even on a pass. The [regression](challenge/score.test.mjs) runs in `sh check`. A separate blind author supplied four crash cases, including a `TypeError` renamed to `Error` and throwing `undefined`. Both initial suites now report errors for all four and still catch a wrong refusal. A plain `Error` is the refusal signal in this experiment. The wrapper can't distinguish a defect thrown as a plain `Error` from a refusal.
+
+[The file test could also pass without dispatch](https://github.com/kamp-us/kalfa-lab/pull/55#issuecomment-8207552127). We forced the host to call `verify` after checking the file. All 57 flow tests passed. The recorder varied the destination without the host. The host never had two valid destinations to choose from.
+
+The [new test](file.test.mjs) adds `audit` only to a disposable copy of Checks. It runs `verify`, `audit`, then `verify` again with the same comment, patch and verdict, using fresh journals. It checks what the sender reported and which handler actually ran. It caught the fixed destination, a wrong handler with the correct send record, and a wrong send record with the correct handler. Copying the route still passed. A comment containing `@checks:verify` fooled the first edit by matching before the call. We reproduced that false alarm and now edit every occurrence.
+
 ## What changes after this review?
 
 Keep the edited destination and observe the earlier route after the edit, as the last reader review suggested. Drop object identity for data. Next, when field selection exists, change one source field to another of the same type and compare the delivered value while holding the verdict fixed. No evidence yet for that case, general scripts, replacing live Programs or human learnability.

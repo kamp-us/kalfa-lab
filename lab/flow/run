@@ -25,10 +25,11 @@ cp "$here/../../examples/desk/Undo.ts" examples/desk/
 if [ "${1:-}" = --overnight ]; then
   exec node --test lab/flow/overnight.test.mjs
 fi
-node --test lab/flow/*.test.mjs
+cp -R "$here/challenge" lab/flow/
+node --test lab/flow/*.test.mjs lab/flow/challenge/score.test.mjs
 
 if [ "${CHALLENGE_ROUTE:-}" = 1 ]; then
   mkdir lab/route-challenge
-  cp "$here/challenge/"*.mjs lab/flow/*.test.mjs lab/flow/flow.ts lab/flow/overnight.ts lab/route-challenge/
+  cp lab/flow/challenge/*.mjs lab/flow/*.test.mjs lab/flow/flow.ts lab/flow/overnight.ts lab/route-challenge/
   (cd lab/route-challenge && mv subject.mjs compile.ts && node compare.mjs)
 fi
