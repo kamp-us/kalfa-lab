@@ -8,7 +8,7 @@ To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and na
 
 ## What you can replay
 
-[Report a typed error without the product](packages/diagnostics/README.md). A caller can distinguish two failures even when their messages match. [Challenge the packed consumer](lab/diagnostics/README.md) separately from the compiler.
+[Report a typed error without the product](packages/diagnostics/README.md). An author can name the declaration and handler behind one error. A generic command keeps both locations without importing the author’s code. [Try the demo](lab/diagnostics/locations/demo/README.md) with `sh packages/diagnostics/run --demo` or [challenge the packed consumer](lab/diagnostics/locations/README.md) separately from the compiler.
 
 [Read an existing fabsh script without the product](packages/fabsh/README.md). The packed reader keeps the text, positions and errors while you edit. [Challenge the checks](lab/fabsh/README.md) with two listeners for the same event and an edit that changes only the revision.
 

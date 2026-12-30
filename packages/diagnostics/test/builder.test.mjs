@@ -12,7 +12,7 @@ const codes = Object.fromEntries(Object.entries(explanations).map(([code, explai
 const repo = { _tag: "repo", path: "overnight.fab", line: 11 }
 const home = { _tag: "home", path: "$CONFIG_DIR/plan", line: 1, column: 3 }
 const env = { _tag: "environment", name: "API_PORT" }, flag = { _tag: "flag", name: "--port" }
-const text = { message: "Unknown name $proposal", place: repo, hint: "Use .reason" }
+const text = { message: "Unknown name $proposal", location: repo, hint: "Use .reason" }
 const fields = { severity: "error", ...text }
 class Failure extends Error {
   constructor(code) { super(text.message); this.code = code }
@@ -36,25 +36,25 @@ test("declarations, direct errors only, and display locations", () => {
   assert.ok(Option.isSome(D.fromError({ diagnostic: error.diagnostic })))
   for (const value of [null, error.diagnostic, { cause: error }, { diagnostic: { declared: codes[unknown], fields } }])
     assert.ok(Option.isNone(D.fromError(value)))
-  assert.deepEqual([repo, home, env, flag, { _tag: "repo", path: "." }].map(D.formatPlace),
+  assert.deepEqual([repo, home, env, flag, { _tag: "repo", path: "." }].map(D.formatLocation),
     ["overnight.fab:11", "$CONFIG_DIR/plan:1:3", "environment variable API_PORT", "flag --port", "."])
 })
 
 const expected = [unknown, unavailable, unavailable].map(code => ({ ...fields, code }))
-expected.push({ ...fields, code: unknown, place: home }, { ...fields, code: unknown, place: env },
-  { ...fields, code: unavailable, place: flag, severity: "warning", message: "Port ignored", hint: "Remove it" })
+expected.push({ ...fields, code: unknown, location: home }, { ...fields, code: unknown, location: env },
+  { ...fields, code: unavailable, location: flag, severity: "warning", message: "Port ignored", hint: "Remove it" })
 function submit(row) {
   const { code, ...details } = structuredClone(row)
-  if (details.place._tag === "repo") return S.report(...read(code))
+  if (details.location._tag === "repo") return S.report(...read(code))
   return S.report(codes[code], { ...details, code: unknown, extra: "omit" })
 }
-const badPlaces = [
+const badLocations = [
   ...["/file", "../file", "~/file", "a//b", "C:/file", "."].map(path => ({ ...repo, path })),
   { ...repo, line: 0 }, { ...repo, column: 0 }, { _tag: "repo", path: "file", column: 1 },
   { ...home, path: "~login/file" }, { ...env, line: 1 }, { ...env, name: "1BAD" },
   { ...flag, column: 2 }, { ...flag, name: "--port=3" }
 ]
-const invalid = [{ message: " \n" }, { hint: "\t" }, { severity: "fatal" }, ...badPlaces.map(place => ({ place }))]
+const invalid = [{ message: " \n" }, { hint: "\t" }, { severity: "fatal" }, ...badLocations.map(location => ({ location }))]
 // 6 valid + 17 invalid submissions here; 6 valid + 1 invalid below.
 test("a caller's service receives exactly the checked reports", () => {
   const received = [], seen = []

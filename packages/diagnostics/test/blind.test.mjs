@@ -9,7 +9,7 @@ import * as H from '@kalfa/diagnostics/Hidden'
 const codes = ['fabsh/unknown-name', 'fabsh/unavailable-value']
 const declared = codes.map(code => D.make(code, { explain: 'Check the source.' }))
 const repo = { _tag: 'repo', path: 'overnight.fab', line: 11 }
-const base = { message: 'Unknown name $proposal', place: repo, hint: 'Use .reason' }
+const base = { message: 'Unknown name $proposal', location: repo, hint: 'Use .reason' }
 const fields = { ...base, severity: 'error' }
 const home = { _tag: 'home', path: '~/notes', line: 2, column: 3 }
 const env = { _tag: 'environment', name: '_NAME2' }
@@ -28,17 +28,17 @@ test('declaration boundaries and direct carriers only', () => {
     assert.ok(Option.isNone(D.fromError(value)))
 })
 
-test('place rendering', () => {
-  for (const [place, text] of [[repo, 'overnight.fab:11'], [home, '~/notes:2:3'],
+test('location rendering', () => {
+  for (const [location, text] of [[repo, 'overnight.fab:11'], [home, '~/notes:2:3'],
     [env, 'environment variable _NAME2'], [flag, 'flag --port'], [{ _tag: 'flag', name: '-x' }, 'flag -x'],
     [{ _tag: 'home', path: '$CACHE/file' }, '$CACHE/file'], [{ _tag: 'repo', path: '.' }, '.']])
-    assert.equal(D.formatPlace(place), text)
+    assert.equal(D.formatLocation(location), text)
 })
 
 const warning = { ...fields, severity: 'warning', message: 'Check input', hint: 'Try again' }
-const rows = [[0, fields], [1, { ...warning, place: home }], [1, fields],
-  [0, { ...fields, place: env }], [1, { ...warning, place: flag }], [1, { ...warning, place: flag }]]
-const at = place => ({ place })
+const rows = [[0, fields], [1, { ...warning, location: home }], [1, fields],
+  [0, { ...fields, location: env }], [1, { ...warning, location: flag }], [1, { ...warning, location: flag }]]
+const at = location => ({ location })
 const invalid = [{ severity: 'info' }, { message: '  ' }, { hint: '\t' },
   at({ ...repo, path: '/etc/file' }), at({ ...home, path: '/etc/file' }), at({ ...repo, path: '' }),
   at({ ...repo, line: 0 }), at({ ...repo, line: 1.5 }), at({ ...repo, column: 0 }),
@@ -61,7 +61,7 @@ for (const collect of [false, true]) test(collect ? 'isolated collector' : 'serv
     yield* check
     for (const [index, input] of rows) {
       let args = { declared: declared[index], fields: structuredClone(input) }
-      if (input.place._tag === 'repo') {
+      if (input.location._tag === 'repo') {
         const found = D.fromError(new Problem(index))
         assert.ok(Option.isSome(found))
         args = found.value
