@@ -23,7 +23,7 @@ export class UnknownName extends Schema.TaggedError<UnknownName>()('UnknownName'
 export class UnavailableValue extends Schema.TaggedError<UnavailableValue>()('UnavailableValue', {
   ...read, declaration: Diagnostic.Location, errorHandler: Diagnostic.Location,
 }) {
-  override get message() { return `$${this.alias} is only bound on success, not in this error handler.` }
+  override get message() { return `$${this.alias} from the success path is unavailable at this read.` }
   get diagnostic() {
     return Diagnostic.carry(unavailableValue, {
       message: this.message, location: this.location, hint: this.hint,

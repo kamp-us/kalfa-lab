@@ -12,7 +12,7 @@ export const bad = [
 ]
 
 // Follow-ups after the frozen comparison, not part of its nine faults.
-export const adviceFaults = ['suggest-missing-field', 'suggest-body', 'reason-for-every-field']
+export const adviceFaults = ['suggest-missing-field', 'suggest-body', 'reason-for-every-field', 'negate-advice']
 
 export function change(version, text, result) {
   if (version === 'original' || result.kind !== 'invalid') return result
@@ -28,6 +28,9 @@ export function change(version, text, result) {
   const alias = from(location).match(/^\$[\p{L}\p{M}\p{N}_-]+/u)?.[0]
 
   switch (version) {
+    case 'negate-advice':
+      return report.hint.startsWith('Use .reason ')
+        ? update({ hint: 'Do not use .reason here; use $comment.body.' }) : result
     case 'suggest-missing-field':
       return update({ hint: 'Use .patch here.' })
     case 'suggest-body':

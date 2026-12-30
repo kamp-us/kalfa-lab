@@ -62,6 +62,20 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     unused.add(value.slot)
   }
 
+  // Only recommend a concrete read when the incoming refusal has the field
+  // the next call asks for, with the very same schema. Don't guess by type alone.
+  function refusalRead(route: Path, current: Value, field: string) {
+    if (route !== failure || route.maps.length !== 1 || !('direct' in current.shape)) return
+    const [target, op] = route.call.target
+    const input = catalog[target]?.operations?.[op]?.input
+    const supplied = fieldsOf(current.shape.direct)
+    const required = input && fieldsOf(input)
+    if (!supplied || !required || !Object.hasOwn(supplied, field) || !Object.hasOwn(required, field)) return
+    if (supplied[field] !== required[field]) return
+    const alias = current.slot.alias
+    return `${alias ? '$' + alias : ''}.${field}`
+  }
+
   function missingName(route: Path, current: Value, name: string, alias: string, offset: number) {
     if (!file) return new Error(`Unknown name $${alias}`)
     // Success has already been checked when compiling the refusal. Its bindings
@@ -69,15 +83,11 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     const declaration = route === failure
       ? [...success.maps, success.call].find(step => step.binding?.alias === alias)?.binding
       : undefined
-    let hint = declaration
+    const candidate = refusalRead(route, current, name)
+    const fallback = declaration
       ? 'Use a field from the refusal or a name bound before the call.'
       : 'Check the spelling or bind the name before this read on the same path.'
-    if (route === failure && route.maps.length === 1 && name === 'reason' && 'direct' in current.shape) {
-      const [target, op] = route.call.target
-      const input = catalog[target]?.operations?.[op]?.input
-      const reason = fieldsOf(current.shape.direct)?.reason
-      if (reason && input && fieldsOf(input)?.reason === reason) hint = 'Use .reason from the refusal here.'
-    }
+    const hint = candidate ? `Use ${candidate} from the refusal here.` : fallback
     const read = { alias, location: location(file, offset), hint }
     return declaration ? new UnavailableValue({
       ...read, declaration: location(file, declaration.offset), errorHandler: location(file, errorHandler),
