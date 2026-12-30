@@ -6,18 +6,20 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { compareVersion } from '../score.mjs'
 
-const totals = { 'builder-locations': 6, 'blind-locations': 5 }
+const totals = { 'builder-locations': 6, 'blind-locations': 5, 'equal-locations': 2 }
 const dir = 'locations'
 const pkg = 'node_modules/@kalfa/diagnostics'
 const copy = `${dir}/${pkg}`
 const dist = `${copy}/dist`
 cpSync(pkg, copy, { recursive: true, dereference: true })
-for (const suite of Object.keys(totals)) {
+for (const suite of ['builder-locations', 'blind-locations']) {
   const files = [`${suite}.test.mjs`, `${suite}.ts`]
   const lines = files.flatMap(file => readFileSync(file, 'utf8').split('\n')).filter(line => line.trim())
   assert.ok(lines.length <= 200, `${suite}: ${lines.length} nonblank lines exceed the 200-line budget`)
   copyFileSync(files[0], `${dir}/${files[0]}`)
 }
+
+for (const file of ['equal-locations.test.mjs', 'command.ts']) copyFileSync(file, `${dir}/${file}`)
 
 const manifest = JSON.parse(readFileSync(`${copy}/package.json`, 'utf8'))
 for (const [module, method] of [['Diagnostic', 'carry'], ['Diagnostics', 'report']]) {

@@ -16,6 +16,9 @@ export const versions = {
   stripExtra: false,           // Require a defect for one extra role alongside all required roles.
   lateExtra: false,            // Also check the receiver was untouched by that defect.
   skipAfterFailure: false,     // Check delivery of the next good report for the rejected declaration.
+  // Follow-up controls, not part of the original nine.
+  reuseLocationByMessage: false,
+  reuseMessageByLocation: false,
 }
 
 const variant = process.env.DIAGNOSTIC_VARIANT
@@ -41,6 +44,16 @@ function swap(roles, locationsOnly) {
 function transformRole(role, primaryMessage) {
   const list = Array.isArray(role)
   switch (variant) {
+    case 'reuseLocationByMessage':
+    case 'reuseMessageByLocation': {
+      if (!list || !role.every(validItem)) return role
+      const cache = new Map()
+      return role.map(item => {
+        const key = variant === 'reuseLocationByMessage' ? item.message : D.formatLocation(item.location)
+        if (!cache.has(key)) cache.set(key, item)
+        return cache.get(key)
+      })
+    }
     case 'copy':
       return list ? role.map(copyItem) : copyItem(role)
     case 'repeatHeadLocation':
@@ -60,7 +73,7 @@ function transformRole(role, primaryMessage) {
 function transform(fields, carrying) {
   const roles = fields?.relatedLocations
   if (!record(roles)) return variant === 'copy' ? copyItem(fields) : fields
-  if (variant === 'copy' || (!carrying && ['repeatHeadLocation', 'filterInvalidTail', 'blankFallback'].includes(variant))) {
+  if (variant === 'copy' || (!carrying && ['repeatHeadLocation', 'filterInvalidTail', 'blankFallback', 'reuseLocationByMessage', 'reuseMessageByLocation'].includes(variant))) {
     const entries = Object.entries(roles).map(([key, role]) => [key, transformRole(role, fields.message)])
     return { ...(variant === 'copy' ? copyItem(fields) : fields), relatedLocations: Object.fromEntries(entries) }
   }
