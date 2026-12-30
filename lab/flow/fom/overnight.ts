@@ -49,11 +49,11 @@ function programs({ prepare, inspect, received }: Services) {
   }
 }
 
-export function start(directory: string, item: Comment | undefined, services: Services,
-  text = readFileSync(new URL('./overnight.fab', import.meta.url), 'utf8')) {
-  const tree = { '/': { 'overnight.fab': text, ...programs(services) } }
-  const plan = prepareScript({ tree, path: '/overnight.fab', from: '/' })
-  const definition = compile(plan.handler, plan.catalog)
+export function checkScript(text: string, services: Services) {
+  const path = 'overnight.fab'
+  const tree = { '/': { [path]: text, ...programs(services) } }
+  const plan = prepareScript({ tree, path: `/${path}`, from: '/' })
+  const definition = compile(plan.handler, plan.catalog, { path, text })
   // The host reads the verifier output and the flag event from the same
   // bindings selected by the checked file, not from conventional aliases.
   const { chain, when } = definition
@@ -65,9 +65,14 @@ export function start(directory: string, item: Comment | undefined, services: Se
       flag?.operation.operation !== 'flag' || plan.catalog[flag.operation.binding] !== Feedback) {
     throw new Error('Overnight needs commented, propose, verify and flag')
   }
-  const verifier = check.operation.binding, recipient = flag.operation.binding
+  return { plan, definition, verifier: check.operation.binding, recipient: flag.operation.binding }
+}
+
+export function start(directory: string, item: Comment | undefined, services: Services,
+  text = readFileSync(new URL('./overnight.fab', import.meta.url), 'utf8')) {
+  const { plan, definition, verifier, recipient } = checkScript(text, services)
   return launch(directory, item, services, plan, {
-    when, verifier, recipient, refusal: NeedsDecision,
+    when: definition.when, verifier, recipient, refusal: NeedsDecision,
     execute: (event, io) => run(definition, event, { ...io, mapped: services.mapped }),
   })
 }
