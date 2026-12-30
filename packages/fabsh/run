@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 case "$#:${1:-}" in
-  0:|1:--challenge) ;;
+  0:|1:--challenge|1:--watch-request) ;;
   2:--compare) product=$(CDPATH='' cd -- "$2" && pwd -P) ;;
-  *) echo 'usage: sh packages/fabsh/run [--challenge | --compare PRODUCT_DIR]' >&2; exit 2 ;;
+  *) echo 'usage: sh packages/fabsh/run [--challenge | --watch-request | --compare PRODUCT_DIR]' >&2; exit 2 ;;
 esac
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
@@ -37,8 +37,19 @@ pnpm exec tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexe
   --target es2024 --module nodenext --types node ./*.ts
 node --test ./*.test.mjs
 
+# Study the packed reader, not a source import or a product adapter.
+cp -R "$here/../../lab/watch-request" watch-request
+pnpm exec tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
+  --target es2024 --module nodenext --types node watch-request/study.ts
+node --test watch-request/*.test.mjs
+
 lab="$here/../../lab/fabsh"
 case "${1:-}" in
+  --watch-request)
+    cd watch-request/challenge
+    cp ../*.test.mjs ../*.fab ../watch.laws.mjs .
+    mv subject.mjs study.ts
+    node compare.mjs ;;
   --challenge)
     mkdir challenge
     cp "$lab/"*.mjs challenge/
