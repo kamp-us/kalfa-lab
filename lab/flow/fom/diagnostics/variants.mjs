@@ -11,6 +11,9 @@ export const bad = [
   'blank-unknown-hint',
 ]
 
+// Follow-ups after the frozen comparison, not part of its nine faults.
+export const adviceFaults = ['suggest-missing-field', 'suggest-body', 'reason-for-every-field']
+
 export function change(version, text, result) {
   if (version === 'original' || result.kind !== 'invalid') return result
   const { report } = result
@@ -25,6 +28,12 @@ export function change(version, text, result) {
   const alias = from(location).match(/^\$[\p{L}\p{M}\p{N}_-]+/u)?.[0]
 
   switch (version) {
+    case 'suggest-missing-field':
+      return update({ hint: 'Use .patch here.' })
+    case 'suggest-body':
+      return update({ hint: 'Use $comment.body here.' })
+    case 'reason-for-every-field':
+      return update({ hint: 'Use .reason from the refusal here.' })
     case 'reverse-related-order':
       return unavailable ? update({ relatedLocations: { errorHandler, declaration } }) : result
     case 'alternate-wording':
