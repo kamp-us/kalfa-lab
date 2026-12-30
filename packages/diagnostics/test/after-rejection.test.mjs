@@ -8,7 +8,7 @@ import * as T from '@kalfa/diagnostics/TestDiagnostics'
 const first = D.make('fabsh/unknown-name', { explain: 'No declaration.' })
 const next = D.make('fabsh/unavailable-value', { explain: 'No successful reply.' })
 const fields = { severity: 'error', message: 'Unknown name $proposal', hint: 'Check the source.',
-  place: { _tag: 'repo', path: 'overnight.fab', line: 11 } }
+  location: { _tag: 'repo', path: 'overnight.fab', line: 11 } }
 
 for (const target of ['service', 'collector']) {
   test(`${target}: a rejected report cannot swallow or relabel the next report`, () => {

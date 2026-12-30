@@ -6,11 +6,11 @@ import * as H from '@kalfa/diagnostics/Hidden'
 
 const declared = D.make('fabsh/unknown-name', { explain: 'Check the source.' })
 const details = { message: 'Unknown name $proposal', hint: 'Use .reason',
-  place: { _tag: 'repo', path: 'overnight.fab', line: 11 } } as const
+  location: { _tag: 'repo', path: 'overnight.fab', line: 11 } } as const
 const fields: S.Fields = { ...details, severity: 'warning' }
-S.report(declared, { ...fields, place: { _tag: 'home', path: '$CACHE/file', line: 1, column: 2 } })
-S.report(declared, { ...fields, place: { _tag: 'environment', name: 'HOME' } })
-S.report(declared, { ...fields, place: { _tag: 'flag', name: '-x' } })
+S.report(declared, { ...fields, location: { _tag: 'home', path: '$CACHE/file', line: 1, column: 2 } })
+S.report(declared, { ...fields, location: { _tag: 'environment', name: 'HOME' } })
+S.report(declared, { ...fields, location: { _tag: 'flag', name: '-x' } })
 const carried: D.Carried = D.carry(declared, details)
 const found: Option.Option<D.Carried> = D.fromError(new Error())
 const submit = S.report(declared, fields)
@@ -23,7 +23,7 @@ const program = Effect.gen(function* () {
   const view: readonly D.Reported[] = records
   for (const record of view) {
     const code: string = record.code
-    const place: string = D.formatPlace(record.place)
+    const location: string = D.formatLocation(record.location)
     // @ts-expect-error a collected record is not permission to bypass validation
     service.report(record)
   }
@@ -39,7 +39,7 @@ type Check<A extends true> = A
 type PublicTypes = Check<Typed<typeof declared> | Typed<D.Declared> | Typed<D.Carried> |
   Typed<ReturnType<typeof D.fromError>> | Typed<typeof submit> | Typed<S.Diagnostics> |
   Typed<S.Fields> | Typed<D.Reported> | Typed<typeof T.reported> | Typed<typeof hidden> |
-  Typed<D.Reported['code']> | Typed<D.Reported['place']> | Typed<D.Carried['fields']>>
+  Typed<D.Reported['code']> | Typed<D.Reported['location']> | Typed<D.Carried['fields']>>
 // @ts-expect-error a code is not a declaration
 S.report('fabsh/unknown-name', fields)
 // @ts-expect-error service must be provided
@@ -47,10 +47,10 @@ const unprovided: Effect.Effect<void> = submit
 // @ts-expect-error no info severity
 S.report(declared, { ...fields, severity: 'info' })
 // @ts-expect-error hint is required
-S.report(declared, { severity: 'error', message: 'Missing', place: details.place })
+S.report(declared, { severity: 'error', message: 'Missing', location: details.location })
 // @ts-expect-error a flag has a name, not a path
-S.report(declared, { ...fields, place: { _tag: 'flag', path: '--port' } })
-// @ts-expect-error place is required
+S.report(declared, { ...fields, location: { _tag: 'flag', path: '--port' } })
+// @ts-expect-error location is required
 S.report(declared, { severity: 'error', message: 'Missing', hint: 'Check.' })
 // @ts-expect-error message must be text
 S.report(declared, { ...fields, message: 42 })

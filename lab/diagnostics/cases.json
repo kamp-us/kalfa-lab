@@ -3,7 +3,7 @@
     "name": "report-reuses-code-for-same-message-and-place",
     "file": "Diagnostics.js",
     "before": "yield* diagnostics.report(reported);\n});",
-    "after": "const codes = codesByService.get(diagnostics) ?? new Map();\n    codesByService.set(diagnostics, codes);\n    const key = JSON.stringify([reported.message, reported.place]);\n    if (!codes.has(key)) codes.set(key, reported.code);\n    yield* diagnostics.report({ ...reported, code: codes.get(key) });\n});\nconst codesByService = new WeakMap();",
+    "after": "const codes = codesByService.get(diagnostics) ?? new Map();\n    codesByService.set(diagnostics, codes);\n    const key = JSON.stringify([reported.message, reported.location]);\n    if (!codes.has(key)) codes.set(key, reported.code);\n    yield* diagnostics.report({ ...reported, code: codes.get(key) });\n});\nconst codesByService = new WeakMap();",
     "valid": false
   },
   {
@@ -24,7 +24,7 @@
     "name": "collector-reuses-first-place-for-code",
     "file": "TestDiagnostics.js",
     "before": "Ref.update(seen, Arr.append(diagnostic))",
-    "after": "Ref.update(seen, list => Arr.append(list, { ...diagnostic, place: list.find(item => item.code === diagnostic.code)?.place ?? diagnostic.place }))",
+    "after": "Ref.update(seen, list => Arr.append(list, { ...diagnostic, location: list.find(item => item.code === diagnostic.code)?.location ?? diagnostic.location }))",
     "valid": false
   },
   {
@@ -75,7 +75,7 @@
     "name": "report-copies-record",
     "file": "Diagnostics.js",
     "before": "yield* diagnostics.report(reported);",
-    "after": "yield* diagnostics.report({ ...reported, place: { ...reported.place } });",
+    "after": "yield* diagnostics.report({ ...reported, location: { ...reported.location } });",
     "valid": true
   }
 ]

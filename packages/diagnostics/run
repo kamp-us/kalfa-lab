@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 case "$#:${1:-}" in
-  0:|1:--challenge) ;;
-  *) echo 'usage: sh packages/diagnostics/run [--challenge]' >&2; exit 2 ;;
+  0:|1:--challenge|1:--locations) ;;
+  *) echo 'usage: sh packages/diagnostics/run [--challenge | --locations]' >&2; exit 2 ;;
 esac
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
@@ -36,6 +36,8 @@ pnpm exec tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexe
   --target es2024 --module nodenext --types node ./*.ts
 node --test ./*.test.mjs
 
-if [ "${1:-}" = --challenge ]; then
-  node "$here/../../lab/diagnostics/challenge.mjs"
-fi
+lab="$here/../../lab/diagnostics"
+case "${1:-}" in
+  --challenge) node "$lab/challenge.mjs"; node "$lab/locations/compare.mjs" ;;
+  --locations) node "$lab/locations/compare.mjs" ;;
+esac

@@ -1,11 +1,11 @@
 /**
- * What a diagnostic is: a code, a severity, a message, a place and a hint, the declaration of a code with its long text, and a carried diagnostic, which a typed error holds.
+ * What a diagnostic is: a code, a severity, a message, a location and a hint, the declaration of a code with its long text, and a carried diagnostic, which a typed error holds.
  *
  * **Details**
  *
  * A package declares each code once with `make`, and reports only through a declared code (see `Diagnostics`). A typed error says which diagnostic it is with `carry`, and the command that handles it reads that with `fromError`. Nothing here runs a program, prints or picks an exit code.
  */
-import { Option, Predicate, Schema } from "effect";
+import { Brand, Option, Predicate, Schema, type String } from "effect";
 
 // A code: a root name, a slash, a name. Lowercase words joined by single hyphens, as in "config/unknown-setting".
 // The root starts with a letter, as a subcommand's first word does; the name may start with a digit.
@@ -105,15 +105,15 @@ const FlagName = Schema.String.check(
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 const columnNeedsLine = Schema.makeFilter(
-  (place: { readonly line?: number; readonly column?: number }) =>
-    place.column !== undefined && place.line === undefined
+  (location: { readonly line?: number; readonly column?: number }) =>
+    location.column !== undefined && location.line === undefined
       ? "Expected a line when there is a column"
       : undefined,
 );
 
 const wholeRepoHasNoLine = Schema.makeFilter(
-  (place: { readonly path: string; readonly line?: number }) =>
-    place.path === "." && place.line !== undefined
+  (location: { readonly path: string; readonly line?: number }) =>
+    location.path === "." && location.line !== undefined
       ? "Expected no line on the whole repo"
       : undefined,
 );
@@ -161,7 +161,7 @@ const Flag = Schema.TaggedStruct("flag", {
  * ```ts
  * import type * as Diagnostic from "@kalfa/diagnostics/Diagnostic"
  *
- * export const places: ReadonlyArray<Diagnostic.Place> = [
+ * export const locations: ReadonlyArray<Diagnostic.Location> = [
  *   { _tag: "repo", path: "docs/setup.md", line: 12 },
  *   { _tag: "home", path: "~/.demo/demo.toml", line: 3, column: 1 },
  *   { _tag: "environment", name: "DEMO_INSTANCE_PORT" },
@@ -171,11 +171,11 @@ const Flag = Schema.TaggedStruct("flag", {
  *
  * @category models
  */
-export const Place = Schema.Union([Repo, Home, Environment, Flag]).pipe(
+export const Location = Schema.Union([Repo, Home, Environment, Flag]).pipe(
   Schema.toTaggedUnion("_tag"),
 );
 
-export type Place = typeof Place.Type;
+export type Location = typeof Location.Type;
 
 // A file's text: the path, then the line and the column when there are any, as `file:line:column`.
 const fileText = ({
@@ -189,11 +189,11 @@ const fileText = ({
 }) => [path, line, column].filter((part) => part !== undefined).join(":");
 
 /**
- * A place's plain text, for a person to read.
+ * A location's plain text, for a person to read.
  *
  * **When to use**
  *
- * Use when a command prints a place. An agent reads `_tag` and the other fields, not this text.
+ * Use when a command prints a location. An agent reads `_tag` and the other fields, not this text.
  *
  * **Details**
  *
@@ -204,23 +204,38 @@ const fileText = ({
  * ```ts
  * import * as Diagnostic from "@kalfa/diagnostics/Diagnostic"
  *
- * Diagnostic.formatPlace({ _tag: "home", path: "~/.demo/demo.toml", line: 3, column: 1 }) // "~/.demo/demo.toml:3:1"
- * Diagnostic.formatPlace({ _tag: "environment", name: "DEMO_INSTANCE_PORT" }) // "environment variable DEMO_INSTANCE_PORT"
- * Diagnostic.formatPlace({ _tag: "flag", name: "--instance.port" }) // "flag --instance.port"
+ * Diagnostic.formatLocation({ _tag: "home", path: "~/.demo/demo.toml", line: 3, column: 1 }) // "~/.demo/demo.toml:3:1"
+ * Diagnostic.formatLocation({ _tag: "environment", name: "DEMO_INSTANCE_PORT" }) // "environment variable DEMO_INSTANCE_PORT"
+ * Diagnostic.formatLocation({ _tag: "flag", name: "--instance.port" }) // "flag --instance.port"
  * ```
  *
  * @category formatting
  */
-export const formatPlace = (place: Place): string =>
-  Place.match(place, {
+export const formatLocation = (location: Location): string =>
+  Location.match(location, {
     repo: fileText,
     home: fileText,
     environment: ({ name }) => `environment variable ${name}`,
     flag: ({ name }) => `flag ${name}`,
   });
 
+// Brand the schema, not its input: a structurally identical Struct with a raw String would admit blank messages.
+const relatedSchema = Schema.Struct({ location: Location, message: Said });
+type RelatedSchema = Brand.Branded<typeof relatedSchema, "@kalfa/diagnostics/RelatedLocation">;
+
+/** A secondary location and a nonblank explanation of its relationship to the report. */
+export const RelatedLocation = Brand.nominal<RelatedSchema>()(relatedSchema);
+
+export type RelatedLocation = typeof RelatedLocation.Type;
+
+const RelatedList = Schema.NonEmptyArray(RelatedLocation);
+const RelatedLocations = Schema.Record(Schema.String, Schema.Union([RelatedLocation, RelatedList]));
+
+type RoleFields = Readonly<Record<string, typeof RelatedLocation | typeof RelatedList>>;
+type Roles = Schema.Struct<RoleFields>;
+
 /**
- * Schema for one reported diagnostic: its code, severity, message, place and hint, all five required.
+ * Schema for one reported diagnostic, with the related locations read without knowing the code.
  *
  * **Details**
  *
@@ -232,8 +247,9 @@ export const Reported = Schema.Struct({
   code: Code,
   severity: Severity,
   message: Said,
-  place: Place,
+  location: Location,
   hint: Said,
+  relatedLocations: Schema.optionalKey(RelatedLocations),
 });
 
 export type Reported = typeof Reported.Type;
@@ -251,13 +267,48 @@ const TypeId: unique symbol = Symbol.for("@kalfa/diagnostics/Declared");
  *
  * @category models
  */
-export interface Declared {
+export interface Declared<R extends Roles | undefined = Roles | undefined> {
   readonly [TypeId]: typeof TypeId;
   /** The code. */
   readonly code: Code;
   /** The long text, Markdown, kept exactly as given. */
   readonly explain: string;
+  /** The required roles, absent for a code with only a primary location. */
+  readonly relatedLocations: R;
 }
+
+// Array and NonEmptyArray both expose `value`; only the latter has a required first element.
+const isRole = (field: unknown): boolean =>
+  field === RelatedLocation ||
+  (Schema.isSchema(field) &&
+    Predicate.hasProperty(field, "value") &&
+    field.value === RelatedLocation &&
+    field.ast._tag === "Arrays" &&
+    field.ast.elements.length === 1);
+
+const isRoles = (schema: unknown): schema is Roles => {
+  if (
+    !Schema.isSchema(schema) ||
+    schema.ast._tag !== "Objects" ||
+    !Predicate.hasProperty(schema, "fields") ||
+    !Predicate.isReadonlyObject(schema.fields)
+  ) {
+    return false;
+  }
+
+  const fields = schema.fields;
+  const keys = Reflect.ownKeys(fields);
+  return (
+    keys.length > 0 &&
+    keys.every((key) => typeof key === "string" && isSaid(key) && isRole(fields[key]))
+  );
+};
+
+type Named<F> = keyof F extends never
+  ? never
+  : keyof F extends string
+    ? "" extends String.Trim<keyof F> ? never : F
+    : never;
 
 /**
  * Declares a code with its long text.
@@ -282,7 +333,18 @@ export interface Declared {
  *
  * @category constructors
  */
-export const make = (code: string, options: { readonly explain: string }): Declared => {
+export function make(code: string, options: {
+  readonly explain: string;
+  readonly relatedLocations?: never;
+}): Declared<undefined>;
+export function make<const F extends RoleFields>(code: string, options: {
+  readonly explain: string;
+  readonly relatedLocations: Schema.Struct<F> & { readonly fields: Named<F> };
+}): Declared<Schema.Struct<F>>;
+export function make(code: string, options: {
+  readonly explain: string;
+  readonly relatedLocations?: Roles;
+}): Declared {
   if (!Schema.is(Code)(code)) {
     throw new Error(
       `"${code}" is not a diagnostic code: write a root name, a slash and a name, each in lowercase words joined by hyphens, as "config/unknown-setting".`,
@@ -295,15 +357,26 @@ export const make = (code: string, options: { readonly explain: string }): Decla
     );
   }
 
-  return { [TypeId]: TypeId, code, explain: options.explain };
-};
+  if ("relatedLocations" in options && !isRoles(options.relatedLocations)) {
+    throw new Error(`Expected named related locations or nonempty lists of them for "${code}".`);
+  }
+
+  return {
+    [TypeId]: TypeId,
+    code,
+    explain: options.explain,
+    relatedLocations: options.relatedLocations,
+  };
+}
 
 // Only `carry` builds a Carried: the key is a symbol this module does not export. `Symbol.for`, as for Declared, so a
 // second copy of the package reads the same key.
 const CarriedId: unique symbol = Symbol.for("@kalfa/diagnostics/Carried");
 
-// What a typed error holds beside the code: a message, a place and a hint, as a caller writes them.
-type CarriedText = Omit<typeof Reported.Encoded, "code" | "severity">;
+// What a typed error holds beside the code: a message, a location and a hint, as a caller writes them.
+type CarriedText<R extends Roles | undefined> =
+  Omit<typeof Reported.Encoded, "code" | "severity" | "relatedLocations"> &
+  (R extends Roles ? { readonly relatedLocations: R["Encoded"] } : { readonly relatedLocations?: never });
 
 /**
  * A carried diagnostic: a declared code and the fields beside it, which a typed error holds, made by `carry`.
@@ -314,12 +387,12 @@ type CarriedText = Omit<typeof Reported.Encoded, "code" | "severity">;
  *
  * @category models
  */
-export interface Carried {
+export interface Carried<R extends Roles | undefined = Roles | undefined> {
   readonly [CarriedId]: typeof CarriedId;
   /** The declared code. */
-  readonly declared: Declared;
-  /** The message, place and hint as given, unchecked, and the severity `"error"`. */
-  readonly fields: CarriedText & { readonly severity: "error" };
+  readonly declared: Declared<R>;
+  /** The message, location and hint as given, unchecked, and the severity `"error"`. */
+  readonly fields: CarriedText<R> & { readonly severity: "error" };
 }
 
 /**
@@ -331,7 +404,7 @@ export interface Carried {
  *
  * **Details**
  *
- * It takes no severity: a carried diagnostic is always an error. It checks nothing, and keeps the message, place and hint exactly as given. A blank message or a bad place is caught when the handler reports it, and `report` dies then. Only the message, place and hint are copied, so a severity hidden in a wider object never rides along.
+ * It takes no severity: a carried diagnostic is always an error. It checks nothing, and keeps the message, location and hint exactly as given. A blank message or a bad location is caught when the handler reports it, and `report` dies then. Only the message, location, hint and any related locations are copied, so a severity hidden in a wider object never rides along.
  *
  * **Example** (A typed error that carries its diagnostic)
  *
@@ -347,7 +420,7 @@ export interface Carried {
  *   get diagnostic(): Diagnostic.Carried {
  *     return Diagnostic.carry(UnknownSetting, {
  *       message: `The setting \`${this.setting}\` is not declared.`,
- *       place: Diagnostic.Place.cases.repo.make({ path: ".config/settings.toml", line: this.line }),
+ *       location: Diagnostic.Location.cases.repo.make({ path: ".config/settings.toml", line: this.line }),
  *       hint: "Check the spelling against the settings reference."
  *     })
  *   }
@@ -356,11 +429,19 @@ export interface Carried {
  *
  * @category constructors
  */
-export const carry = (declared: Declared, fields: CarriedText): Carried => ({
-  [CarriedId]: CarriedId,
-  declared,
-  fields: { severity: "error", message: fields.message, place: fields.place, hint: fields.hint },
-});
+export function carry<R extends Roles | undefined>(
+  declared: Declared<R>,
+  fields: CarriedText<NoInfer<R>>,
+): Carried<R>;
+export function carry(declared: Declared, fields: CarriedText<Roles | undefined>): Carried {
+  const { message, location, hint } = fields;
+  const text = { message, location, hint, severity: "error" } as const;
+  return {
+    [CarriedId]: CarriedId,
+    declared,
+    fields: "relatedLocations" in fields ? { ...text, relatedLocations: fields.relatedLocations } : text,
+  };
+}
 
 const isCarried = (value: unknown): value is Carried => Predicate.hasProperty(value, CarriedId);
 
