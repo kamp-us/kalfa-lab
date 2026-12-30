@@ -6,12 +6,18 @@ Not yet. We ran one real review comment through three Programs locally. The flow
 
 ## What the author wrote
 
-The [test host](host.ts) now loads [overnight.fab](overnight.fab) on each start. It supplies the three [Program declarations](overnight.ts). The file supplies the route:
+The [test host](host.ts) supplies three [native Programs](overnight.ts) in a room in memory. [overnight.fab](overnight.fab) chooses which to import, which instances to start and where to send the proposal:
 
 ```fab
+from . use feedback, repair, checks
+
+feedback as pr
+repair as repair
+checks as verifier
+
 on @pr#commented (
   -> @repair:propose
-  -> @checks:verify
+  -> @verifier:verify
 
   on NeedsDecision -> @pr:flag
 )
@@ -21,7 +27,9 @@ Feedback emits the comment. Repair returns a patch tied to that comment and revi
 
 The check runs before opening the Programs. It rejects a missing error destination and a proposal sent to an operation expecting a comment. It accepts only schemas borrowed by reference, one tagged error and two terminal operations with no declared errors. Even two separately created schemas with identical fields fail this small check. That is a fixture limit, not a proposed compatibility rule.
 
-The [route parser](../../packages/fabsh/src/internal/route.ts) takes the whole file. The [compiler](compile.ts) resolves `NeedsDecision` to the first call's declared error class and builds the [same route the replay used to spell out in TypeScript](flow.ts). The two calls and the handler are required. Write a space before `(`. Use parentheses around a multiline error handler, too. This experiment doesn't support imports, mappings or extra steps. Keep the file fixed while recovering a run. [What the independent checks missed](route.md).
+`from .` looks in the script's own room. Importing `checks` doesn't start it. Try adding `checks as backup` below `checks as verifier`, then change the call to `@backup:verify`. Run `sh packages/program/run --overnight` on the original example to replay the recorded review. The [startup tests](startup-builder.test.mjs) inspect both notebooks because the verdict alone can't tell you who got the patch.
+
+The host reads setup with the [existing reader](../../packages/fabsh/src/internal/read.ts) and passes only the handler to the [route parser](../../packages/fabsh/src/internal/route.ts). The [compiler](compile.ts) resolves `NeedsDecision` to the first call's declared error class and builds the [same route the replay used to spell out in TypeScript](flow.ts). The two calls and the handler are required. Write a space before `(`. Use parentheses around a multiline error handler, too. Only explicit local imports and named, argument-free starts work here. No installed loader, mappings or extra steps. A job keeps a copy of its path and source on disk. To recover, use the original file, path and native implementations. Even a comment edit needs a fresh job. [Startup checks and limits](startup.md) · [Earlier route checks](route.md).
 
 ## First run with fresh agents
 
