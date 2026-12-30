@@ -22,6 +22,8 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 ## Program meets fabsh
 
+[Which comment needs a decision?](lab/flow/fom/README.md) `sh packages/program/run --fom` runs a second Overnight file. The script combines the original comment ID with Repair's refusal reason. Stop before and after saving the flag request and check which fields reach Feedback.
+
 [Can a wrapper leave out the listener?](lab/watch-request/README.md) Send one watch to a sandbox and leave another to the project. `sh packages/fabsh/run --watch-request` runs the two scripts with local callbacks and challenges the tests. This uses the packed reader, not an installed service.
 
 [Run Overnight from a fabsh file](lab/flow/overnight.fab). The script imports local Programs, starts named instances and routes the replies. The [TypeScript test host](lab/flow/README.md) supplies the implementations, replays a real review comment, stops after the repair answer and verifies the recovered patch without asking for a second fix. The local recording needs `patch`, not a live agent or GitHub connection.
