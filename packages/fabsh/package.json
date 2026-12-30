@@ -1,0 +1,16 @@
+{
+  "name": "@kalfa/fabsh",
+  "version": "0.0.0-lab.1",
+  "private": true,
+  "type": "module",
+  "files": ["dist"],
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "peerDependencies": { "effect": "4.2.2" },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "effect": "4.2.2",
+    "typescript": "7.1.2"
+  },
+  "engines": { "node": ">=26" }
+}

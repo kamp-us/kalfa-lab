@@ -2,11 +2,12 @@
 
 The [Save experiment](save/results.md) missed three faults. One reduced to two calls: save `milk` as `007`, then save `milk` as `7`. Both calls must create notes. A version that treated IDs as numbers returned the same note twice. [That example now runs in the ordinary package suite](../packages/program/test/consumer.test.ts). The research code stays here.
 
-Run `sh check` from the repo root before review. It runs the package tests, the Lab comparisons and the separate [Save replay test](save/replay.test.mjs) in order. It stops at the first failure. For a faster check while editing, run one part:
+Run `sh check` from the repo root before review. It runs both packages' tests, the Lab comparisons and the separate [Save replay test](save/replay.test.mjs) in order. It stops at the first failure. For a faster check while editing, run one part:
 
 ```sh
 # From the repo root with Node 26 and pnpm 12
-sh packages/program/run   # Does the package still work?
+sh packages/program/run   # Does Program still work?
+sh packages/fabsh/run     # Can a fresh consumer read scripts and request cursor hints?
 sh lab/run                # Creation, Desk, Save, Search and the offline grader checks
 sh lab/run create         # Lose A’s creation reply, create B, then retry A
 sh lab/run desk           # Handwritten Undo and the library on the same Desk
@@ -18,6 +19,8 @@ sh lab/run find           # Just Find, Archive and the second reader
 A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers Save, Find, Archive and reopening. Reader delivery is simulated, not an installed room.
 
 The Find experiment keeps its historical name and command. The Notes operation is `search({ text })`: it returns a list of matches, not a single note.
+
+The [fabsh reader comparison](fabsh/README.md) is separate from the Program reader experiments. Run `sh packages/fabsh/run --challenge` to see what each suite missed. The ordinary check exercises the installed reader, not the deliberately broken versions.
 
 ## One change, one research question
 
