@@ -25,8 +25,19 @@ cp "$here/../../examples/desk/Undo.ts" examples/desk/
 if [ "${1:-}" = --overnight ]; then
   exec node --test lab/flow/overnight.test.mjs
 fi
+cp -R "$here/fom" lab/flow/
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/flow/fom/*.ts
+if [ "${1:-}" = --fom ]; then
+  node --test lab/flow/fom/*.test.mjs
+  cd lab/flow/fom
+  mv fom.ts real.ts
+  cp challenge/* .
+  mv subject.mjs fom.ts
+  exec node compare.mjs --compare builder blind
+fi
 cp -R "$here/challenge" lab/flow/
-node --test lab/flow/*.test.mjs lab/flow/challenge/score.test.mjs
+node --test lab/flow/*.test.mjs lab/flow/fom/*.test.mjs lab/flow/challenge/score.test.mjs
 
 if [ "${CHALLENGE_ROUTE:-}" = 1 ]; then
   mkdir lab/route-challenge
