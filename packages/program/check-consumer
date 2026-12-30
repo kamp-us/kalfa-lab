@@ -22,6 +22,12 @@ sh "$(dirname "$0")/../../lab/history/run"
 sh "$(dirname "$0")/../../lab/brief/run"
 sh "$(dirname "$0")/../../lab/deps/run"
 sh "$(dirname "$0")/../../lab/flow/run"
+# Exercise the same packed Repair implementation, without the flow's sender.
+mkdir lab/recovery
+cp "$(dirname "$0")/../../lab/recovery/"*.ts "$(dirname "$0")/../../lab/recovery/"*.mjs lab/recovery/
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/recovery/*.ts
+node --test lab/recovery/*.test.mjs
 for side in before after; do
   dir="$PWD/$side"
   mkdir "$dir"

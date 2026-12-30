@@ -21,6 +21,8 @@ A green lab run means the expected controls worked, not that every search found 
 
 The Find experiment keeps its historical name and command. The Notes operation is `search({ text })`: it returns a list of matches, not a single note.
 
+[Tool recovery](recovery/README.md) interrupts Repair before and after simulated paid work, including a second interruption on restart. It runs inside `sh packages/program/run` without changing the package.
+
 The [fabsh reader comparison](fabsh/README.md) is separate from the Program reader experiments. Run `sh packages/fabsh/run --challenge` to see what each suite missed. The ordinary check exercises the installed reader, not the deliberately broken versions.
 
 ## One change, one research question
