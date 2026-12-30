@@ -1,6 +1,6 @@
 # Read a fabsh script without running it
 
-This is the Lab baseline for the existing language. An editor can recover the original text, keep the good lines around a mistake and ask what belongs at the cursor. The public entry point exports two functions:
+This is the Lab baseline for the existing language. An editor can recover the original text, keep the good lines around a mistake and ask what belongs at the cursor. `read` and `hint` still use the existing grammar:
 
 ```ts
 import { hint, read } from '@kalfa/fabsh'
@@ -23,6 +23,10 @@ With Node 26 and pnpm 12, run `sh packages/fabsh/run` from the repository root. 
 
 Adapted from [kamp-us/tea-fabrika, `kalfa/fabsh/src` at 4aa4bf94e](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/fabsh/src). `Syntax.ts`, scanner, locations and normalization are unchanged. The public entry point, cursor and reader omit product-only work: tracking submitted starts for checking, matching answers, extracting mentions and collecting private argument context for Tab.
 
-Reading a line does **not** validate declarations or authorize execution. A checker will need its own protection against a changed submission. Full completion will need more than `hint`. This package neither runs a shell nor accepts the Lab's proposed `on` chains. Keep this grammar as a comparison, not a decision about the new language.
+Reading a line does **not** validate declarations or authorize execution. A checker will need its own protection against a changed submission. Full completion will need more than `hint`. This package does not run a shell. Keep this grammar as a comparison, not a decision about the new language.
+
+## One experimental route
+
+`parseRoute(source)` is a separate entry point for the [Overnight replay](../../lab/flow/overnight.fab). It uses the same scanner and cursor but accepts only one grouped event handler with two calls and one error handler. It returns the written endpoints and error tag, or throws on the first fault. The [Lab compiler](../../lab/flow/compile.ts) checks those names against Program declarations. The package still has no Program dependency. [This test](test/route.test.mjs) shows where the two grammars differ.
 
 [What the independent tests missed and how to repeat the comparison](../../lab/fabsh/README.md)

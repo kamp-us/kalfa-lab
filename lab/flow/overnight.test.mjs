@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { start } from './host.ts'
-import { overnight } from './overnight.ts'
+import { loadOvernight } from './overnight.ts'
 import { comment, patch, verify } from './replay.mjs'
 
 function room(t) {
@@ -18,7 +18,7 @@ function room(t) {
 test('missing NeedsDecision or sending a proposal to receive fails before opening a Program', t => {
   const dir = room(t)
   for (const wiring of [{ onError: undefined }, { then: ['pr', 'receive'] }]) {
-    assert.throws(() => start(dir, comment, {}, { ...overnight, ...wiring }), /onError|success/)
+    assert.throws(() => start(dir, comment, {}, { ...loadOvernight(), ...wiring }), /onError|success/)
     assert.equal(existsSync(dir), false)
   }
 })
@@ -85,4 +85,8 @@ test('Can’s last comment: restart after repair, after verification and after a
   assert.deepEqual(latest.flagged, [{ _tag: 'NeedsDecision', comment: { ...comment, id: 'second', revision: 'different revision' },
     reason: 'No reviewed patch for this revision' }])
   assert.deepEqual(play('finish', 0), [['return', latest]])
+  for (const { comment, verdict, evidence } of latest.findings) {
+    t.diagnostic(`${comment.id}: ${verdict}. ${evidence}`)
+  }
+  for (const { comment, reason } of latest.flagged) t.diagnostic(`${comment.id}: flagged. ${reason}`)
 })

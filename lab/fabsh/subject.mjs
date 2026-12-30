@@ -11,6 +11,8 @@ export const cases = {
 }
 const name = process.env.READER_CASE
 const api = name && name !== 'installed' ? cases[name](actual) : actual
+// These variants change only read and hint. Route faults have their own challenge.
+export const parseRoute = actual.parseRoute
 export let calls = 0
 export function read(...args) {
   calls++

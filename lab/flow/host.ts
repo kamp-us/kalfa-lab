@@ -7,7 +7,7 @@ import { open, type Host } from '@kalfa/program/lab'
 import type { Program } from '@kalfa/program'
 import { Effect, Predicate, Result, Schema } from 'effect'
 import { check, run, type Occurrence, type Outcome, type Request, type Route } from './flow.ts'
-import { catalog, checking, Checks, feedback, Feedback, NeedsDecision, overnight, repairing, Repair,
+import { catalog, checking, Checks, feedback, Feedback, NeedsDecision, loadOvernight, repairing, Repair,
   type Comment, type Finding, type Proposal } from './overnight.ts'
 
 type Services = {
@@ -58,7 +58,7 @@ function bind<D extends Program.Declaration>(notebook: string, program: D, host:
 }
 
 // Open the same three Programs on restart. A new comment can arrive before the old one resumes.
-export function start(directory: string, item: Comment | undefined, services: Services, route: Route = overnight,
+export function start(directory: string, item: Comment | undefined, services: Services, route: Route = loadOvernight(),
   wrap: (alias: string, store: FencedJournal) => FencedJournal = (_, store) => store) {
   check(route, catalog)
   mkdirSync(directory, { recursive: true })

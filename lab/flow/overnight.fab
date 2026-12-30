@@ -1,0 +1,6 @@
+on @pr#commented (
+  -> @repair:propose
+  -> @checks:verify
+
+  on NeedsDecision -> @pr:flag
+)
