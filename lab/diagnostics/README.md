@@ -1,5 +1,7 @@
 # Can the caller tell two failures apart?
 
+For the current package see [named related locations](locations/README.md). Below are the original [standalone trial](https://github.com/kamp-us/kalfa-lab/pull/61) and its scores. The runner now replays those checks with the new field names before comparing the new suites.
+
 [Prediction](prediction.md) · [Packed caller](../../packages/diagnostics/test/overnight.test.mjs) · [Runtime changes](cases.json) · [Comparison](challenge.mjs)
 
 Run `sh packages/diagnostics/run --challenge` from the Lab root. Use `VERBOSE=1` for the failed runtime assertions. `sh check` includes the ordinary packed tests, not the intentionally broken copies.
@@ -36,4 +38,4 @@ The `after-rejection` column scores this follow-up separately. `pass` means a su
 
 Keep the two codes at one place, the independent receiving service and the direct-write rejection. The [reader's earlier miss](../fabsh/README.md) prompted a test for `any`. Both consumers rejected it after the expectation fix. [Overnight's silent repeat](../flow/fom/README.md) prompted a check at the receiver: both suites caught delivery of an invalid report even when the caller still saw failure.
 
-For the next contract, spell out which values callers may read but cannot submit. After a refusal, keep the immediate observation and submit one fresh request through the same service. Don't keep the assumption that a collected report can be sent straight back. If a later design adds related locations, hold the primary location and message fixed and swap only the related ones. Today's format cannot express that test.
+For the next contract, spell out which values callers may read but cannot submit. After a refusal, keep the immediate observation and submit one fresh request through the same service. Don't keep the assumption that a collected report can be sent straight back. The original format could not express the next test: hold the primary location and message fixed and swap only the related ones. [Both new suites caught it](locations/README.md).
