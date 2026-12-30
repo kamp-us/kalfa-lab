@@ -3,6 +3,7 @@ import * as D from '@kalfa/diagnostics/Diagnostic'
 import * as S from '@kalfa/diagnostics/Diagnostics'
 import * as T from '@kalfa/diagnostics/TestDiagnostics'
 import * as H from '@kalfa/diagnostics/Hidden'
+
 const declared = D.make('fabsh/unknown-name', { explain: 'Check the source.' })
 const details = { message: 'Unknown name $proposal', hint: 'Use .reason',
   place: { _tag: 'repo', path: 'overnight.fab', line: 11 } } as const
@@ -14,11 +15,10 @@ const carried: D.Carried = D.carry(declared, details)
 const found: Option.Option<D.Carried> = D.fromError(new Error())
 const submit = S.report(declared, fields)
 const checked: Effect.Effect<void, never, S.Diagnostics> = submit
-const forward = (d: D.Declared) => S.report(d, { ...fields, severity: 'error' })
 const program = Effect.gen(function* () {
   const service = yield* S.Diagnostics
   if (Option.isSome(found)) yield* S.report(found.value.declared, found.value.fields)
-  yield* forward(carried.declared)
+  yield* S.report(carried.declared, { ...fields, severity: 'error' })
   const records = yield* T.reported
   const view: readonly D.Reported[] = records
   for (const record of view) {

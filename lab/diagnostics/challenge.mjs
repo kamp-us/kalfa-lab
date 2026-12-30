@@ -71,7 +71,10 @@ function compare() {
   mkdirSync(dir)
   const copy = `${dir}/${path}`
   for (const suite of suites) {
-    for (const file of [`${suite}.test.mjs`, `${suite}.ts`]) copyFileSync(file, `${dir}/${file}`)
+    const files = [`${suite}.test.mjs`, `${suite}.ts`]
+    const lines = files.flatMap(file => text(file).split('\n')).filter(line => line.trim()).length
+    assert.ok(lines <= 150, `${suite}: ${lines} nonblank lines exceed the 150-line budget`)
+    for (const file of files) copyFileSync(file, `${dir}/${file}`)
   }
   const totals = { builder: 4, blind: 5 }
   console.log('version', ...suites)

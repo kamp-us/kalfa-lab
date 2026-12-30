@@ -8,7 +8,7 @@ The first caller reports `fabsh/unknown-name`, then `fabsh/unavailable-value` at
 
 ## First run and corrections
 
-A builder and an independent consumer author got the same example and public contract in separate folders. Only the builder saw the original package. A third author prepared the runtime changes from the source without reading the caller suites. Each caller suite used 150 nonblank lines and 30 report attempts on the original by inspection. The runner limits each runtime version to 20 seconds per suite. It accepts assertion failures, not crashes, missing tests or skips.
+A builder and an independent consumer author got the same example and public contract in separate folders. Only the builder saw the original package. A third author prepared the runtime changes from the source without reading the caller suites. Each frozen suite used 150 nonblank lines and 30 report attempts on the original by inspection. The runner checks the line budget and limits each runtime version to 20 seconds per suite. It accepts assertion failures, not crashes, missing tests or skips.
 
 The [first submission](https://github.com/kamp-us/kalfa-lab/commit/c585a803e53491668b11d815e5a1fcb334b1ff1b) failed the packed type check **before** the runner reached the runtime tests. The shared brief omitted a restriction. The blind consumer tried to submit a collected record directly to the service. Only `Diagnostics.report` can supply its checked argument. We ran the unchanged runtime tests separately against the packed install before correcting the type test.
 
@@ -17,7 +17,10 @@ The [first submission](https://github.com/kamp-us/kalfa-lab/commit/c585a803e5349
 | First runtime comparison | 8/8 caught | 8/8 caught |
 | Original and harmless record copy | Both accepted | Both accepted |
 | First combined type comparison | Blocked | Blocked |
-| After correcting the blind expectation | 2/2 caught | 2/2 caught |
+| First type correction | Not scored | Over budget |
+| Type comparison after budget fix | 2/2 caught | 2/2 caught |
+
+The first correction added a required TypeScript comment. Removing a blank line didn't offset it. Review caught the blind suite at 151 nonblank lines. We inlined one helper and added an automatic count. It refused the old version and accepted the new ones at 150 each. The runtime tests didn't change.
 
 The two type changes allow arbitrary arguments to `report` or allow direct service writes without the checked argument. The compiler must object to the tests that count on those calls being illegal. Neither comparison is a general proof of type safety. The separate typed Overnight example was added after the comparison and earns no points.
 
