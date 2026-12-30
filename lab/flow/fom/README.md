@@ -2,6 +2,8 @@
 
 Run `sh packages/program/run --fom` from the repo root with Node 26, pnpm 12 and `patch`. This packs the Lab packages, runs the mapped example and the two suites, then challenges both suites with broken versions. `VERBOSE=1` prints the failed assertions. The ordinary `sh check` includes the example and both suites but not the deliberate faults. `sh packages/program/run --overnight` still runs the [original file](../overnight.fab).
 
+[Which `$proposal` should I fix?](diagnostics/README.md) `sh packages/program/run --diagnostics` checks two failed reads, then verifies the edits that first-time readers submitted. The file checker now uses the packed Diagnostics package. Anonymous compiler snippets still have no file location.
+
 The old Repair returned the entire comment with its reason. In [this example](overnight.fab) Repair can refuse with only a reason. Feedback takes a record, not Repair's error. These are different declarations, not a migration of an old notebook. The script supplies the missing connection:
 
 ```fab
