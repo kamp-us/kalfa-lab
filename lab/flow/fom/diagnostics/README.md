@@ -66,6 +66,10 @@ The checker consults the actual success binding after checking that path. The or
 
 The first test drafts assumed every first mapping could get a specific suggestion, even with later mappings. That would use the final call's input to guess what an intermediate mapping needs. We kept the existing single-mapping restriction. The [regressions](later.test.mjs) distinguish the first, second and third mappings, and run the repairs against both receivers.
 
+## A typo can look like a request for a different value
+
+[Can’s third case](https://github.com/kamp-us/kalfa-lab/pull/63#issuecomment-8237416586) was `reason: $commment.body`. Both `$comment.body` and `.reason` compile, but they send different text. If a name in scope offers the requested field, an unknown-name report keeps the spelling advice. It does not assume the author meant to change fields. The [regression](spelling.test.mjs) checks the other direction too: a name on the success path cannot offer a field to the refusal. The independent test initially expected the hint to name a replacement. We do not promise to pick one.
+
 ## What counted as a repair
 
 For each accepted edit, independently check the calls in order: Feedback gets `c17` and its refusal reason, Checks gets the original comment `c42` with its patch, then Feedback gets `c81` and a different reason. Reopen twice after each input. Check that no more work ran, the findings and events agree, and the same Feedback notebook received the original comment and its flag. The Lab uses local Programs and controlled responses, not a live review service.

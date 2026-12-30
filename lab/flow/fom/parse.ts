@@ -1,7 +1,7 @@
 import { read } from '@kalfa/fabsh'
 import type { Endpoint } from '../flow.ts'
 
-type Field = { name: string, alias?: string, field: string, offset: number }
+export type Field = { name: string, alias?: string, field: string, offset: number }
 type Binding = { alias: string, offset: number }
 export type Path = {
   maps: { binding?: Binding, fields: Field[] }[]

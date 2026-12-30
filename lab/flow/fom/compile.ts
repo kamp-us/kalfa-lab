@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
-import { parse, type Path } from './parse.ts'
+import { parse, type Field, type Path } from './parse.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
 
 export type Slot = { id: string, alias?: string }
@@ -25,6 +25,18 @@ type Scope = Map<string, Value>
 
 function fieldsOf(schema: Schema.Top) {
   return (schema as { fields?: Schema.Struct.Fields }).fields
+}
+
+function shapeFields(shape: Shape) {
+  return 'direct' in shape ? fieldsOf(shape.direct) : shape.mapped
+}
+
+function offersField(scope: Scope, field: string) {
+  for (const { shape } of scope.values()) {
+    const fields = shapeFields(shape)
+    if (fields && Object.hasOwn(fields, field)) return true
+  }
+  return false
 }
 
 function checkInput(value: Shape, expected: Schema.Top, target: Endpoint) {
@@ -76,14 +88,16 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     return `${alias ? '$' + alias : ''}.${field}`
   }
 
-  function missingName(route: Path, current: Value, name: string, alias: string, offset: number) {
+  function missingName(route: Path, current: Value, scope: Scope, alias: string, { name, field, offset }: Field) {
     if (!file) return new Error(`Unknown name $${alias}`)
     // Success has already been checked when compiling the refusal. Its bindings
     // explain a failed lookup but never participate in resolving a read.
     const declaration = route === failure
       ? [...success.maps, success.call].find(step => step.binding?.alias === alias)?.binding
       : undefined
-    const candidate = refusalRead(route, current, name)
+    // A typo in $commment.body shouldn't change which field the author reads.
+    const possibleTypo = !declaration && offersField(scope, field)
+    const candidate = possibleTypo ? undefined : refusalRead(route, current, name)
     let hint = 'Check the spelling or bind the name before this read on the same path.'
     if (candidate) hint = `Use ${candidate} from the refusal here.`
     else if (declaration) {
@@ -108,13 +122,17 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
       bind(scope, map.binding?.alias, current)
       const fields: Record<string, Reference> = {}
       const mapped: Record<string, Schema.Constraint> = {}
-      for (const { name, alias, field, offset } of map.fields) {
+      for (const read of map.fields) {
+        const { name, alias, field } = read
         if (Object.hasOwn(fields, name)) throw new Error(`Duplicate field ${name}`)
-        const from = alias ? scope.get(alias) : current
-        if (!from) throw missingName(route, current, name, alias!, offset)
-        if (alias) unused.delete(from.slot)
-        const shape = from.shape
-        const available = 'direct' in shape ? fieldsOf(shape.direct) : shape.mapped
+        let from = current
+        if (alias) {
+          const bound = scope.get(alias)
+          if (!bound) throw missingName(route, current, scope, alias, read)
+          unused.delete(bound.slot)
+          from = bound
+        }
+        const available = shapeFields(from.shape)
         if (!available || !Object.hasOwn(available, field)) {
           throw new Error(`Unknown field ${alias ? '$' + alias : ''}.${field}`)
         }
