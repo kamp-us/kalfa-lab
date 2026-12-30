@@ -1,6 +1,5 @@
-import { Schema } from 'effect'
-import { errorTag, type IO as FlowIO, type Occurrence, type Request } from '../flow.ts'
-import type { Call, Chain, Definition } from './compile.ts'
+import type { IO as FlowIO, Occurrence, Request } from '../flow.ts'
+import type { Call, Chain, Definition, Step } from './compile.ts'
 
 export { compile } from './compile.ts'
 export type { Call, Chain, Definition, Handler, Slot, Step } from './compile.ts'
@@ -13,9 +12,16 @@ type SavedCall = Invocation & { kind: 'waiting' | 'retry' }
 type Checkpoint = SavedCall | { kind: 'done' }
 
 function restore(site: Call, request: Request): Request {
-  // A direct error loses its prototype at the JSON boundary.
-  if (!errorTag(site.inputSchema)) return request
-  return { ...request, input: Schema.decodeUnknownSync(site.inputSchema)(request.input) }
+  // The saved fields have already been decoded. Restore the error class, not its wire format.
+  if (!site.directError) return request
+  return { ...request, input: site.directError.make(request.input) }
+}
+
+function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values) {
+  return Object.fromEntries(Object.entries(step.fields).map(([key, read]) => {
+    const record = values[read.source] as Record<string, unknown>
+    return [key, record[read.field]]
+  }))
 }
 
 async function invoke(io: IO, id: string, state: Invocation, mode: 'fresh' | SavedCall['kind']) {
@@ -42,10 +48,7 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
     for (const step of chain.steps) {
       if (resume && (step.kind !== 'call' || step.id !== resume.site)) continue
       if (step.kind === 'map') {
-        current = Object.fromEntries(Object.entries(step.fields).map(([key, read]) => {
-          const record = values[read.source] as Record<string, unknown>
-          return [key, record[read.field]]
-        }))
+        current = evaluateMapping(step, values)
         io.mapped(current)
         values[step.output.id] = current
         continue

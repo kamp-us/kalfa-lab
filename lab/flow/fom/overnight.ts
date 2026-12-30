@@ -57,10 +57,15 @@ export function start(directory: string, item: Comment | undefined, services: Se
   // The host reads the verifier output and the flag event from the same
   // bindings selected by the checked file, not from conventional aliases.
   const { chain, when } = definition
-  const verifier = chain.steps.findLast(step => step.kind === 'call')!.operation.binding
-  const recipient = chain.handlers[0]!.chain.steps.findLast(step => step.kind === 'call')!.operation.binding
-  if (plan.catalog[when[0]] !== Feedback || plan.catalog[verifier] !== Checks || plan.catalog[recipient] !== Feedback)
-    throw new Error('Unexpected Overnight Programs')
+  const [work, check] = chain.steps.filter(step => step.kind === 'call')
+  const flag = chain.handlers[0]?.chain.steps.find(step => step.kind === 'call')
+  if (when[1] !== 'commented' || plan.catalog[when[0]] !== Feedback ||
+      work?.operation.operation !== 'propose' || plan.catalog[work.operation.binding] !== Repair ||
+      check?.operation.operation !== 'verify' || plan.catalog[check.operation.binding] !== Checks ||
+      flag?.operation.operation !== 'flag' || plan.catalog[flag.operation.binding] !== Feedback) {
+    throw new Error('Overnight needs commented, propose, verify and flag')
+  }
+  const verifier = check.operation.binding, recipient = flag.operation.binding
   return launch(directory, item, services, plan, {
     when, verifier, recipient, refusal: NeedsDecision,
     execute: (event, io) => run(definition, event, { ...io, mapped: services.mapped }),

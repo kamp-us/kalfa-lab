@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { isDeepStrictEqual as equal } from 'node:util'
-import { comment } from '../replay.mjs'
+import { Effect } from 'effect'
+import { comment, patch } from '../replay.mjs'
 import { start } from './overnight.ts'
 
 function job(t, edit = 'original') {
@@ -40,6 +41,7 @@ test('recover two refusals on opposite sides of saving flag, then reopen twice',
   const resumed = play('resume')
   assert.deepEqual(resumed('lookup'), before('send'))
   assert.deepEqual(resumed('map'), [first])
+  assert.deepEqual(resumed('evaluations'), [1])
   assert.deepEqual(resumed('send').map(x => x.request.input), [first])
   assert.deepEqual(resumed('return')[0].flagged, [first])
   const after = play('after', 18)
@@ -55,6 +57,7 @@ test('recover two refusals on opposite sides of saving flag, then reopen twice',
   for (const again of [resumed, recovered, play('resume'), play('resume')]) {
     assert.deepEqual(again('repair'), [])
     if (again === resumed) continue
+    assert.deepEqual(again('evaluations'), [0])
     for (const kind of ['flag', 'map', 'send']) assert.deepEqual(again(kind), [])
     assert.deepEqual(again('return'), [result])
   }
@@ -81,13 +84,24 @@ test('edit just the source field: the changed string reaches Feedback after a re
   assert.deepEqual(resumed('return')[0].flagged, expected)
 })
 
-test('a successful proposal cannot be read on refusal, even before any notebook exists', t => {
+test('the same named proposal is available on success but not on refusal', async t => {
   const parent = mkdtempSync(join(import.meta.dirname, 'reject-'))
   t.after(() => rmSync(parent, { recursive: true, force: true }))
   const path = join(parent, 'unopened')
   const script = readFileSync(new URL('./overnight.fab', import.meta.url), 'utf8')
-    .replace('-> @verifier:verify', '$proposal -> @verifier:verify')
-    .replace('reason: .reason', 'reason: $proposal.patch')
-  assert.throws(() => start(path, comment, {}, script), /proposal/i)
+    .replace('-> @verifier:verify', '$proposal -> { patch: $proposal.patch, comment: .comment } -> @verifier:verify')
+  const seen = []
+  const services = {
+    prepare: () => Effect.succeed(patch),
+    inspect: input => Effect.sync(() => {
+      seen.push(input)
+      return { verdict: 'verified', evidence: 'Received proposal' }
+    }),
+    observe() {}, mapped() {}, received: () => assert.fail('unexpected flag'),
+  }
+  await start(join(parent, 'valid'), comment, services, script)
+  assert.deepEqual(seen, [{ comment, patch }])
+  const invalid = script.replace('reason: .reason', 'reason: $proposal.patch')
+  assert.throws(() => start(path, comment, services, invalid), /Unknown name \$proposal/)
   assert.equal(existsSync(path), false)
 })

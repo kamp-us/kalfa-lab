@@ -9,11 +9,12 @@ export type Call = {
   kind: 'call'
   id: string
   operation: { binding: string, operation: string }
-  inputSchema: Schema.Codec<unknown, unknown>
+  // Only the legacy, unmapped failure call needs a local class on replay.
+  directError?: Schema.Top
   success: Slot
 }
 export type Step = Mapping | Call
-export type Chain = { steps: Step[], handlers: Handler[] }
+export type Chain = { steps: readonly [...Step[], Call], handlers: readonly Handler[] }
 export type Handler = { source: { tag: string, sources: string[] }, input: Slot, chain: Chain }
 export type Definition = { when: Endpoint, input: Slot, chain: Chain }
 
@@ -31,7 +32,7 @@ function checkInput(value: Shape, expected: Schema.Top, target: Endpoint) {
     return
   }
   const fields = fieldsOf(expected)
-  if (!fields) throw new Error(`Expected record input for ${target.join(':')}`)
+  if (!fields || errorTag(expected)) throw new Error(`Expected record input for ${target.join(':')}`)
   for (const key of Object.keys(fields)) {
     if (!Object.hasOwn(value.mapped, key)) throw new Error(`Missing field ${key}`)
     if (value.mapped[key] !== fields[key]) throw new Error(`Wrong schema for field ${key}`)
@@ -61,7 +62,7 @@ export function compile(source: string, catalog: Catalog): Definition {
   }
 
   function path({ maps, call }: Path, current: Value, scope: Scope) {
-    const steps: Step[] = []
+    const steps: Mapping[] = []
     for (const map of maps) {
       bind(scope, map.alias, current)
       const fields: Record<string, Reference> = {}
@@ -88,10 +89,10 @@ export function compile(source: string, catalog: Catalog): Definition {
     const reply = direct(declaration.success)
     const site: Call = {
       kind: 'call', id: id(), operation: { binding: call.target[0], operation: call.target[1] },
-      inputSchema: declaration.input, success: reply.slot,
+      success: reply.slot,
     }
-    steps.push(site)
-    return { steps, site, reply, error: declaration.error }
+    if (errorTag(declaration.input)) site.directError = declaration.input
+    return { steps: [...steps, site] as const, site, reply, error: declaration.error }
   }
 
   const input = direct(catalog[binding]!.events[event]!)
