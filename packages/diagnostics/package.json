@@ -1,0 +1,23 @@
+{
+  "name": "@kalfa/diagnostics",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    "./package.json": "./package.json",
+    "./Diagnostic": { "types": "./dist/Diagnostic.d.ts", "default": "./dist/Diagnostic.js" },
+    "./Diagnostics": { "types": "./dist/Diagnostics.d.ts", "default": "./dist/Diagnostics.js" },
+    "./TestDiagnostics": { "types": "./dist/TestDiagnostics.d.ts", "default": "./dist/TestDiagnostics.js" },
+    "./Hidden": { "types": "./dist/Hidden.d.ts", "default": "./dist/Hidden.js" }
+  },
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "peerDependencies": { "effect": "4.2.2" },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "effect": "4.2.2",
+    "typescript": "7.1.2"
+  },
+  "engines": { "node": ">=26" }
+}

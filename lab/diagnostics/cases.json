@@ -1,0 +1,81 @@
+[
+  {
+    "name": "report-reuses-code-for-same-message-and-place",
+    "file": "Diagnostics.js",
+    "before": "yield* diagnostics.report(reported);\n});",
+    "after": "const codes = codesByService.get(diagnostics) ?? new Map();\n    codesByService.set(diagnostics, codes);\n    const key = JSON.stringify([reported.message, reported.place]);\n    if (!codes.has(key)) codes.set(key, reported.code);\n    yield* diagnostics.report({ ...reported, code: codes.get(key) });\n});\nconst codesByService = new WeakMap();",
+    "valid": false
+  },
+  {
+    "name": "report-skips-consecutive-repeats",
+    "file": "Diagnostics.js",
+    "before": "yield* diagnostics.report(reported);\n});",
+    "after": "const key = JSON.stringify(reported);\n    if (lastReport.get(diagnostics) === key) return;\n    lastReport.set(diagnostics, key);\n    yield* diagnostics.report(reported);\n});\nconst lastReport = new WeakMap();",
+    "valid": false
+  },
+  {
+    "name": "report-delivers-invalid-fields-before-defect",
+    "file": "Diagnostics.js",
+    "before": "}).pipe(Effect.orDie);",
+    "after": "}).pipe(Effect.tapError(() => Diagnostics.use(service => service.report({ ...fields, code: declared.code }))), Effect.orDie);",
+    "valid": false
+  },
+  {
+    "name": "collector-reuses-first-place-for-code",
+    "file": "TestDiagnostics.js",
+    "before": "Ref.update(seen, Arr.append(diagnostic))",
+    "after": "Ref.update(seen, list => Arr.append(list, { ...diagnostic, place: list.find(item => item.code === diagnostic.code)?.place ?? diagnostic.place }))",
+    "valid": false
+  },
+  {
+    "name": "collector-shares-reports-across-builds",
+    "file": "TestDiagnostics.js",
+    "before": "Effect.map(Ref.make([]), (seen)",
+    "after": "Effect.map(Effect.succeed(Ref.makeUnsafe([])), (seen)",
+    "valid": false
+  },
+  {
+    "name": "code-accepts-uppercase",
+    "file": "Diagnostic.js",
+    "before": "const CODE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\/[a-z0-9]+(?:-[a-z0-9]+)*$/;",
+    "after": "const CODE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\/[a-z0-9]+(?:-[a-z0-9]+)*$/i;",
+    "valid": false
+  },
+  {
+    "name": "from-error-accepts-structural-lookalikes",
+    "file": "Diagnostic.js",
+    "before": "Predicate.hasProperty(value, CarriedId)",
+    "after": "Predicate.hasProperty(value, \"declared\") && Predicate.hasProperty(value, \"fields\")",
+    "valid": false
+  },
+  {
+    "name": "hidden-cause-exposes-value-in-json",
+    "file": "Hidden.js",
+    "before": "Schema.link()(Schema.Literal(placeholder), {\n        decode: SchemaGetter.transform(() => Redacted.make(undefined)),\n        encode: SchemaGetter.transform(() => placeholder),",
+    "after": "Schema.link()(Schema.Unknown, {\n        decode: SchemaGetter.transform(() => Redacted.make(undefined)),\n        encode: SchemaGetter.transform(value => Redacted.value(value)),",
+    "valid": false
+  },
+  {
+    "name": "drop-next-after-rejection",
+    "file": "Diagnostics.js",
+    "before": "}).pipe(Effect.orDie);",
+    "after": "}).pipe(Effect.tapError(() => Diagnostics.use(service => Effect.sync(() => rejected.add(service)))), Effect.orDie);\n    if (rejected.delete(yield* Diagnostics)) return;",
+    "prefix": "const rejected = new WeakSet();\n",
+    "valid": false
+  },
+  {
+    "name": "reuse-code-after-rejection",
+    "file": "Diagnostics.js",
+    "before": "}).pipe(Effect.orDie);",
+    "after": "}).pipe(Effect.tapError(() => Diagnostics.use(service => Effect.sync(() => rejected.set(service, declared.code)))), Effect.orDie);\n    const service = yield* Diagnostics;\n    if (rejected.has(service)) { reported.code = rejected.get(service); rejected.delete(service); }",
+    "prefix": "const rejected = new WeakMap();\n",
+    "valid": false
+  },
+  {
+    "name": "report-copies-record",
+    "file": "Diagnostics.js",
+    "before": "yield* diagnostics.report(reported);",
+    "after": "yield* diagnostics.report({ ...reported, place: { ...reported.place } });",
+    "valid": true
+  }
+]

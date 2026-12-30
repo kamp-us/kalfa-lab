@@ -1,0 +1,9 @@
+# Can a separate caller report a typed error without the product?
+
+A caller installs the private tarball after the build directory is gone. It owns two failures: a name was never declared, or a successful call would have supplied the value but the call failed. The package transports the caller's choice, not the compiler decision. A command must be able to tell the cases apart even when both messages say `Unknown name $proposal`.
+
+Keep the four entry points of [Diagnostics at 4aa4bf94e](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/diagnostics). No new fields. Keep reports ordered, including repeats. No report from an invalid submission. Check each service build starts empty. A private underlying cause stays hidden when encoded to JSON.
+
+[Earlier author mistakes](https://github.com/kamp-us/tea-fabrika/blob/20f45b88b692faf6b653f5b1ea95b8d918cddb50/lab/findings/reading/errors/mistakes.ts) tested rejected TypeScript calls, not a packed diagnostic service (read, not rerun). The [reader comparison](../fabsh/README.md) initially accepted `any` in place of real declarations. [Overnight](../flow/fom/README.md) missed an evaluation when the runner didn't report it. Here, observe the actual service as well as the collector. Compare two codes at the same place and the same code at different places. Check rejection at compile time as well as at runtime.
+
+Prediction before building: a happy-path install can hide weakened declarations, and at least one suite may miss a fault that changes only the second report. A harmless copy should pass. Freeze independent builder and blind consumer suites before opening the controls. Each gets 150 nonblank lines including type checks, at most 30 report attempts, and 20 seconds per runtime subject. Budget overruns, import failures and crashes are not detections. Count assertion failures only. Compare the initial scores separately from later checks.
