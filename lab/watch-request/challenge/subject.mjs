@@ -2,7 +2,9 @@
 import { inspect as actual } from '../study.ts'
 import { controls } from './controls.mjs'
 
-export const versions = { original: f => f, ...controls }
+import { firstSibling } from './siblings.mjs'
+
+export const versions = { original: f => f, ...controls, firstSibling }
 const chosen = versions[process.env.WATCH_VARIANT ?? 'original'](actual)
 export const calls = { inspect: 0, run: 0 }
 export const crashes = []

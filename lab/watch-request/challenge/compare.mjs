@@ -22,7 +22,8 @@ if (suite) {
   }
   console.log(JSON.stringify(results))
 } else {
-  const suites = ['builder', 'blind', 'example']
+  const suites = ['builder', 'blind', 'example', 'follow']
+  const expected = { builder: 8, blind: 8, example: 2, follow: 1 }
   console.log('version', ...suites, '(inspect/run calls)')
   for (const name of Object.keys(versions)) {
     const valid = name === 'original' || name === 'copy'
@@ -33,7 +34,7 @@ if (suite) {
       assert.equal(child.status, 0, child.error?.message ?? child.stderr)
       const { pass, caught, error, calls } = JSON.parse(child.stdout)
       if (process.env.VERBOSE || error || (valid && caught)) process.stderr.write(child.stderr)
-      assert.ok(pass + caught + error > 0 && pass + caught + error <= 8)
+      assert.equal(pass + caught + error, expected[label], `incomplete ${label} suite`)
       assert.ok(calls.inspect > 0 && calls.inspect <= 36 && calls.run <= 36)
       const result = error ? 'error' : caught ? 'caught' : 'pass'
       return `${result}:${calls.inspect}/${calls.run}`
