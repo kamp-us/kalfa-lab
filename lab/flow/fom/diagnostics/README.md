@@ -64,6 +64,8 @@ The checker consults the actual success binding after checking that path. The or
 
 [Can also asked about later mappings](https://github.com/kamp-us/kalfa-lab/pull/63#issuecomment-8237314987). After `-> { why: .reason }`, the next mapping reads `.why`. Recommending a field from the original refusal there led to `Unknown field .reason`. The checker now points to the previous mapping or an already bound name. If the first mapping named the refusal `$decision`, `$decision.reason` can still work.
 
+[A named input can change that advice](https://github.com/kamp-us/kalfa-lab/pull/63#issuecomment-8237501520). If the next mapping names the incoming value `$details` but has not read it, a bare `.why` leaves that name unused. The hint points to `$details`. Reading `$details.why` works. If the mapping already used `$details.id`, the bare read works too.
+
 The first test drafts assumed every first mapping could get a specific suggestion, even with later mappings. That would use the final call's input to guess what an intermediate mapping needs. We kept the existing single-mapping restriction. The [regressions](later.test.mjs) distinguish the first, second and third mappings, and run the repairs against both receivers.
 
 ## A typo can look like a request for a different value

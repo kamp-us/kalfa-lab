@@ -88,6 +88,17 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     return `${alias ? '$' + alias : ''}.${field}`
   }
 
+  function refusalHint(current: Value) {
+    const direct = 'direct' in current.shape
+    if (current.slot.alias && unused.has(current.slot)) {
+      const source = direct ? 'the refusal' : 'the previous mapping'
+      return `Read a field from ${source} through $${current.slot.alias}.`
+    }
+    return direct
+      ? 'Use a field from the refusal or a name bound before the call.'
+      : 'Use a field from the previous mapping or a name already bound on this refusal path.'
+  }
+
   function missingName(route: Path, current: Value, scope: Scope, alias: string, { name, field, offset }: Field) {
     if (!file) return new Error(`Unknown name $${alias}`)
     // Success has already been checked when compiling the refusal. Its bindings
@@ -100,11 +111,7 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     const candidate = possibleTypo ? undefined : refusalRead(route, current, name)
     let hint = 'Check the spelling or bind the name before this read on the same path.'
     if (candidate) hint = `Use ${candidate} from the refusal here.`
-    else if (declaration) {
-      hint = 'mapped' in current.shape
-        ? 'Use a field from the previous mapping or a name already bound on this refusal path.'
-        : 'Use a field from the refusal or a name bound before the call.'
-    }
+    else if (declaration) hint = refusalHint(current)
     const successValue = declaration && successScope.get(alias)
     if (successValue && unused.has(successValue.slot)) {
       hint += ` Remove only the unused $${alias} binding on the success path; keep the -> and the step that follows.`
