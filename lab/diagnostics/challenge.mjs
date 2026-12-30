@@ -24,10 +24,10 @@ async function score(file) {
   console.log(JSON.stringify(counts))
 }
 
-function change(file, { before, after }) {
+function change(file, { before, after, prefix = '' }) {
   const input = text(file)
   assert.equal(input.split(before).length, 2, `expected one edit in ${file}`)
-  writeFileSync(file, input.replace(before, () => after))
+  writeFileSync(file, prefix + input.replace(before, () => after))
 }
 
 function attempt(cmd, args, timeout) {
@@ -76,12 +76,14 @@ function compare() {
     assert.ok(lines <= 150, `${suite}: ${lines} nonblank lines exceed the 150-line budget`)
     for (const file of files) copyFileSync(file, `${dir}/${file}`)
   }
-  const totals = { builder: 4, blind: 5 }
-  console.log('version', ...suites)
+  copyFileSync('after-rejection.test.mjs', `${dir}/after-rejection.test.mjs`)
+  const totals = { builder: 4, blind: 5, 'after-rejection': 2 }
+  const runtime = Object.keys(totals)
+  console.log('version', ...runtime)
   for (const subject of [{ name: 'original', valid: true }, ...cases]) {
     cpSync(path, copy, { recursive: true, dereference: true })
     if (subject.file) change(`${copy}/dist/${subject.file}`, subject)
-    const scores = suites.map(suite => {
+    const scores = runtime.map(suite => {
       const file = `${dir}/${suite}.test.mjs`
       const result = attempt(process.execPath, [import.meta.filename, file], 20_000)
       assert.equal(result.status, 0, result.stderr)

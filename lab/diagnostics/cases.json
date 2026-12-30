@@ -56,6 +56,22 @@
     "valid": false
   },
   {
+    "name": "drop-next-after-rejection",
+    "file": "Diagnostics.js",
+    "before": "}).pipe(Effect.orDie);",
+    "after": "}).pipe(Effect.tapError(() => Diagnostics.use(service => Effect.sync(() => rejected.add(service)))), Effect.orDie);\n    if (rejected.delete(yield* Diagnostics)) return;",
+    "prefix": "const rejected = new WeakSet();\n",
+    "valid": false
+  },
+  {
+    "name": "reuse-code-after-rejection",
+    "file": "Diagnostics.js",
+    "before": "}).pipe(Effect.orDie);",
+    "after": "}).pipe(Effect.tapError(() => Diagnostics.use(service => Effect.sync(() => rejected.set(service, declared.code)))), Effect.orDie);\n    const service = yield* Diagnostics;\n    if (rejected.has(service)) { reported.code = rejected.get(service); rejected.delete(service); }",
+    "prefix": "const rejected = new WeakMap();\n",
+    "valid": false
+  },
+  {
     "name": "report-copies-record",
     "file": "Diagnostics.js",
     "before": "yield* diagnostics.report(reported);",
