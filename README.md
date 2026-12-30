@@ -8,13 +8,15 @@ To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and na
 
 ## What you can replay
 
+[Read an existing fabsh script without the product](packages/fabsh/README.md). The packed reader keeps the text, positions and errors while you edit. [Challenge the checks](lab/fabsh/README.md) with two listeners for the same event and an edit that changes only the revision.
+
 The [Notes evaluation](lab/blind/README.md) includes the answers so anyone can check the scoring. These cases are examples now. A new blind study needs new cases that participants haven't seen.
 
 The historical comparisons include material from [Kalfa Program](notices/kalfa-program-LICENSE) and [tea](notices/tea-LICENSE). The [retro skill](.agents/skills/retro/SKILL.md) adapts [Matt Pocock's work](.agents/skills/UPSTREAM-mattpocock-skills-LICENSE). These notices apply to the respective sources, not to the Lab as a whole.
 
 ## Challenge the tests
 
-Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program tests, the Lab comparisons and the Save replay test, stopping at the first failure.
+Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program tests, the standalone fabsh reader, the Lab comparisons and the Save replay test, stopping at the first failure.
 
 [How a miss becomes an ordinary test](lab/README.md) · [Save: generated vs handwritten cases](lab/save/results.md) · [Search: when did a note disappear?](lab/find/README.md)
 
