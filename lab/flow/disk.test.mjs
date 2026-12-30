@@ -9,17 +9,18 @@ import { start } from './host.ts'
 import { comment } from './replay.mjs'
 import { NeedsDecision } from './overnight.ts'
 
-for (const [alias, name, operation] of [['repair', 'Repair', 'propose'], ['checks', 'Checks', 'verify'], ['pr', 'Feedback', 'flag']]) {
+for (const [alias, name, operation] of [['repair', 'Repair', 'propose'], ['verifier', 'Checks', 'verify'], ['pr', 'Feedback', 'flag']]) {
   const cutsToTry = ['reject input', 'lose answer acknowledgement']
-  if (alias === 'checks') cutsToTry.push('lose application acknowledgement')
+  if (alias === 'verifier') cutsToTry.push('lose application acknowledgement')
   for (const failure of cutsToTry) {
     const admitted = failure !== 'reject input'
     const applied = failure === 'lose application acknowledgement'
     test(`${name}: ${failure}`, async t => {
       const dir = mkdtempSync(join(tmpdir(), 'admission-'))
       t.after(() => rmSync(dir, { recursive: true, force: true }))
-      const journal = fileJournal(join(dir, alias), { fenced: true })
       const calls = async () => {
+        // Opening the observer itself creates directories. Wait until the job owns them.
+        const journal = fileJournal(join(dir, 'instances', alias), { fenced: true })
         const log = await journal.read(JSON.stringify([name, 'log']), 0)
         assert.equal(log._tag, 'read')
         return log.entries.flatMap(({ record }) => {
@@ -54,12 +55,12 @@ for (const [alias, name, operation] of [['repair', 'Repair', 'propose'], ['check
         inspect(input) { entries.push(input); return Effect.succeed({ verdict: 'verified', evidence: 'checked' }) },
         observe(kind, req, outcome) { attempts.push([kind, req, outcome.kind]) },
       }
-      const first = await start(dir, comment, services, undefined, cut)
+      const first = await start(dir, comment, services, cut)
       assert.equal(cuts, 1)
       const [, original, outcome] = attempts.at(-1)
       assert.equal(original.target[0], alias)
       assert.deepEqual(first.statuses, [applied ? 'done' : 'pending'])
-      assert.deepEqual(first.findings, alias === 'checks' ? undefined : [])
+      assert.deepEqual(first.findings, alias === 'verifier' ? undefined : [])
       assert.deepEqual(first.flagged, [])
       assert.deepEqual(await calls(), admitted ? [original.id] : [])
       const expected = alias === 'pr' ? [comment] : [comment, { comment, patch: 'proposal' }]

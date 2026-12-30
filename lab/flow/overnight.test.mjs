@@ -5,8 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { start } from './host.ts'
-import { loadOvernight } from './overnight.ts'
+import { localPrograms, startScript } from './host.ts'
 import { comment, patch, verify } from './replay.mjs'
 
 function room(t) {
@@ -17,8 +16,16 @@ function room(t) {
 
 test('missing NeedsDecision or sending a proposal to receive fails before opening a Program', t => {
   const dir = room(t)
-  for (const wiring of [{ onError: undefined }, { then: ['pr', 'receive'] }]) {
-    assert.throws(() => start(dir, comment, {}, { ...loadOvernight(), ...wiring }), /onError|success/)
+  const prefix = `from . use feedback, repair, checks
+    feedback as pr
+    repair as repair
+    checks as verifier
+    on @pr#commented ( -> @repair:propose -> `
+  for (const [end, problem] of [['@verifier:verify )', /error handler/],
+    ['@pr:receive on NeedsDecision -> @pr:flag )', /success/]]) {
+    const tree = { '/': { ...localPrograms({}), 'overnight.fab': prefix + end } }
+    assert.throws(() => startScript(dir, comment, {}, { tree, path: '/overnight.fab', from: '/' }), error =>
+      Error.isError(error) && Object.getPrototypeOf(error) === Error.prototype && problem.test(error.message))
     assert.equal(existsSync(dir), false)
   }
 })

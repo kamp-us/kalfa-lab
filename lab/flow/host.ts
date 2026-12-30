@@ -1,13 +1,15 @@
 // Single-writer test adapter. The Lab package has no public event stream or recipient ID yet.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join, posix } from 'node:path'
+import { read } from '@kalfa/fabsh'
 import { fileJournal } from '@kampus/tea/node'
 import type { FencedJournal } from '@kampus/tea/persistence'
 import { open, type Host } from '@kalfa/program/lab'
 import type { Program } from '@kalfa/program'
 import { Effect, Predicate, Result, Schema } from 'effect'
-import { check, run, type Occurrence, type Outcome, type Request, type Route } from './flow.ts'
-import { catalog, checking, Checks, feedback, Feedback, NeedsDecision, loadOvernight, repairing, Repair,
+import { compile } from './compile.ts'
+import { run, type Occurrence, type Outcome, type Request } from './flow.ts'
+import { checking, Checks, feedback, Feedback, NeedsDecision, repairing, Repair,
   type Comment, type Finding, type Proposal } from './overnight.ts'
 
 type Services = {
@@ -28,7 +30,7 @@ function checkpoints(directory: string) {
   }
 }
 
-function read(journal: ReturnType<typeof fileJournal>, name: string) {
+function stream(journal: FencedJournal, alias: string, name: string) {
   return Effect.promise(async () => {
     const log = await journal.read(JSON.stringify([name, 'log']), 0)
     if (log._tag !== 'read') throw new Error(`Cannot open ${name}`)
@@ -41,7 +43,7 @@ function read(journal: ReturnType<typeof fileJournal>, name: string) {
     for (const row of rows) {
       if (row._tag !== 'message' || row.msg._tag !== 'step_ok' || !applied.has(row.id)) continue
       for (const [index, event] of row.msg.value.events.entries()) {
-        events.push({ id: JSON.stringify([notebook, row.id, index]), source: ['pr', event.name], data: event.data })
+        events.push({ id: JSON.stringify([notebook, row.id, index]), source: [alias, event.name], data: event.data })
       }
     }
     return { notebook, events }
@@ -57,24 +59,125 @@ function bind<D extends Program.Declaration>(notebook: string, program: D, host:
   } }
 }
 
-// Open the same three Programs on restart. A new comment can arrive before the old one resumes.
-export function start(directory: string, item: Comment | undefined, services: Services, route: Route = loadOvernight(),
-  wrap: (alias: string, store: FencedJournal) => FencedJournal = (_, store) => store) {
-  check(route, catalog)
+// Keep each declaration paired with its implementation, without opening a notebook on import.
+class Native<D extends Program.Declaration & { name: string }> {
+  readonly program: D
+  readonly #setup: Program.Setup<D>
+  constructor(program: D, setup: Program.Setup<NoInfer<D>>) {
+    this.program = program
+    this.#setup = setup
+    Object.freeze(this)
+  }
+
+  static isEntry(value: unknown): value is Entry {
+    return value instanceof Native && #setup in value
+  }
+
+  connect(alias: string, journal: FencedJournal) {
+    const program = this.program
+    const setup = this.#setup
+    return Effect.gen(function* () {
+      const host = yield* open(program, setup, journal)
+      const log = stream(journal, alias, program.name)
+      const { notebook } = yield* log
+      return { ...bind(notebook, program, host), log, outputs: host.client().outputs }
+    })
+  }
+}
+
+export function localPrograms(services: Services) {
+  return {
+    feedback: new Native(Feedback, feedback),
+    repair: new Native(Repair, repairing(services.prepare)),
+    checks: new Native(Checks, checking(services.inspect)),
+  }
+}
+
+type Programs = ReturnType<typeof localPrograms>
+type Entry = Programs[keyof Programs]
+type Room = Readonly<Record<string, Entry | string>>
+type Script = { tree: Readonly<Record<string, Room>>, path: string, from: string }
+type Wrap = (alias: string, store: FencedJournal) => FencedJournal
+
+function plan({ tree, path }: Script) {
+  const room = posix.dirname(path), file = posix.basename(path)
+  const here = posix.isAbsolute(path) && Object.hasOwn(tree, room) && tree[room]
+  if (!here) throw new Error(`Missing room ${room}`)
+  const source = Object.hasOwn(here, file) && here[file]
+  if (typeof source !== 'string') throw new Error(`Missing script ${path}`)
+
+  // Only a handler begins with “on @”; “on as ...” is an ordinary start.
+  const split = source.search(/(?:^|[\r\n])[ \t]*on[ \t]+@/)
+  if (split < 0) throw new Error('Missing handler')
+  const { normalized, faults } = read(source.slice(0, split), 'script')
+  if (faults[0]) throw new Error(faults[0].explanation)
+  const imports = new Map<string, Entry>()
+  const starts = new Map<string, Entry>()
+  for (const line of normalized) {
+    if (line._tag === 'import') {
+      if (line.room.text !== '.' || starts.size) throw new Error('Import from . before starting Programs')
+      const name = line.name.text
+      if (imports.has(name)) throw new Error(`Duplicate import ${name}`)
+      const entry = Object.hasOwn(here, name) && here[name]
+      if (!Native.isEntry(entry)) throw new Error(`Missing native Program ${name}`)
+      imports.set(name, entry)
+    } else {
+      if (line._tag !== 'start' || line.program._tag !== 'program' || line.args.length || line.bindings || !line.alias) {
+        throw new Error('Expected a Program start with an explicit alias')
+      }
+      const entry = imports.get(line.program.text)
+      if (!entry) throw new Error(`Not imported: ${line.program.text}`)
+      const alias = line.alias.text
+      if (starts.has(alias)) throw new Error(`Duplicate start ${alias}`)
+      starts.set(alias, entry)
+    }
+  }
+  const catalog = Object.fromEntries(Array.from(starts, ([alias, entry]) => [alias, entry.program]))
+  // Keep route diagnostics relative to the file, not to the end of setup.
+  const route = compile(source.slice(split).padStart(source.length), catalog)
+  const sourceAlias = route.when[0], verifier = route.then[0], recipient = route.onError![1]
+  if (catalog[sourceAlias] !== Feedback || catalog[route.call[0]] !== Repair ||
+      catalog[verifier] !== Checks || catalog[recipient] !== Feedback) throw new Error('Unexpected Overnight Programs')
+  return { starts, catalog, route, sourceAlias, verifier, recipient, scriptKey: JSON.stringify([path, source]) }
+}
+
+function guardScript(directory: string, scriptKey: string) {
   mkdirSync(directory, { recursive: true })
+  const marker = join(directory, '.script')
+  if (existsSync(marker)) {
+    if (readFileSync(marker, 'utf8') !== scriptKey) throw new Error('Overnight script changed. Restore the original file and path or use a fresh job directory.')
+  } else {
+    const entries = readdirSync(directory, { withFileTypes: true })
+    if (entries.some(entry => entry.name !== '.script.next' || !entry.isFile())) {
+      throw new Error('This directory has no saved script. Use a fresh job directory.')
+    }
+    const pending = marker + '.next'
+    if (entries.length) unlinkSync(pending)
+    writeFileSync(pending, scriptKey, { flag: 'wx' })
+    renameSync(pending, marker)
+  }
+}
+
+export function start(directory: string, item: Comment | undefined, services: Services, wrap?: Wrap) {
+  const source = readFileSync(new URL('./overnight.fab', import.meta.url), 'utf8')
+  const tree = { '/': { 'overnight.fab': source, ...localPrograms(services) } }
+  return startScript(directory, item, services, { tree, path: '/overnight.fab', from: '/' }, wrap)
+}
+
+export function startScript(directory: string, item: Comment | undefined, observer: Pick<Services, 'observe'>,
+  script: Script, wrap: Wrap = (_, store) => store) {
+  const { starts, catalog, route, sourceAlias, verifier, recipient, scriptKey } = plan(script)
+  guardScript(directory, scriptKey)
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-    const store = (alias: string) => wrap(alias, fileJournal(join(directory, alias), { fenced: true }))
-    const pr = store('pr'), repairs = store('repair'), checks = store('checks')
-    const source = yield* open(Feedback, feedback, pr)
-    const worker = yield* open(Repair, repairing(services.prepare), repairs)
-    const verifier = yield* open(Checks, checking(services.inspect), checks)
-    if (item) yield* source.client(item.id).operations.receive(item)
-    const stream = yield* read(pr, Feedback.name)
-    const hosts = new Map([
-      ['pr', bind(stream.notebook, Feedback, source)],
-      ['repair', bind((yield* read(repairs, Repair.name)).notebook, Repair, worker)],
-      ['checks', bind((yield* read(checks, Checks.name)).notebook, Checks, verifier)],
-    ])
+    const hosts = new Map<string, Effect.Success<ReturnType<Entry['connect']>>>()
+    for (const [alias, entry] of starts) {
+      // '~' isn't a name character. Keep A and a distinct even on case-insensitive disks.
+      const path = join(directory, 'instances', alias.replace(/[A-Z]/g, c => '~' + c.toLowerCase()))
+      const journal = wrap(alias, fileJournal(path, { fenced: true }))
+      hosts.set(alias, yield* entry.connect(alias, journal))
+    }
+    const source = hosts.get(sourceAlias)!
+    if (item) yield* source.call('send', item.id, 'receive', item)
     const invoke = (kind: 'send' | 'lookup') => async (request: Request): Promise<Outcome> => {
       const { id, notebook, target: [alias, operation], input } = request
       const selected = hosts.get(alias)
@@ -83,21 +186,23 @@ export function start(directory: string, item: Comment | undefined, services: Se
       const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
         result.failure instanceof NeedsDecision ? { kind: 'failure', error: result.failure } :
         kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
-      services.observe(kind, request, outcome)
+      observer.observe(kind, request, outcome)
       return outcome
     }
     const io = { ...checkpoints(directory), identify: (key: string) => hosts.get(key)!.notebook,
       send: invoke('send'), lookup: invoke('lookup') }
     const statuses = []
-    for (const event of stream.events) {
-      if (event.source[1] === 'commented') statuses.push(yield* Effect.promise(() => run(route, catalog, event, io)))
+    for (const event of (yield* source.log).events) {
+      if (event.source[1] === route.when[1]) statuses.push(yield* Effect.promise(() => run(route, catalog, event, io)))
     }
     // A stopped host can recover a saved answer but refuse a current output read.
     // The packed Lab host reports this one condition as a defect, not a typed error.
-    const findings = yield* verifier.client().outputs.findings.pipe(Effect.catchDefect(error =>
+    const outputs = hosts.get(verifier)!.outputs
+    if (!('findings' in outputs)) throw new Error('Missing Checks output')
+    const findings = yield* outputs.findings.pipe(Effect.catchDefect(error =>
       error instanceof Error && error.message === 'Reopen the notebook before reading'
         ? Effect.succeed(undefined) : Effect.die(error)))
     return { statuses, findings,
-      flagged: (yield* read(pr, Feedback.name)).events.filter(event => event.source[1] === 'flagged').map(e => e.data) }
+      flagged: (yield* hosts.get(recipient)!.log).events.filter(event => event.source[1] === 'flagged').map(e => e.data) }
   })))
 }
