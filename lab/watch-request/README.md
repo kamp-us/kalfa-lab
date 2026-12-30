@@ -29,7 +29,7 @@ The [law](watch.laws.mjs) compares actual sends and listener entries separately 
 
 ## What happened
 
-The sandbox recorded 41 and the project listener recorded 42. Moving `with` to the other line swapped the two receivers. Changing the inner operation from `watch_reviews` to `watch_pushes` changed both calls without editing the wrapper. The broken sandbox gave `sandbox cannot provide changes.watch_reviews at trial > w`. Removing just that call let the normal watch run alone.
+The sandbox recorded 41 and the project listener recorded 42. Moving `with` to the other line swapped the two receivers. Changing the inner operation from `watch_reviews` to `watch_pushes` changed both calls without editing the wrapper. The broken sandbox now gives `Local listener @sandbox cannot provide changes.watch_reviews at trial > w`. Removing just that call let the normal watch run alone.
 
 Three agents worked in separate folders from the same promise. Only the builder had the reader. The verifier and fault author did not see the build or each other's work. [First submissions](https://github.com/kamp-us/kalfa-lab/tree/4793b170425c985f1d31229abd2cd9cb111a8b79/lab/watch-request) were frozen before the comparison. The builder's local check used the package's own build. The comparison and replay used the packed reader. No copying of product implementation.
 
@@ -43,6 +43,12 @@ Both caught a choice spreading to a sibling, a local listener serving the wrong 
 **Follow-up, not added to either score.** Could checking one sibling hide a bad match on a different sibling? All 18 tests accepted [that ninth mistake](challenge/siblings.mjs). The [new test](follow.test.mjs) keeps the request number and role fixed across three calls and removes one offered operation at a time. It reverses the order and repeats after success and refusal. The first draft of this test forgot to run the success case and failed on the original; no credit. With that fixed, it caught both partial checks and accepted both good builds. The production of these bad decisions was simulated. No actual wrong delivery was observed on the original.
 
 One fresh agent saw just the scripts and a description of the leaf's need. It predicted both choices and no fallback but marked inheritance as a guess. No human learnability test.
+
+## After review
+
+[Can spotted the other path](https://github.com/kamp-us/kalfa-lab/pull/59#issuecomment-8213799949). A local listener is checked during inspection. A project listener is checked when the job starts. In a scratch copy, we skipped the local offer check whenever another root call had already used the same provider and role. All 19 tests still passed. With the [local case](follow.test.mjs) added, only that test failed on the broken copy. It binds all three calls to the sandbox, drops each operation separately, reverses the order and checks delivery on the complete listener. This manual check is separate from the nine automated faults above. The original implementation was already checking each local use.
+
+[Two listeners can share the name `changes`](https://github.com/kamp-us/kalfa-lab/pull/59#issuecomment-8213849140). Errors now name the project or local listener. [A declaration after its use](https://github.com/kamp-us/kalfa-lab/pull/59#issuecomment-8213889674) now says `Start @changes before trial`. A missing name or a step that isn't a listener gets a different error. Both diagnostic tests failed on the earlier wording.
 
 ## Limits
 

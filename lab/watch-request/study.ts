@@ -56,9 +56,9 @@ function requestOf(start: Start, forwarded?: number): number {
   return Number(value.text)
 }
 
-function checkOffers(alias: string, offers: readonly string[] | undefined, call: Call) {
+function checkOffers(listener: string, offers: readonly string[] | undefined, call: Call) {
   if (!offers?.includes(call.operation))
-    throw new Error(`${alias} cannot provide ${call.role}.${call.operation} at ${call.path.join(' > ')}`)
+    throw new Error(`${listener} cannot provide ${call.role}.${call.operation} at ${call.path.join(' > ')}`)
 }
 
 export function inspect(source: string, room: Room): { uses: Use[], run(project: Project, host: Host): void } {
@@ -67,29 +67,38 @@ export function inspect(source: string, room: Room): { uses: Use[], run(project:
   const active = new Set<string>()
   const dispatches: { provider: string | null, call: Call }[] = []
 
-  function bind(start: Start, calls: Call[]) {
+  function bind(start: Start, calls: Call[], scope: ReturnType<typeof script>) {
     const bindings = new Map<string, string>()
     if (start.bindings?.length === 0) throw new Error('Empty binding list')
     for (const { field, value } of start.bindings ?? []) {
       const role = field.text
       if (bindings.has(role) || !calls.some(call => call.role === role))
         throw new Error(`Duplicate or unused binding: ${role}`)
-      bindings.set(role, value.text)
+      const alias = value.text
+      if (!locals.has(alias)) {
+        const target = scope.starts.get(alias)
+        if (!target) throw new Error(`No local listener named @${alias}`)
+        const entry = scope.imports.get(target.program.text)
+        if (!entry || typeof entry === 'string' || !('offers' in entry))
+          throw new Error(`@${alias} is not a listener`)
+        throw new Error(`Start @${alias} before ${start.alias!.text}`)
+      }
+      bindings.set(role, alias)
     }
     for (const call of calls) {
       const provider = bindings.get(call.role) ?? null
-      if (provider !== null) checkOffers(provider, locals.get(provider), call)
+      if (provider !== null) checkOffers(`Local listener @${provider}`, locals.get(provider), call)
       dispatches.push({ provider, call })
     }
   }
 
   // Expand a whole child before applying its caller's bindings, once per start.
   function expand(text: string, prefix: string[], forwarded?: number): Call[] {
-    const { imports, starts } = script(text, room, forwarded !== undefined)
+    const scope = script(text, room, forwarded !== undefined)
     const calls: Call[] = []
-    for (const [alias, start] of starts) {
+    for (const [alias, start] of scope.starts) {
       const name = start.program.text
-      const entry = imports.get(name)
+      const entry = scope.imports.get(name)
       if (entry === undefined) throw new Error(`Not imported: ${name}`)
       const path = [...prefix, alias]
       paths.push(path)
@@ -110,7 +119,7 @@ export function inspect(source: string, room: Room): { uses: Use[], run(project:
         child = entry.needs.map(({ role, operation }) => ({ role, operation, path, request }))
       }
       calls.push(...child)
-      if (forwarded === undefined) bind(start, child)
+      if (forwarded === undefined) bind(start, child, scope)
     }
     if (!calls.length) throw new Error('Expected a consumer start')
     return calls
@@ -121,7 +130,7 @@ export function inspect(source: string, room: Room): { uses: Use[], run(project:
     uses: dispatches.map(({ provider, call: { role, operation, path } }) => ({ role, operation, path, provider })),
     run(project, host) {
       for (const { provider, call } of dispatches) {
-        if (provider === null) checkOffers(call.role, project.get(call.role)?.offers, call)
+        if (provider === null) checkOffers(`Project listener @${call.role}`, project.get(call.role)?.offers, call)
       }
       const listeners = new Map<string, Listener>()
       for (const path of paths) host.start(path)

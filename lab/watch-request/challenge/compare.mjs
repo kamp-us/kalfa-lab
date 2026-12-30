@@ -23,7 +23,7 @@ if (suite) {
   console.log(JSON.stringify(results))
 } else {
   const suites = ['builder', 'blind', 'example', 'follow']
-  const expected = { builder: 8, blind: 8, example: 2, follow: 1 }
+  const expected = { builder: 8, blind: 8, example: 2, follow: 4 }
   console.log('version', ...suites, '(inspect/run calls)')
   for (const name of Object.keys(versions)) {
     const valid = name === 'original' || name === 'copy'
