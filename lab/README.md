@@ -2,11 +2,12 @@
 
 The [Save experiment](save/results.md) missed three faults. One reduced to two calls: save `milk` as `007`, then save `milk` as `7`. Both calls must create notes. A version that treated IDs as numbers returned the same note twice. [That example now runs in the ordinary package suite](../packages/program/test/consumer.test.ts). The research code stays here.
 
-Run `sh check` from the repo root before review. It runs both packages' tests, the Lab comparisons and the separate [Save replay test](save/replay.test.mjs) in order. It stops at the first failure. For a faster check while editing, run one part:
+Run `sh check` from the repo root before review. It runs the packages' tests, the Lab comparisons and the separate [Save replay test](save/replay.test.mjs) in order. It stops at the first failure. For a faster check while editing, run one part:
 
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does Program still work?
+sh packages/program/run --diagnostics  # Show real reports and replay attempted repairs
 sh packages/program/run --overnight  # Run lab/flow/overnight.fab, including three process exits
 sh packages/fabsh/run     # Can a fresh consumer read scripts and request cursor hints?
 sh lab/run                # Creation, Desk, Save, Search and the offline grader checks
@@ -16,6 +17,8 @@ sh lab/run eval           # Just the Save test grader, no model calls
 sh lab/run blind          # Check the Notes controls, no model calls
 sh lab/run find           # Just Find, Archive and the second reader
 ```
+
+For language work, pair a working script with a real mistake. Check the report against the file and the first repair against the receiving Program. In the [Overnight trial](flow/fom/diagnostics/README.md), the right-looking flag could reach the wrong notebook. Keep an agent's first explanation separate from the behavior of its edit. [Review rule](../AGENTS.md#treat-diagnostics-as-part-of-the-language).
 
 A green lab run means the expected controls worked, not that every search found every fault. `no difference` on a broken version is a miss. `inconclusive` means the runner couldn't tell. Missing evidence, a failed control or an unexpected difference on the real package makes the command fail. Today this covers Save, Find, Archive and reopening. Reader delivery is simulated, not an installed room.
 

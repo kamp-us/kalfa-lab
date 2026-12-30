@@ -1,6 +1,7 @@
 import { Schema } from 'effect'
 import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
-import { parse, type Path } from './parse.ts'
+import { parse, type Field, type Path } from './parse.ts'
+import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
 
 export type Slot = { id: string, alias?: string }
 type Reference = { source: string, field: string }
@@ -26,6 +27,18 @@ function fieldsOf(schema: Schema.Top) {
   return (schema as { fields?: Schema.Struct.Fields }).fields
 }
 
+function shapeFields(shape: Shape) {
+  return 'direct' in shape ? fieldsOf(shape.direct) : shape.mapped
+}
+
+function offersField(scope: Scope, field: string) {
+  for (const { shape } of scope.values()) {
+    const fields = shapeFields(shape)
+    if (fields && Object.hasOwn(fields, field)) return true
+  }
+  return false
+}
+
 function checkInput(value: Shape, expected: Schema.Top, target: Endpoint) {
   if ('direct' in value) {
     if (value.direct !== expected) throw new Error(`Wrong input schema for ${target.join(':')}`)
@@ -42,8 +55,8 @@ function checkInput(value: Shape, expected: Schema.Top, target: Endpoint) {
   }
 }
 
-export function compile(source: string, catalog: Catalog): Definition {
-  const { when, first, success, failure, tag } = parse(source)
+export function compile(source: string, catalog: Catalog, file?: SourceFile): Definition {
+  const { when, first, success, failure, tag, errorHandler } = parse(source)
   const [binding, event] = when
   if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
     throw new Error(`Missing event ${binding}#${event}`)
@@ -61,19 +74,72 @@ export function compile(source: string, catalog: Catalog): Definition {
     unused.add(value.slot)
   }
 
-  function path({ maps, call }: Path, current: Value, scope: Scope) {
+  // Only recommend a concrete read when the incoming refusal has the field
+  // the next call asks for, with the very same schema. Don't guess by type alone.
+  function refusalRead(route: Path, current: Value, field: string) {
+    if (route !== failure || route.maps.length !== 1 || !('direct' in current.shape)) return
+    const [target, op] = route.call.target
+    const input = catalog[target]?.operations?.[op]?.input
+    const supplied = fieldsOf(current.shape.direct)
+    const required = input && fieldsOf(input)
+    if (!supplied || !required || !Object.hasOwn(supplied, field) || !Object.hasOwn(required, field)) return
+    if (supplied[field] !== required[field]) return
+    const alias = current.slot.alias
+    return `${alias ? '$' + alias : ''}.${field}`
+  }
+
+  function refusalHint(current: Value) {
+    const direct = 'direct' in current.shape
+    if (current.slot.alias && unused.has(current.slot)) {
+      const source = direct ? 'the refusal' : 'the previous mapping'
+      return `Read a field from ${source} through $${current.slot.alias}.`
+    }
+    return direct
+      ? 'Use a field from the refusal or a name bound before the call.'
+      : 'Use a field from the previous mapping or a name already bound on this refusal path.'
+  }
+
+  function missingName(route: Path, current: Value, scope: Scope, alias: string, { name, field, offset }: Field) {
+    if (!file) return new Error(`Unknown name $${alias}`)
+    // Success has already been checked when compiling the refusal. Its bindings
+    // explain a failed lookup but never participate in resolving a read.
+    const declaration = route === failure
+      ? [...success.maps, success.call].find(step => step.binding?.alias === alias)?.binding
+      : undefined
+    // A typo in $commment.body shouldn't change which field the author reads.
+    const possibleTypo = !declaration && offersField(scope, field)
+    const candidate = possibleTypo ? undefined : refusalRead(route, current, name)
+    let hint = 'Check the spelling or bind the name before this read on the same path.'
+    if (candidate) hint = `Use ${candidate} from the refusal here.`
+    else if (declaration) hint = refusalHint(current)
+    const successValue = declaration && successScope.get(alias)
+    if (successValue && unused.has(successValue.slot)) {
+      hint += ` Remove only the unused $${alias} binding on the success path; keep the -> and the step that follows.`
+    }
+    const read = { alias, location: location(file, offset), hint }
+    return declaration ? new UnavailableValue({
+      ...read, declaration: location(file, declaration.offset), errorHandler: location(file, errorHandler),
+    }) : new UnknownName(read)
+  }
+
+  function path(route: Path, current: Value, scope: Scope) {
+    const { maps, call } = route
     const steps: Mapping[] = []
     for (const map of maps) {
-      bind(scope, map.alias, current)
+      bind(scope, map.binding?.alias, current)
       const fields: Record<string, Reference> = {}
       const mapped: Record<string, Schema.Constraint> = {}
-      for (const { name, alias, field } of map.fields) {
+      for (const read of map.fields) {
+        const { name, alias, field } = read
         if (Object.hasOwn(fields, name)) throw new Error(`Duplicate field ${name}`)
-        const from = alias ? scope.get(alias) : current
-        if (!from) throw new Error(`Unknown name $${alias}`)
-        if (alias) unused.delete(from.slot)
-        const shape = from.shape
-        const available = 'direct' in shape ? fieldsOf(shape.direct) : shape.mapped
+        let from = current
+        if (alias) {
+          const bound = scope.get(alias)
+          if (!bound) throw missingName(route, current, scope, alias, read)
+          unused.delete(bound.slot)
+          from = bound
+        }
+        const available = shapeFields(from.shape)
         if (!available || !Object.hasOwn(available, field)) {
           throw new Error(`Unknown field ${alias ? '$' + alias : ''}.${field}`)
         }
@@ -83,7 +149,7 @@ export function compile(source: string, catalog: Catalog): Definition {
       current = { slot: { id: id() }, shape: { mapped } }
       steps.push({ kind: 'map', fields, output: current.slot })
     }
-    bind(scope, call.alias, current)
+    bind(scope, call.binding?.alias, current)
     const declaration = operation(catalog, call.target)
     checkInput(current.shape, declaration.input, call.target)
     const reply = direct(declaration.success)
@@ -100,7 +166,8 @@ export function compile(source: string, catalog: Catalog): Definition {
   const start = path(first, input, scope)
   if (errorTag(start.error) !== tag) throw new Error(`Call must declare tagged error ${tag}`)
   // Both continuations inherit only names bound at the call, not each other's replies.
-  const then = path(success, start.reply, new Map(scope))
+  const successScope = new Map(scope)
+  const then = path(success, start.reply, successScope)
   const error = direct(start.error)
   const handler = path(failure, error, new Map(scope))
   if (then.error !== Schema.Never || handler.error !== Schema.Never) {

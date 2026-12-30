@@ -1,0 +1,15 @@
+from . use feedback, repair, checks
+
+feedback as pr
+repair as repair
+checks as verifier
+
+on @pr#commented (
+  $comment -> @repair:propose as $proposal
+           -> @verifier:verify
+
+  on NeedsDecision (
+    -> { commentId: $comment.id, reason: $proposal.patch }
+    -> @pr:flag
+  )
+)

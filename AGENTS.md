@@ -18,6 +18,12 @@ Treat the product as prior work, not a dependency of the design. If borrowing an
 
 On the review card, say what we borrowed, what we removed, what still works in the Lab alone and what the remaining gap means for the author. A product adapter working does not show that the Lab API can do the job.
 
+## Treat diagnostics as part of the language
+
+For each language feature, show a real mistake beside a working example. What can a person or an agent conclude from the failure alone? Reuse `@kalfa/diagnostics` for structured reports. Keep the language's reason and source evidence, not a second report format. Check the code, roles and locations against the script, not against the wording or the compiler's own expected output. Move the offending expression and check again. Verify no work started on a rejected script.
+
+When claiming a diagnostic helps someone repair a script, give a fresh reader the broken script and actual report without the answer. Keep their first attempt, including failures. Compare against the prior message on the same task. Check the explanation separately from what the repaired script delivers on success and refusal. Record the limits of the trial. A compiling edit alone isn't a repair. [Overnight example](lab/flow/fom/diagnostics/README.md).
+
 ## Keep demos with their experiments
 
 Put a reusable demo in the experiment's `demo/` directory, for example `lab/diagnostics/locations/demo/`. Commit its source, build instructions and checks on the experiment PR. Link it from the experiment README. Keep dependencies and temporary builds disposable, not the demo a reviewer opens. Generate the local page inside `demo/`, ignore generated bundles and check it from a clean checkout. Share a link to the local page and a command to rebuild it. State what actually runs and what the example supplies. When a view flattens or hides information, let the reviewer inspect the underlying record too.

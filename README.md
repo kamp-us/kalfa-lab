@@ -24,6 +24,8 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program,
 
 ## Program meets fabsh
 
+[Can an agent fix the right `$proposal`?](lab/flow/fom/diagnostics/README.md) `sh packages/program/run --diagnostics` prints real file-checker reports and replays first attempts against the receiving Programs.
+
 [Which comment needs a decision?](lab/flow/fom/README.md) `sh packages/program/run --fom` runs a second Overnight file. The script combines the original comment ID with Repair's refusal reason. Stop before and after saving the flag request and check which fields reach Feedback.
 
 [Can a wrapper leave out the listener?](lab/watch-request/README.md) Send one watch to a sandbox and leave another to the project. `sh packages/fabsh/run --watch-request` runs the two scripts with local callbacks and challenges the tests. This uses the packed reader, not an installed service.

@@ -1,10 +1,11 @@
 import { read } from '@kalfa/fabsh'
 import type { Endpoint } from '../flow.ts'
 
-type Field = { name: string, alias?: string, field: string }
+export type Field = { name: string, alias?: string, field: string, offset: number }
+type Binding = { alias: string, offset: number }
 export type Path = {
-  maps: { alias?: string, fields: Field[] }[]
-  call: { alias?: string, target: Endpoint }
+  maps: { binding?: Binding, fields: Field[] }[]
+  call: { binding?: Binding, target: Endpoint }
 }
 
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/
@@ -37,11 +38,11 @@ export function parse(source: string) {
     for (;;) {
       const key = name()
       want(':')
-      const raw = take().raw
+      const { raw, range } = take()
       const parts = raw.split('.')
       if (parts.length !== 2 || !identifier.test(parts[1]!)) throw new Error(`Invalid field read ${raw}`)
       const alias = parts[0] ? name(parts[0], '$') : undefined
-      result.push({ name: key, alias, field: parts[1]! })
+      result.push({ name: key, alias, field: parts[1]!, offset: range.start })
       if (peek() !== ',') break
       take()
     }
@@ -51,19 +52,20 @@ export function parse(source: string) {
   function path(allowMaps: boolean): Path {
     const maps: Path['maps'] = []
     for (;;) {
-      const alias = peek()?.startsWith('$') ? name(take().raw, '$') : undefined
+      const token = peek()?.startsWith('$') ? take() : undefined
+      const binding = token && { alias: name(token.raw, '$'), offset: token.range.start }
       want('->')
       if (allowMaps && peek() === '{') {
-        maps.push({ alias, fields: fields() })
+        maps.push({ binding, fields: fields() })
         continue
       }
-      const binding = take()
+      const target = take()
       const colon = want(':')
       const op = take()
-      if (binding.range.end !== colon.range.start || colon.range.end !== op.range.start) {
+      if (target.range.end !== colon.range.start || colon.range.end !== op.range.start) {
         throw new Error('Expected @binding:operation without spaces')
       }
-      return { maps, call: { alias, target: [name(binding.raw, '@'), name(op.raw)] } }
+      return { maps, call: { binding, target: [name(target.raw, '@'), name(op.raw)] } }
     }
   }
 
@@ -74,7 +76,7 @@ export function parse(source: string) {
   want('(')
   const first = path(true)
   const success = path(true)
-  want('on')
+  const errorHandler = want('on').range.start
   const tag = name()
   const grouped = peek() === '('
   if (grouped) take()
@@ -82,5 +84,5 @@ export function parse(source: string) {
   if (grouped) want(')')
   want(')')
   if (peek() !== undefined) throw new Error(`Unexpected ${peek()} after handler`)
-  return { when, first, success, tag, failure }
+  return { when, first, success, tag, failure, errorHandler }
 }

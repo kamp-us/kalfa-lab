@@ -7,6 +7,7 @@ import { isDeepStrictEqual as equal } from 'node:util'
 import { Effect } from 'effect'
 import { comment, patch } from '../replay.mjs'
 import { start } from './overnight.ts'
+import { UnavailableValue, UnknownName } from './name-error.ts'
 
 function job(t, edit = 'original') {
   const dir = mkdtempSync(join(import.meta.dirname, 'job-'))
@@ -102,6 +103,12 @@ test('the same named proposal is available on success but not on refusal', async
   await start(join(parent, 'valid'), comment, services, script)
   assert.deepEqual(seen, [{ comment, patch }])
   const invalid = script.replace('reason: .reason', 'reason: $proposal.patch')
-  assert.throws(() => start(path, comment, services, invalid), /Unknown name \$proposal/)
+  assert.throws(() => start(path, comment, services, invalid), error =>
+    error instanceof UnavailableValue && error.alias === 'proposal')
   assert.equal(existsSync(path), false)
+  const absent = invalid.replace('$proposal -> { patch: $proposal.patch, comment: .comment } ', '')
+  assert.throws(() => start(path, comment, services, absent), error =>
+    error instanceof UnknownName && error.alias === 'proposal')
+  assert.equal(existsSync(path), false)
+  assert.deepEqual(seen, [{ comment, patch }])
 })
