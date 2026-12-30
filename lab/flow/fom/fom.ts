@@ -1,0 +1,82 @@
+import { Schema } from 'effect'
+import { errorTag, type IO as FlowIO, type Occurrence, type Request } from '../flow.ts'
+import type { Call, Chain, Definition } from './compile.ts'
+
+export { compile } from './compile.ts'
+export type { Call, Chain, Definition, Handler, Slot, Step } from './compile.ts'
+export type { Catalog, Endpoint, Occurrence, Outcome, Request } from '../flow.ts'
+export type IO = FlowIO & { mapped(value: unknown): void }
+
+type Values = Record<string, unknown>
+type Invocation = { site: string, request: Request, values: Values }
+type SavedCall = Invocation & { kind: 'waiting' | 'retry' }
+type Checkpoint = SavedCall | { kind: 'done' }
+
+function restore(site: Call, request: Request): Request {
+  // A direct error loses its prototype at the JSON boundary.
+  if (!errorTag(site.inputSchema)) return request
+  return { ...request, input: Schema.decodeUnknownSync(site.inputSchema)(request.input) }
+}
+
+async function invoke(io: IO, id: string, state: Invocation, mode: 'fresh' | SavedCall['kind']) {
+  const { request } = state
+  if (mode !== 'fresh') {
+    if (io.identify(request.target[0]) !== request.notebook) return { kind: 'unknown' } as const
+    if (mode === 'waiting') return io.lookup(request)
+  }
+  // Consume any resend permission before sending. Silence is lookup-only.
+  io.save(id, { ...state, kind: 'waiting' })
+  const answer = await io.send(request)
+  if (answer.kind === 'notAccepted') io.save(id, { ...state, kind: 'retry' })
+  return answer
+}
+
+export async function run(definition: Definition, occurrence: Occurrence, io: IO): Promise<'done' | 'pending'> {
+  const { id, source, data } = occurrence
+  if (source[0] !== definition.when[0] || source[1] !== definition.when[1]) return 'done'
+  const saved = io.load(id) as Checkpoint | undefined
+  if (saved?.kind === 'done') return 'done'
+  const values = saved?.values ?? { [definition.input.id]: data }
+
+  async function execute(chain: Chain, current: unknown, resume?: SavedCall): Promise<'done' | 'pending'> {
+    for (const step of chain.steps) {
+      if (resume && (step.kind !== 'call' || step.id !== resume.site)) continue
+      if (step.kind === 'map') {
+        current = Object.fromEntries(Object.entries(step.fields).map(([key, read]) => {
+          const record = values[read.source] as Record<string, unknown>
+          return [key, record[read.field]]
+        }))
+        io.mapped(current)
+        values[step.output.id] = current
+        continue
+      }
+      const { binding, operation } = step.operation
+      const request: Request = resume ? restore(step, resume.request) : {
+        target: [binding, operation], notebook: io.identify(binding),
+        id: JSON.stringify([id, step.id]), input: current,
+      }
+      const answer = await invoke(io, id, { site: step.id, request, values }, resume?.kind ?? 'fresh')
+      resume = undefined
+      if (answer.kind === 'unknown' || answer.kind === 'notAccepted') return 'pending'
+      if (answer.kind === 'failure') {
+        const tag = (answer.error as { _tag: string })._tag
+        const handler = chain.handlers.find(({ source }) => source.tag === tag && source.sources.includes(step.id))
+        if (!handler) throw new Error(`Unhandled ${tag} at ${step.id}`)
+        values[handler.input.id] = answer.error
+        return execute(handler.chain, answer.error)
+      }
+      current = answer.value
+      values[step.success.id] = current
+    }
+    if (resume) throw new Error(`Missing saved call ${resume.site}`)
+    io.save(id, { kind: 'done' })
+    return 'done'
+  }
+
+  if (saved) {
+    const handler = definition.chain.handlers.find(({ chain }) =>
+      chain.steps.some(step => step.kind === 'call' && step.id === saved.site))
+    return execute(handler?.chain ?? definition.chain, saved.request.input, saved)
+  }
+  return execute(definition.chain, data)
+}

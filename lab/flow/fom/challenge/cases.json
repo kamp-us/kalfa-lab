@@ -1,0 +1,13 @@
+{
+  "original": "Unmodified compiler and runner.",
+  "copy": "Valid alternative: store and restore checkpoints through a separate journal envelope.",
+  "scope": "Check a refusal projection with the first call's success fields also in scope.",
+  "first": "Bind handler reads of the event to the first field with the selected schema.",
+  "wire": "On a fresh refusal deliver the raw error despite mapping and recording a projected request.",
+  "stale": "Reuse the latest event for the same endpoint when reconstructing an interrupted occurrence.",
+  "replay": "Re-evaluate refusal projections after finding a successful saved terminal call.",
+  "rebind": "Resolve the transport notebook again instead of enforcing the saved pin.",
+  "silence": "Blindly resend after an unknown lookup.",
+  "retry": "Change the request ID on a retry following send-side notAccepted.",
+  "late": "Defer saving a mapped request until after the send returns."
+}
