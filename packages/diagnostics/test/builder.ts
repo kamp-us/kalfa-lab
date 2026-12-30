@@ -16,10 +16,10 @@ const read: Effect.Effect<readonly D.Reported[]> = T.reported.pipe(Effect.provid
 const service = S.Diagnostics.of({ report: (_: D.Reported) => Effect.void })
 const cause: typeof H.Cause.Type = Redacted.make(new Error())
 type Contracts = [
-  Check<Equal<typeof declared, D.Declared>>,
+  Check<Equal<typeof declared, D.Declared<undefined>>>,
   Check<Equal<typeof declared.code, D.Code>>,
   Check<Equal<keyof D.Reported, "code" | keyof S.Fields>>,
-  Check<Equal<typeof carried, D.Carried>>,
+  Check<Equal<typeof carried, D.Carried<undefined>>>,
   Check<Equal<typeof carried.fields.severity, "error">>,
   Check<Equal<typeof found, Option.Option<D.Carried>>>,
   Check<Equal<S.Fields["severity"], "error" | "warning">>,

@@ -7,7 +7,7 @@ import * as H from '@kalfa/diagnostics/Hidden'
 const declared = D.make('fabsh/unknown-name', { explain: 'Check the source.' })
 const details = { message: 'Unknown name $proposal', hint: 'Use .reason',
   location: { _tag: 'repo', path: 'overnight.fab', line: 11 } } as const
-const fields: S.Fields = { ...details, severity: 'warning' }
+const fields = { ...details, severity: 'warning' } satisfies S.Fields
 S.report(declared, { ...fields, location: { _tag: 'home', path: '$CACHE/file', line: 1, column: 2 } })
 S.report(declared, { ...fields, location: { _tag: 'environment', name: 'HOME' } })
 S.report(declared, { ...fields, location: { _tag: 'flag', name: '-x' } })
