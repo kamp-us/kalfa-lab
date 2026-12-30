@@ -1,5 +1,5 @@
 // Single-writer test adapter. The Lab package has no public event stream or recipient ID yet.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { read } from '@kalfa/fabsh'
 import { fileJournal } from '@kampus/tea/node'
@@ -147,8 +147,14 @@ function guardScript(directory: string, scriptKey: string) {
   if (existsSync(marker)) {
     if (readFileSync(marker, 'utf8') !== scriptKey) throw new Error('Overnight script changed. Restore the original file and path or use a fresh job directory.')
   } else {
-    if (readdirSync(directory).length) throw new Error('This directory has no saved script. Use a fresh job directory.')
-    writeFileSync(marker, scriptKey, { flag: 'wx' })
+    const entries = readdirSync(directory, { withFileTypes: true })
+    if (entries.some(entry => entry.name !== '.script.next' || !entry.isFile())) {
+      throw new Error('This directory has no saved script. Use a fresh job directory.')
+    }
+    const pending = marker + '.next'
+    if (entries.length) unlinkSync(pending)
+    writeFileSync(pending, scriptKey, { flag: 'wx' })
+    renameSync(pending, marker)
   }
 }
 
@@ -158,8 +164,8 @@ export function start(directory: string, item: Comment | undefined, services: Se
   return startScript(directory, item, services, { tree, path: '/overnight.fab', from: '/' }, wrap)
 }
 
-export function startScript(directory: string, item: Comment | undefined, services: Services, script: Script,
-  wrap: Wrap = (_, store) => store) {
+export function startScript(directory: string, item: Comment | undefined, observer: Pick<Services, 'observe'>,
+  script: Script, wrap: Wrap = (_, store) => store) {
   const { starts, catalog, route, sourceAlias, verifier, recipient, scriptKey } = plan(script)
   guardScript(directory, scriptKey)
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -180,7 +186,7 @@ export function startScript(directory: string, item: Comment | undefined, servic
       const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
         result.failure instanceof NeedsDecision ? { kind: 'failure', error: result.failure } :
         kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
-      services.observe(kind, request, outcome)
+      observer.observe(kind, request, outcome)
       return outcome
     }
     const io = { ...checkpoints(directory), identify: (key: string) => hosts.get(key)!.notebook,

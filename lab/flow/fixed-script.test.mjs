@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import test from 'node:test'
 import { Effect } from 'effect'
@@ -9,7 +10,12 @@ const source = `from . use feedback, repair, checks
 feedback as pr
 repair as fix
 checks as check
-on @pr#commented ( -> @fix:propose -> @check:verify on NeedsDecision -> @pr:flag )`
+checks as backup
+on @pr#commented (
+  -> @fix:propose
+  -> @check:verify
+  on NeedsDecision -> @pr:flag
+)`
 const first = { id: 'one', revision: 'a', body: 'review', url: 'pr' }
 const next = { ...first, id: 'two', revision: 'b' }
 
@@ -28,18 +34,19 @@ function job(t) {
     }
     const room = { ...localPrograms(services), 'x.fab': text, 'y.fab': text }
     const tree = { '/work': room, '/other': room }
-    return startScript(dir, item, services, { tree, path, from }, (alias, journal) => {
+    return startScript(dir, item, { observe: services.observe }, { tree, path, from }, (alias, journal) => {
       calls.push(alias)
+      assert.ok(readFileSync(join(dir, '.script')).length > 0)
       return journal
     })
   }
   function refuse(item, change) {
     calls.length = 0
     assert.throws(() => unexpected = open(item, change), error => Error.isError(error) &&
-      Object.getPrototypeOf(error) === Error.prototype && (!change || error.message.includes('script changed')))
+      Object.getPrototypeOf(error) === Error.prototype && (!change || /script changed/i.test(error.message)))
     assert.deepEqual(calls, [])
   }
-  return { dir, open, refuse }
+  return { dir, open, refuse, calls }
 }
 
 test('even a comment-only edit stops a new item before opening any notebook', async t => {
@@ -47,6 +54,15 @@ test('even a comment-only edit stops a new item before opening any notebook', as
   const saved = await open(first)
   refuse(next, { text: `// edited\n${source}` })
   assert.deepEqual(await open(undefined, { from: '/other' }), saved)
+  assert.deepEqual((await open(next)).statuses, ['done', 'done'])
+})
+
+test('changing only a comment or a target inside the handler cannot admit a new item', async t => {
+  const { open, refuse } = job(t)
+  const saved = await open(first)
+  refuse(next, { text: source.replace('  -> @check', '  // edited\n  -> @check') })
+  refuse(next, { text: source.replace('@check:verify', '@backup:verify') })
+  assert.deepEqual(await open(), saved)
   assert.deepEqual((await open(next)).statuses, ['done', 'done'])
 })
 
@@ -63,4 +79,61 @@ test('a nonempty unmarked job cannot be claimed by a script', t => {
   writeFileSync(join(dir, 'old'), 'existing data')
   refuse(first)
   assert.deepEqual(readdirSync(dir), ['old'])
+  writeFileSync(join(dir, '.script.next'), 'partial')
+  refuse(first)
+  assert.deepEqual(readdirSync(dir).sort(), ['.script.next', 'old'])
 })
+
+test('a pending file never replaces an existing mismatched marker', t => {
+  const { dir, refuse } = job(t)
+  const marker = join(dir, '.script')
+  writeFileSync(marker, '')
+  writeFileSync(join(dir, '.script.next'), JSON.stringify(['/work/x.fab', source]))
+  refuse(first, { text: source })
+  assert.equal(readFileSync(marker, 'utf8'), '')
+})
+
+test('only a regular file can be an interrupted script write', t => {
+  const { dir, refuse } = job(t)
+  const pending = join(dir, '.script.next')
+  mkdirSync(pending)
+  refuse(first)
+  rmSync(pending, { recursive: true })
+  symlinkSync('missing', pending)
+  refuse(first)
+  assert.deepEqual(readdirSync(dir), ['.script.next'])
+})
+
+for (const [cut, bytes] of [['after creation', 0], ['mid-write', 10], ['before rename', undefined]]) {
+  test(`first open interrupted ${cut} can retry the original item`, async t => {
+    const { dir, open, calls } = job(t)
+    const failure = new Error('interrupted script save')
+    const pending = join(dir, '.script.next')
+    let unexpected
+    if (bytes === undefined) {
+      t.mock.method(fs, 'renameSync', () => { throw failure })
+    } else {
+      const write = fs.writeFileSync
+      t.mock.method(fs, 'writeFileSync', (file, data, options) => {
+        write(file, data.slice(0, bytes), options)
+        throw failure
+      })
+    }
+    syncBuiltinESMExports()
+    try {
+      assert.throws(() => unexpected = open(first), error => error === failure)
+    } finally {
+      t.mock.restoreAll()
+      syncBuiltinESMExports()
+      await unexpected
+    }
+    assert.deepEqual(calls, [])
+    assert.deepEqual(readdirSync(dir), ['.script.next'])
+    const length = readFileSync(pending).length
+    if (bytes === undefined) assert.ok(length > 0)
+    else assert.equal(length, bytes)
+    const saved = await open(first)
+    assert.deepEqual(saved.statuses, ['done'])
+    assert.deepEqual(await open(), saved)
+  })
+}
