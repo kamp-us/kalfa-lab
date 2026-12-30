@@ -84,10 +84,13 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
       ? [...success.maps, success.call].find(step => step.binding?.alias === alias)?.binding
       : undefined
     const candidate = refusalRead(route, current, name)
-    const fallback = declaration
-      ? 'Use a field from the refusal or a name bound before the call.'
-      : 'Check the spelling or bind the name before this read on the same path.'
-    let hint = candidate ? `Use ${candidate} from the refusal here.` : fallback
+    let hint = 'Check the spelling or bind the name before this read on the same path.'
+    if (candidate) hint = `Use ${candidate} from the refusal here.`
+    else if (declaration) {
+      hint = 'mapped' in current.shape
+        ? 'Use a field from the previous mapping or a name already bound on this refusal path.'
+        : 'Use a field from the refusal or a name bound before the call.'
+    }
     const successValue = declaration && successScope.get(alias)
     if (successValue && unused.has(successValue.slot)) {
       hint += ` Remove only the unused $${alias} binding on the success path; keep the -> and the step that follows.`

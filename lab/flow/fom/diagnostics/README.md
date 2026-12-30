@@ -60,6 +60,12 @@ The full reports included the replacement. This trial cannot tell us whether the
 
 The checker consults the actual success binding after checking that path. The original mapping reads `$proposal.patch`, so removing that name would be wrong. Both the [builder](unused-builder.test.mjs) and [independent verifier](unused-blind.test.mjs) caught the earlier omission, a version that recommended removal unconditionally and one that limited the advice to direct calls. Both accepted the revised checker and an equivalent scope copy.
 
+## Which value does a bare field read?
+
+[Can also asked about later mappings](https://github.com/kamp-us/kalfa-lab/pull/63#issuecomment-8237314987). After `-> { why: .reason }`, the next mapping reads `.why`. Recommending a field from the original refusal there led to `Unknown field .reason`. The checker now points to the previous mapping or an already bound name. If the first mapping named the refusal `$decision`, `$decision.reason` can still work.
+
+The first test drafts assumed every first mapping could get a specific suggestion, even with later mappings. That would use the final call's input to guess what an intermediate mapping needs. We kept the existing single-mapping restriction. The [regressions](later.test.mjs) distinguish the first, second and third mappings, and run the repairs against both receivers.
+
 ## What counted as a repair
 
 For each accepted edit, independently check the calls in order: Feedback gets `c17` and its refusal reason, Checks gets the original comment `c42` with its patch, then Feedback gets `c81` and a different reason. Reopen twice after each input. Check that no more work ran, the findings and events agree, and the same Feedback notebook received the original comment and its flag. The Lab uses local Programs and controlled responses, not a live review service.

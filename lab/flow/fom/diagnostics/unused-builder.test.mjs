@@ -34,5 +34,5 @@ test('keep both success maps and the named refusal, dropping only the unused sec
 test('multiple refusal maps still get no guessed replacement read', () => {
   const source = direct.replace('-> { commentId:', '-> { reason: .reason } -> { commentId:')
   assert.equal(check(source).report.hint,
-    'Use a field from the refusal or a name bound before the call.' + removal('$proposal'))
+    'Use a field from the previous mapping or a name already bound on this refusal path.' + removal('$proposal'))
 })
