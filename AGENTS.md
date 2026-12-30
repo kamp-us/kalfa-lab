@@ -18,6 +18,10 @@ Treat the product as prior work, not a dependency of the design. If borrowing an
 
 On the review card, say what we borrowed, what we removed, what still works in the Lab alone and what the remaining gap means for the author. A product adapter working does not show that the Lab API can do the job.
 
+## Keep demos with their experiments
+
+Put a reusable demo in the experiment's `demo/` directory, for example `lab/diagnostics/locations/demo/`. Commit its source, build instructions and checks on the experiment PR. Link it from the experiment README. Keep dependencies and temporary builds disposable, not the demo a reviewer opens. Generate the local page inside `demo/`, ignore generated bundles and check it from a clean checkout. Share a link to the local page and a command to rebuild it. State what actually runs and what the example supplies. When a view flattens or hides information, let the reviewer inspect the underlying record too.
+
 ## Challenge each Program change
 
 Use the [lab loop](lab/README.md) on each behavior change. Start with one real promise and the closest earlier failure. State what would beat the current test or disprove the proposed idea. Keep a valid alternative alongside the broken version. Compare at the same budget. Run `sh check` from the repo root. It includes the separate Save replay test that caught [misplaced recordings](lab/retros/first-six.md). Say which behavior the harness actually covers. An uncovered behavior is a gap, not a pass.

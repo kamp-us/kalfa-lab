@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Overnight · Kalfa Diagnostics</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        background: #101314;
+        color: #eef1e8;
+        font: 16px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+        margin: 0;
+        color-scheme: dark;
+      }
+
+      main {
+        max-width: 1280px;
+        margin: auto;
+        padding: clamp(16px, 4vw, 56px);
+      }
+
+      h1 {
+        font-size: clamp(26px, 3vw, 39px);
+        letter-spacing: -0.045em;
+        margin: 14px 0 6px;
+        line-height: 1.2;
+      }
+
+      p {
+        margin: 0 0 20px;
+        color: #bac1be;
+      }
+
+      header, .bar, nav, footer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      header, .bar, footer {
+        justify-content: space-between;
+      }
+
+      header, footer, .bar, .tag, code, pre, #summary, .row {
+        font-family: ui-monospace, Menlo, monospace;
+      }
+
+      header, footer {
+        color: #99aaa6;
+        font-size: 12px;
+      }
+
+      header strong {
+        color: #a1e2c2;
+      }
+
+      footer {
+        margin-top: 16px;
+      }
+
+      nav {
+        margin: 25px 0 16px;
+      }
+
+      button {
+        color: #c6cecb;
+        background: none;
+        cursor: pointer;
+        font: inherit;
+        font-size: 14px;
+        border: 1px solid #363d3e;
+        border-radius: 9px;
+        padding: 8px 12px;
+        text-align: left;
+      }
+
+      button:hover {
+        background: #262e2c;
+        color: white;
+      }
+
+      button[aria-pressed="true"] {
+        background: #cbf5da;
+        color: #123822;
+        border-color: transparent;
+      }
+
+      button:focus-visible {
+        outline: 2px solid #aff0cc;
+        outline-offset: 2px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        gap: 16px;
+      }
+
+      .stack {
+        display: flex;
+        flex-direction: column;
+        background: #171c1e;
+        min-width: 0;
+        border: 1px solid #303839;
+        border-radius: 14px;
+        overflow: hidden;
+      }
+
+      .bar {
+        min-height: 59px;
+        padding: 11px 18px;
+        border-bottom: 1px solid #303839;
+        font-size: 13px;
+        color: #c9d0ce;
+      }
+
+      .bar span:last-child {
+        color: #98a7a4;
+      }
+
+      .bar button {
+        font-size: 12px;
+        padding: 5px 10px;
+      }
+
+      #source {
+        flex: 1;
+        font: 13px/2.05 ui-monospace, Menlo, monospace;
+        overflow: auto;
+        padding: 18px 0;
+        min-height: 360px;
+      }
+
+      .row {
+        width: 100%;
+        display: flex;
+        gap: 16px;
+        padding: 2px 18px 2px 4px;
+        font-size: inherit;
+        line-height: inherit;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: #cbd4d0;
+        border: none;
+        border-radius: 0;
+        border-left: 3px solid transparent;
+        min-height: 30px;
+      }
+
+      .row code {
+        font-size: inherit;
+        min-width: 0;
+      }
+
+      .ln {
+        color: #7e8c8a;
+        flex: 0 0 34px;
+        text-align: right;
+        user-select: none;
+      }
+
+      .row.related {
+        background: #1e3232;
+        color: #b0e9de;
+      }
+
+      .row.primary {
+        background: #3a2627;
+        color: #ffb3a8;
+      }
+
+      .row.selected {
+        border-color: currentColor;
+        box-shadow: inset 0 0 0 1px currentColor;
+      }
+
+      .row.selected .ln, .row:hover .ln {
+        color: inherit;
+      }
+
+      .row:focus-visible {
+        outline-offset: -2px;
+      }
+
+      #status {
+        padding: 0 18px 16px;
+        font-size: 13px;
+        color: #a2b4b0;
+      }
+
+      #summary {
+        color: #a5e1c0;
+        font-size: 12px;
+      }
+
+      .panel {
+        flex: 1;
+        padding: 20px;
+      }
+
+      .tag {
+        color: #ff9588;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+
+      h2 {
+        font: 600 20px/1.35 ui-monospace, Menlo, monospace;
+        letter-spacing: -0.04em;
+        margin: 9px 0 14px;
+      }
+
+      .link {
+        width: 100%;
+        display: block;
+        margin: 8px 0;
+        padding: 10px 13px;
+        line-height: 1.45;
+      }
+
+      .link span {
+        display: block;
+        color: #9bd5c9;
+        font: 12px/1.7 ui-monospace, Menlo, monospace;
+      }
+
+      .link.first span {
+        color: #ffab9d;
+      }
+
+      .link.active {
+        border-color: #86a8a0;
+        background: #203031;
+      }
+
+      .link.first.active {
+        background: #332524;
+        border-color: #c78378;
+      }
+
+      .hint {
+        margin: 19px 0 0;
+        font-size: 15px;
+        color: #ebefda;
+      }
+
+      .hint b {
+        color: #dfc278;
+      }
+
+      #tools {
+        border-top: 1px solid #303839;
+        padding: 13px 18px;
+        color: #cdd6d1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 14px;
+      }
+
+      #tools[hidden] {
+        display: none;
+      }
+
+      pre {
+        margin: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        line-height: 1.55;
+        font-size: 12px;
+        color: #b6e1d6;
+        max-height: 475px;
+        overflow: auto;
+      }
+
+      @media (max-width: 920px) {
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        #source {
+          min-height: auto;
+        }
+
+        .row {
+          gap: 9px;
+          padding-right: 8px;
+        }
+
+        main {
+          padding: 18px;
+        }
+
+        nav {
+          gap: 6px;
+        }
+
+        nav button {
+          font-size: 13px;
+          padding: 7px;
+        }
+
+        .panel {
+          padding: 16px;
+        }
+      }
+
+      @media (max-width: 500px) {
+        #source {
+          font-size: 12px;
+        }
+
+        .ln {
+          flex-basis: 22px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>◆ KALFA LAB &nbsp;/&nbsp; DIAGNOSTICS</strong>
+        <span>local packed demo</span>
+      </header>
+      <h1 id="title">Overnight</h1>
+      <p id="why">Loading the packed Diagnostics package…</p>
+      <nav id="cases" aria-label="Choose a failure">
+        <button>Repair refused</button>
+        <button>Never declared</button>
+        <button>Missing handler</button>
+      </nav>
+      <div class="grid">
+        <section class="stack">
+          <div class="bar">
+            <span>overnight.fab</span>
+            <span>Example script</span>
+          </div>
+          <div id="source"></div>
+          <div id="status">Select a location in the report to find its line.</div>
+        </section>
+        <section class="stack">
+          <div class="bar">
+            <span id="summary" aria-live="polite"></span>
+            <div>
+              <button id="human">Human</button>
+              <button id="json">Raw JSON</button>
+            </div>
+          </div>
+          <div class="panel" id="output"></div>
+          <div id="tools">
+            <span id="explain"></span>
+            <button id="change"></button>
+          </div>
+        </section>
+      </div>
+      <footer>
+        <span>Real package + test collector · caller-supplied errors, not a running fabsh compiler</span>
+      </footer>
+    </main>
+    <script>/*DEMO*/</script>
+  </body>
+</html>

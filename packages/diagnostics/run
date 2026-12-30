@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 case "$#:${1:-}" in
-  0:|1:--challenge|1:--locations) ;;
-  *) echo 'usage: sh packages/diagnostics/run [--challenge | --locations]' >&2; exit 2 ;;
+  0:|1:--challenge|1:--locations|1:--demo) ;;
+  *) echo 'usage: sh packages/diagnostics/run [--challenge | --locations | --demo]' >&2; exit 2 ;;
 esac
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
@@ -31,13 +31,23 @@ cat > package.json <<'EOF'
 }
 EOF
 pnpm install --offline --no-frozen-lockfile --ignore-scripts --silent
-cp "$here/test/"*.ts "$here/test/"*.test.mjs .
+lab="$here/../../lab/diagnostics"
+demo="$lab/locations/demo"
+cp "$here/test/"*.ts "$here/test/"*.mjs "$demo/examples.mjs" "$demo/examples.test.mjs" .
 pnpm exec tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
   --target es2024 --module nodenext --types node ./*.ts
 node --test ./*.test.mjs
 
-lab="$here/../../lab/diagnostics"
 case "${1:-}" in
+  --demo)
+    mkdir "$work/tools"
+    cp "$demo/build.mjs" "$demo/package.json" "$demo/pnpm-lock.yaml" "$work/tools/"
+    (cd "$work/tools" && pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --silent)
+    cp "$demo/page.html" "$demo/preview.mjs" .
+    node "$work/tools/build.mjs"
+    mv index.html "$demo/index.html"
+    printf 'Open %s/index.html\n' "$(cd "$demo" && pwd -P)"
+    ;;
   --challenge) node "$lab/challenge.mjs"; node "$lab/locations/compare.mjs" ;;
   --locations) node "$lab/locations/compare.mjs" ;;
 esac

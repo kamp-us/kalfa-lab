@@ -1,6 +1,8 @@
 # Report a typed error without the product
 
-[Overnight](test/overnight.test.mjs) gives the command two errors with the same message and location. The author declares a code for each one. The command can report either without importing the error classes:
+[Try the local demo](../../lab/diagnostics/locations/demo/README.md) with `sh packages/diagnostics/run --demo`. The page runs the installed package without a server.
+
+[Overnight](test/overnight.mjs) gives the command two errors with the same message and location. The author declares a code for each one. The command can report either without importing the error classes:
 
 ```ts
 import * as Diagnostic from '@kalfa/diagnostics/Diagnostic'

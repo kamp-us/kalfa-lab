@@ -8,10 +8,16 @@ export const handle = (failure: unknown) => Option.match(Diagnostic.fromError(fa
   onSome: ({ declared, fields }) => Diagnostics.report(declared, fields),
 })
 
-// Return display rows as data. A terminal would escape these before printing.
-export function relatedRows(report: Diagnostic.Reported) {
+export function relatedEntries(report: Diagnostic.Reported) {
   return Object.entries(report.relatedLocations ?? {}).flatMap(([role, value]) => {
     const entries = 'location' in value ? [value] : value
-    return entries.map(({ location, message }) => ({ role, at: Diagnostic.formatLocation(location), message }))
+    return entries.map(entry => ({ role, ...entry }))
   })
+}
+
+// Return display rows as data. A terminal would escape these before printing.
+export function relatedRows(report: Diagnostic.Reported) {
+  return relatedEntries(report).map(({ role, location, message }) => ({
+    role, at: Diagnostic.formatLocation(location), message,
+  }))
 }

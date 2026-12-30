@@ -1,8 +1,10 @@
 # What did the command actually receive?
 
-[Prediction](prediction.md) · [Author](../../../packages/diagnostics/test/overnight.test.mjs) · [Generic command](../../../packages/diagnostics/test/command.ts) · [Versions](variants.mjs)
+[Try the interactive demo](demo/README.md) · [Prediction](prediction.md) · [Author](../../../packages/diagnostics/test/overnight.mjs) · [Generic command](../../../packages/diagnostics/test/command.ts) · [Versions](variants.mjs)
 
-Run `sh packages/diagnostics/run --challenge` from the Lab root. `--locations` runs the ordinary tests and the related-location comparison only. `VERBOSE=1` shows assertion failures on the intentionally broken versions. `sh check` runs the packed tests without the faulty copies.
+Run `sh packages/diagnostics/run --demo` from the Lab root and open `lab/diagnostics/locations/demo/index.html`. Compare the same message when the name is absent and when Repair refused. Switch to Raw JSON to see the difference.
+
+Run `sh packages/diagnostics/run --challenge` to check the tests. `--locations` runs the ordinary tests and the related-location comparison only. `VERBOSE=1` shows assertion failures on the intentionally broken versions. `sh check` runs the packed tests without the faulty copies.
 
 In the example, a failed use points to line 11. The declaration is on line 8 and the handler starts on line 10. Swapping those two locations preserves both the primary message and the **set** of related lines. A check must compare each role with the correct location. Both suites caught this, including when only `carry` changed. The caller, not a compiler, supplied the expected lines. This tells us whether Diagnostics preserves an assignment, not whether the compiler chose the right one.
 
