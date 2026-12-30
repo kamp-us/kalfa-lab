@@ -39,23 +39,27 @@ function attempt(cmd, args, timeout) {
 
 // The reader once shipped green consumers even when its types became `any`.
 function declarations(copy, dir) {
-  for (const loose of [false, true]) {
-    if (loose) change(`${copy}/dist/Diagnostics.d.ts`, {
-      before: '(declared: Diagnostic.Declared, fields: Fields)',
-      after: '(declared: any, fields: any)',
-    })
+  const file = `${copy}/dist/Diagnostics.d.ts`
+  const original = text(file)
+  for (const control of [
+    null,
+    { name: 'loose-types', before: '(declared: Diagnostic.Declared, fields: Fields)', after: '(declared: any, fields: any)' },
+    { name: 'bypass-service', before: '(diagnostic: Checked)', after: '(diagnostic: Diagnostic.Reported)' },
+  ]) {
+    writeFileSync(file, original)
+    if (control) change(file, control)
     const result = attempt('node_modules/.bin/tsc', [
       '--noEmit', '--strict', '--exactOptionalPropertyTypes', '--noUncheckedIndexedAccess',
       '--target', 'es2024', '--module', 'nodenext', '--types', 'node',
       ...suites.map(suite => `${dir}/${suite}.ts`),
     ], 30_000)
     const errors = result.stdout.trim().split('\n').filter(Boolean)
-    if (!loose) assert.equal(result.status, 0, result.stdout)
+    if (!control) assert.equal(result.status, 0, result.stdout)
     else {
       assert.ok(result.status === 0 || result.status === 2, result.stdout)
       assert.ok(errors.every(line => /\.ts\(\d+,\d+\): error TS(2344|2578):/.test(line)), result.stdout)
       const scores = suites.map(s => errors.some(line => line.includes(`/${s}.ts(`)) ? 'caught' : 'pass')
-      console.log('loose-types', ...scores)
+      console.log(control.name, ...scores)
       if (!scores.includes('caught')) process.exitCode = 1
     }
   }
@@ -69,7 +73,7 @@ function compare() {
   for (const suite of suites) {
     for (const file of [`${suite}.test.mjs`, `${suite}.ts`]) copyFileSync(file, `${dir}/${file}`)
   }
-  const totals = new Map()
+  const totals = { builder: 4, blind: 5 }
   console.log('version', ...suites)
   for (const subject of [{ name: 'original', valid: true }, ...cases]) {
     cpSync(path, copy, { recursive: true, dereference: true })
@@ -79,8 +83,7 @@ function compare() {
       const result = attempt(process.execPath, [import.meta.filename, file], 20_000)
       assert.equal(result.status, 0, result.stderr)
       const { passed, caught, error } = JSON.parse(result.stdout)
-      if (!totals.has(suite)) totals.set(suite, passed)
-      if ((!passed && !caught) || error || passed + caught !== totals.get(suite)) {
+      if (error || passed + caught !== totals[suite]) {
         console.error(result.stderr)
         return 'error'
       }
@@ -89,6 +92,7 @@ function compare() {
     console.log(subject.name, ...scores)
     if (scores.includes('error') || scores.includes('caught') === subject.valid) process.exitCode = 1
   }
+  cpSync(path, copy, { recursive: true, dereference: true })
   declarations(copy, dir)
 }
 

@@ -3,7 +3,6 @@ import * as D from '@kalfa/diagnostics/Diagnostic'
 import * as S from '@kalfa/diagnostics/Diagnostics'
 import * as T from '@kalfa/diagnostics/TestDiagnostics'
 import * as H from '@kalfa/diagnostics/Hidden'
-
 const declared = D.make('fabsh/unknown-name', { explain: 'Check the source.' })
 const details = { message: 'Unknown name $proposal', hint: 'Use .reason',
   place: { _tag: 'repo', path: 'overnight.fab', line: 11 } } as const
@@ -25,7 +24,8 @@ const program = Effect.gen(function* () {
   for (const record of view) {
     const code: string = record.code
     const place: string = D.formatPlace(record.place)
-    const send: Effect.Effect<void> = service.report(record)
+    // @ts-expect-error a collected record is not permission to bypass validation
+    service.report(record)
   }
   // @ts-expect-error the collector does not grant write access
   records.push()
