@@ -8,7 +8,7 @@ import { open, type Host } from '@kalfa/program/lab'
 import type { Program } from '@kalfa/program'
 import { Effect, Predicate, Result, Schema } from 'effect'
 import { compile } from './compile.ts'
-import { run, type Occurrence, type Outcome, type Request } from './flow.ts'
+import { run, type IO, type Occurrence, type Outcome, type Request } from './flow.ts'
 import { checking, Checks, feedback, Feedback, NeedsDecision, repairing, Repair,
   type Comment, type Finding, type Proposal } from './overnight.ts'
 
@@ -60,7 +60,7 @@ function bind<D extends Program.Declaration>(notebook: string, program: D, host:
 }
 
 // Keep each declaration paired with its implementation, without opening a notebook on import.
-class Native<D extends Program.Declaration & { name: string }> {
+export class Native<D extends Program.Declaration & { name: string }> {
   readonly program: D
   readonly #setup: Program.Setup<D>
   constructor(program: D, setup: Program.Setup<NoInfer<D>>) {
@@ -94,12 +94,13 @@ export function localPrograms(services: Services) {
 }
 
 type Programs = ReturnType<typeof localPrograms>
-type Entry = Programs[keyof Programs]
-type Room = Readonly<Record<string, Entry | string>>
-type Script = { tree: Readonly<Record<string, Room>>, path: string, from: string }
+type Entry = Pick<Native<Program.Declaration & { name: string }>, 'program' | 'connect'>
+type Room<E> = Readonly<Record<string, E | string>>
+type Script<E = Programs[keyof Programs]> = { tree: Readonly<Record<string, Room<E>>>, path: string, from: string }
 type Wrap = (alias: string, store: FencedJournal) => FencedJournal
 
-function plan({ tree, path }: Script) {
+// The original route and the mapped example share startup, script identity and storage.
+export function prepareScript({ tree, path }: Script<Entry>) {
   const room = posix.dirname(path), file = posix.basename(path)
   const here = posix.isAbsolute(path) && Object.hasOwn(tree, room) && tree[room]
   if (!here) throw new Error(`Missing room ${room}`)
@@ -134,11 +135,8 @@ function plan({ tree, path }: Script) {
   }
   const catalog = Object.fromEntries(Array.from(starts, ([alias, entry]) => [alias, entry.program]))
   // Keep route diagnostics relative to the file, not to the end of setup.
-  const route = compile(source.slice(split).padStart(source.length), catalog)
-  const sourceAlias = route.when[0], verifier = route.then[0], recipient = route.onError![1]
-  if (catalog[sourceAlias] !== Feedback || catalog[route.call[0]] !== Repair ||
-      catalog[verifier] !== Checks || catalog[recipient] !== Feedback) throw new Error('Unexpected Overnight Programs')
-  return { starts, catalog, route, sourceAlias, verifier, recipient, scriptKey: JSON.stringify([path, source]) }
+  const handler = source.slice(split).padStart(source.length)
+  return { starts, catalog, handler, scriptKey: JSON.stringify([path, source]) }
 }
 
 function guardScript(directory: string, scriptKey: string) {
@@ -166,7 +164,29 @@ export function start(directory: string, item: Comment | undefined, services: Se
 
 export function startScript(directory: string, item: Comment | undefined, observer: Pick<Services, 'observe'>,
   script: Script, wrap: Wrap = (_, store) => store) {
-  const { starts, catalog, route, sourceAlias, verifier, recipient, scriptKey } = plan(script)
+  const plan = prepareScript(script)
+  const { catalog } = plan
+  const route = compile(plan.handler, catalog)
+  const verifier = route.then[0], recipient = route.onError![1]
+  if (catalog[route.when[0]] !== Feedback || catalog[route.call[0]] !== Repair ||
+      catalog[verifier] !== Checks || catalog[recipient] !== Feedback) throw new Error('Unexpected Overnight Programs')
+  return launch(directory, item, observer, plan, {
+    when: route.when, verifier, recipient, refusal: NeedsDecision,
+    execute: (event, io) => run(route, catalog, event, io),
+  }, wrap)
+}
+
+type Job = {
+  when: Occurrence['source']
+  verifier: string
+  recipient: string
+  refusal: abstract new (...args: never[]) => Error
+  execute(event: Occurrence, io: IO): Promise<'done' | 'pending'>
+}
+
+export function launch(directory: string, item: Comment | undefined, observer: Pick<Services, 'observe'>,
+  { starts, scriptKey }: ReturnType<typeof prepareScript>, job: Job, wrap: Wrap = (_, store) => store) {
+  const { when: [sourceAlias, eventName], verifier, recipient } = job
   guardScript(directory, scriptKey)
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const hosts = new Map<string, Effect.Success<ReturnType<Entry['connect']>>>()
@@ -184,7 +204,7 @@ export function startScript(directory: string, item: Comment | undefined, observ
       if (!selected || selected.notebook !== notebook) throw new Error('Recipient changed')
       const result = await Effect.runPromise(Effect.result(selected.call(kind, id, operation, input)))
       const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
-        result.failure instanceof NeedsDecision ? { kind: 'failure', error: result.failure } :
+        result.failure instanceof job.refusal ? { kind: 'failure', error: result.failure } :
         kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
       observer.observe(kind, request, outcome)
       return outcome
@@ -193,7 +213,7 @@ export function startScript(directory: string, item: Comment | undefined, observ
       send: invoke('send'), lookup: invoke('lookup') }
     const statuses = []
     for (const event of (yield* source.log).events) {
-      if (event.source[1] === route.when[1]) statuses.push(yield* Effect.promise(() => run(route, catalog, event, io)))
+      if (event.source[1] === eventName) statuses.push(yield* Effect.promise(() => job.execute(event, io)))
     }
     // A stopped host can recover a saved answer but refuse a current output read.
     // The packed Lab host reports this one condition as a defect, not a typed error.

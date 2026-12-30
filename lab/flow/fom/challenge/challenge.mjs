@@ -71,13 +71,16 @@ function journal(io, state) {
 const latest = new Map()
 function stale(definition, occurrence, io) {
   const key = JSON.stringify(occurrence.source)
-  const input = { ...occurrence }
-  return execute(definition, input, {
+  return execute(definition, occurrence, {
     ...forward(io),
     load(id) {
       const snapshot = io.load(id)
       if (snapshot === undefined) latest.set(key, occurrence.data)
-      else if (latest.has(key)) input.data = latest.get(key)
+      // Changing occurrence.data alone was inert: the interpreter had already
+      // saved the event. Replace the recovered slot, leaving the request intact.
+      else if (snapshot.values && latest.has(key)) {
+        snapshot.values[definition.input.id] = latest.get(key)
+      }
       return snapshot
     }
   })

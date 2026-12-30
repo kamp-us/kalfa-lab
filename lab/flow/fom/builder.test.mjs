@@ -213,6 +213,7 @@ test('a saved request survives a crash on entry to send; a moved recipient canno
     crash()
   }
   await assert.rejects(run(plan, e, io), /interrupted/)
+  io.send = () => assert.fail('a saved request must not be sent again after silence')
   io.identify = alias => alias === 'pr' ? 'moved' : identify(alias)
   assert.equal(await run(plan, e, io), 'pending')
   assert.ok(!reads.some(r => r.target[0] === 'pr'))
