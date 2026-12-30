@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { Program, State } from '@kalfa/program'
 import { Effect, Schema } from 'effect'
-import { compile } from './compile.ts'
 
 // Each revision is pinned. A comment about a different commit needs another run.
 const Comment = Schema.Struct({
@@ -62,8 +60,5 @@ export const checking = (inspect: (proposal: Proposal) => Effect.Effect<Omit<Fin
     }
   }))
 
+// Route-only fixture for the original compiler trials, not the startup catalog.
 export const catalog = { pr: Feedback, repair: Repair, checks: Checks }
-
-export function loadOvernight() {
-  return compile(readFileSync(new URL('./overnight.fab', import.meta.url), 'utf8'), catalog)
-}

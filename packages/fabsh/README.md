@@ -27,6 +27,6 @@ Reading a line does **not** validate declarations or authorize execution. A chec
 
 ## One experimental route
 
-`parseRoute(source)` is a separate entry point for the [Overnight replay](../../lab/flow/overnight.fab). It uses the same scanner and cursor but accepts only one grouped event handler with two calls and one error handler. It returns the written endpoints and error tag, or throws on the first fault. The [Lab compiler](../../lab/flow/compile.ts) checks those names against Program declarations. The package still has no Program dependency. [This test](test/route.test.mjs) shows where the two grammars differ.
+`parseRoute(source)` takes the handler portion of the [Overnight replay](../../lab/flow/overnight.fab), not its imports or starts. The [test host](../../lab/flow/host.ts) reads those with `read`. It uses the same scanner and cursor but accepts only one grouped event handler with two calls and one error handler. It returns the written endpoints and error tag, or throws on the first fault. The [Lab compiler](../../lab/flow/compile.ts) checks those names against Program declarations. The package still has no Program dependency. [This test](test/route.test.mjs) shows where the two grammars differ.
 
 [What the independent tests missed and how to repeat the comparison](../../lab/fabsh/README.md)

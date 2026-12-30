@@ -22,7 +22,11 @@ async function submission(t) {
 test('a missing handler in the actual file stops the host before opening any Program', async t => {
   const { start, store, file } = await submission(t)
   const source = readFileSync(file, 'utf8')
-  const prefix = 'on @pr#commented ( -> @repair:propose -> @checks:verify'
+  const prefix = `from . use feedback, repair, checks
+    feedback as pr
+    repair as repair
+    checks as verifier
+    on @pr#commented ( -> @repair:propose -> @verifier:verify`
   let opened = 0
   const observeOpen = (_, journal) => { opened++; return journal }
   for (const [body, problem] of [
@@ -30,14 +34,50 @@ test('a missing handler in the actual file stops the host before opening any Pro
     [`${prefix} on WrongTag -> @pr:flag )`, /WrongTag/],
   ]) {
     writeFileSync(file, body)
-    assert.throws(() => start(store, undefined, {}, undefined, observeOpen), problem)
+    assert.throws(() => start(store, undefined, {}, observeOpen), error =>
+      Error.isError(error) && Object.getPrototypeOf(error) === Error.prototype && problem.test(error.message))
     assert.equal(opened, 0)
     assert.equal(existsSync(store), false)
   }
   writeFileSync(file, source)
-  const result = await start(store, undefined, {}, undefined, observeOpen)
+  const result = await start(store, undefined, {}, observeOpen)
   assert.deepEqual(result.statuses, [])
   assert.equal(opened, 3)
+})
+
+test('editing just the starts in the actual file changes which notebooks open', async t => {
+  const { start, store, file, Checks } = await submission(t)
+  const source = readFileSync(file, 'utf8')
+  let starts = 0
+  const implement = Checks.implement
+  t.mock.method(Checks, 'implement', setup => implement(context => {
+    starts++
+    return setup(context)
+  }))
+  const declaration = /^[ \t]*checks[ \t]+as[ \t]+verifier[ \t]*\r?$/m
+  const extra = source.replace(declaration, 'checks as verifier\nchecks as backup')
+  const normal = ['pr', 'repair', 'verifier']
+  // The import and the call survive. A host that starts a default Checks would hide the mistake.
+  writeFileSync(file, source.replace(declaration, ''))
+  const attempts = []
+  assert.throws(() => start(store, undefined, {}, (alias, journal) => {
+    attempts.push(alias)
+    return journal
+  }), /Missing Program verifier/)
+  assert.deepEqual(attempts, [])
+  assert.equal(starts, 0)
+  assert.equal(existsSync(store), false)
+  for (const [index, text] of [source, extra, source].entries()) {
+    writeFileSync(file, text)
+    const opened = []
+    await start(join(store, String(index)), undefined, {}, (alias, journal) => {
+      opened.push(alias)
+      return journal
+    })
+    assert.deepEqual(opened.sort(), index === 1 ? ['backup', ...normal] : normal)
+    assert.equal(starts, index === 1 ? 2 : 1)
+    starts = 0
+  }
 })
 
 test('editing the file changes which Checks operation receives the proposal', async t => {
@@ -59,7 +99,7 @@ test('editing the file changes which Checks operation receives the proposal', as
   const finding = { verdict: 'verified', evidence: 'checked' }
   const source = readFileSync(file, 'utf8')
   // The same reference can appear in a full-line comment before the call.
-  const edited = source.replaceAll('@checks:verify', '@checks:audit')
+  const edited = source.replaceAll('@verifier:verify', '@verifier:audit')
   assert.notEqual(edited, source)
   for (const [index, operation] of ['verify', 'audit', 'verify'].entries()) {
     writeFileSync(file, operation === 'audit' ? edited : source)
@@ -69,7 +109,7 @@ test('editing the file changes which Checks operation receives the proposal', as
       inspect: () => Effect.succeed(finding),
       observe: (kind, request) => sent.push([kind, ...request.target]),
     })
-    assert.deepEqual(sent, [['send', 'repair', 'propose'], ['send', 'checks', operation]])
+    assert.deepEqual(sent, [['send', 'repair', 'propose'], ['send', 'verifier', operation]])
     assert.deepEqual(entered.splice(0), [[operation, { comment, patch }]])
     assert.deepEqual(result.statuses, ['done'])
     assert.deepEqual(result.findings, [{ comment, ...finding }])

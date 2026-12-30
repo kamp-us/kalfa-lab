@@ -1,6 +1,12 @@
+from . use feedback, repair, checks
+
+feedback as pr
+repair as repair
+checks as verifier
+
 on @pr#commented (
   -> @repair:propose
-  -> @checks:verify
+  -> @verifier:verify
 
   on NeedsDecision -> @pr:flag
 )

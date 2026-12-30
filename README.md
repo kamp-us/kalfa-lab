@@ -22,7 +22,7 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program 
 
 ## Program meets fabsh
 
-[Run Overnight from a fabsh file](lab/flow/overnight.fab). The [TypeScript test host](lab/flow/README.md) checks the route, replays a real review comment, stops after the repair answer and verifies the recovered patch without asking for a second fix. The local recording needs `patch`, not a live agent or GitHub connection.
+[Run Overnight from a fabsh file](lab/flow/overnight.fab). The script imports local Programs, starts named instances and routes the replies. The [TypeScript test host](lab/flow/README.md) supplies the implementations, replays a real review comment, stops after the repair answer and verifies the recovered patch without asking for a second fix. The local recording needs `patch`, not a live agent or GitHub connection.
 
 [Which `@today` did I ask about?](lab/deps/README.md) A separate Deps Program reads launch facts while the name moves. Compare a typed target argument with supplying a read for one instance.
 
