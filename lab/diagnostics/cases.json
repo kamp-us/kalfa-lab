@@ -72,6 +72,20 @@
     "valid": false
   },
   {
+    "name": "trust-unchecked-declaration",
+    "file": "Diagnostics.js",
+    "before": "if (!Object.hasOwn(declared, TypeId) || declared[TypeId] !== TypeId)",
+    "after": "if (false)",
+    "valid": false
+  },
+  {
+    "name": "collapse-singleton-list",
+    "file": "Diagnostics.js",
+    "before": "yield* diagnostics.report(reported);",
+    "after": "for (const [name, value] of Object.entries(reported.relatedLocations ?? {})) {\n        if (Array.isArray(value) && value.length === 1) reported.relatedLocations[name] = value[0];\n    }\n    yield* diagnostics.report(reported);",
+    "valid": false
+  },
+  {
     "name": "report-copies-record",
     "file": "Diagnostics.js",
     "before": "yield* diagnostics.report(reported);",

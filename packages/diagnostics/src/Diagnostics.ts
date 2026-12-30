@@ -8,6 +8,7 @@
 import { Context, Effect, Schema } from "effect";
 
 import * as Diagnostic from "./Diagnostic.ts";
+import { TypeId } from "./internal/declaration.ts";
 
 // A reported diagnostic that came through `report`: its code was declared with `make`, and its fields passed
 // `Reported`. The brand is declared, never made: no value outside this file can carry it, and it adds nothing at
@@ -78,6 +79,10 @@ export const report = Effect.fn("diagnostics.report")(function* <R extends Roles
   declared: Diagnostic.Declared<R>,
   fields: NoInfer<Fields<R>>,
 ): Effect.fn.Return<void, never, Diagnostics> {
+  // Only a declaration built by make can choose the schema used for delivery.
+  if (!Object.hasOwn(declared, TypeId) || declared[TypeId] !== TypeId) {
+    return yield* Effect.die(new TypeError("Expected a declaration from Diagnostic.make"));
+  }
   // Pick the top-level fields as before, but never strip an undeclared role inside relatedLocations.
   const { severity, message, location, hint } = fields;
   const decode = Schema.decodeUnknownEffect(schemaFor(declared), { onExcessProperty: "error" });

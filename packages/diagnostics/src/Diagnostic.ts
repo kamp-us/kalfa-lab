@@ -7,6 +7,8 @@
  */
 import { Brand, Option, Predicate, Schema, type String } from "effect";
 
+import { TypeId } from "./internal/declaration.ts";
+
 // A code: a root name, a slash, a name. Lowercase words joined by single hyphens, as in "config/unknown-setting".
 // The root starts with a letter, as a subcommand's first word does; the name may start with a digit.
 const CODE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -254,10 +256,6 @@ export const Reported = Schema.Struct({
 
 export type Reported = typeof Reported.Type;
 
-// Only `make` builds a Declared: the key is a symbol this module does not export, so an object with a code and a
-// text is not one, and `report` takes no plain string.
-const TypeId: unique symbol = Symbol.for("@kalfa/diagnostics/Declared");
-
 /**
  * A declared code: the code and its long text, made by `make`.
  *
@@ -357,16 +355,16 @@ export function make(code: string, options: {
     );
   }
 
-  if ("relatedLocations" in options && !isRoles(options.relatedLocations)) {
+  const relatedLocations = options.relatedLocations;
+  if ("relatedLocations" in options && !isRoles(relatedLocations)) {
     throw new Error(`Expected named related locations or nonempty lists of them for "${code}".`);
   }
 
-  return {
-    [TypeId]: TypeId,
-    code,
-    explain: options.explain,
-    relatedLocations: options.relatedLocations,
-  };
+  // Keep the checked schema attached to its declaration. Spreading a declaration
+  // and substituting a different schema must not copy the declaration marker.
+  const declared: Declared = { [TypeId]: TypeId, code, explain: options.explain, relatedLocations };
+  Object.defineProperty(declared, TypeId, { enumerable: false });
+  return Object.freeze(declared);
 }
 
 // Only `carry` builds a Carried: the key is a symbol this module does not export. `Symbol.for`, as for Declared, so a

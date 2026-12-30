@@ -9,7 +9,9 @@ async function score(file) {
   for await (const { type, data } of run({ files: [file], isolation: 'none', concurrency: 1 })) {
     if (type !== 'test:complete') continue
     const { details, name } = data
-    const cause = details.error?.cause
+    const failure = details.error?.cause
+    // An assertion wrapped around the whole program may hide a crash.
+    const cause = failure?.operator === 'doesNotThrow' ? failure.actual : failure
     if (!details.passed) console.error(name, cause)
     if (data.skip || data.todo || data.nesting) counts.error++
     else if (details.passed) counts.passed++

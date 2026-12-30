@@ -66,8 +66,10 @@ function compare() {
     assert.ok(lines <= 150, `${suite}: ${lines} nonblank lines exceed the 150-line budget`)
     copyFileSync(files[0], `${dir}/${files[0]}`)
   }
-  copyFileSync('after-rejection.test.mjs', `${dir}/after-rejection.test.mjs`)
-  const totals = { builder: 4, blind: 5, 'after-rejection': 2 }
+  for (const file of ['after-rejection.test.mjs', 'command.ts', 'report-boundary.test.mjs']) {
+    copyFileSync(file, `${dir}/${file}`)
+  }
+  const totals = { builder: 4, blind: 5, 'after-rejection': 2, 'report-boundary': 4 }
   const runtime = Object.keys(totals)
   console.log('version', ...runtime)
   for (const subject of [{ name: 'original', valid: true }, ...cases]) {
