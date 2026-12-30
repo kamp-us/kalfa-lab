@@ -6,20 +6,22 @@ Not yet. We ran one real review comment through three Programs locally. The flow
 
 ## What the author wrote
 
-[TypeScript route](overnight.ts) · [Flow experiment](flow.ts) · [Test host](host.ts)
+The [test host](host.ts) now loads [overnight.fab](overnight.fab) on each start. It supplies the three [Program declarations](overnight.ts). The file supplies the route:
 
-```ts
-export const overnight = {
-  when: ['pr', 'commented'],
-  call: ['repair', 'propose'],
-  then: ['checks', 'verify'],
-  onError: [NeedsDecision, 'pr', 'flag'],
-} as const satisfies Route
+```fab
+on @pr#commented (
+  -> @repair:propose
+  -> @checks:verify
+
+  on NeedsDecision -> @pr:flag
+)
 ```
 
 Feedback emits the comment. Repair returns a patch tied to that comment and revision. Checks receives that private reply and records its finding. If Repair needs a decision, Feedback flags the original comment and reason instead. A failed verification is a finding, not permission to merge. The author doesn't write restart logic.
 
-The check runs before opening the Programs. It rejects a missing error destination and a proposal sent to an operation expecting a comment. It accepts only schemas borrowed by reference, one tagged error and two terminal operations with no declared errors. Even two separately created schemas with identical fields fail this small check. That is a fixture limit, not a proposed compatibility rule. No parser or public API.
+The check runs before opening the Programs. It rejects a missing error destination and a proposal sent to an operation expecting a comment. It accepts only schemas borrowed by reference, one tagged error and two terminal operations with no declared errors. Even two separately created schemas with identical fields fail this small check. That is a fixture limit, not a proposed compatibility rule.
+
+The [route parser](../../packages/fabsh/src/internal/route.ts) takes the whole file. The [compiler](compile.ts) resolves `NeedsDecision` to the first call's declared error class and builds the [same route the replay used to spell out in TypeScript](flow.ts). The two calls and the handler are required. Write a space before `(`. Use parentheses around a multiline error handler, too. This experiment doesn't support imports, mappings or extra steps. Keep the file fixed while recovering a run. [What the independent checks missed](route.md).
 
 ## First run with fresh agents
 
@@ -34,7 +36,7 @@ The coordinator also ran the submitted tests on a valid copying alternative and 
 
 ## Replay without agents
 
-Run `sh packages/program/run` from the root with Node 26, pnpm 12 and `patch`. Look for `Can’s last comment`. This is a recording of one task, not another measurement of agent performance. The packaged test uses the [old law](replay/Save.laws.fixture.ts), the frozen patch and the [repair](replay/repair.test.mjs) and [review](replay/review.test.mjs) tests. It reproduces failures before applying the patch in a disposable directory and checks all 20 cases afterward. The other 23 historical tests are not part of that nested replay.
+Run `sh packages/program/run --overnight` from the root with Node 26, pnpm 12 and `patch`. You'll see the first comment's verdict and the second comment's reason for stopping. The full `sh check` includes this replay. This is a recording of one task, not another measurement of agent performance. The packaged test uses the [old law](replay/Save.laws.fixture.ts), the frozen patch and the [repair](replay/repair.test.mjs) and [review](replay/review.test.mjs) tests. It reproduces failures before applying the patch in a disposable directory and checks all 20 cases afterward. The other 23 historical tests are not part of that nested replay.
 
 [Restart test](overnight.test.mjs): stop after Repair, then after Checks, then repeat the comment. A second, deliberately unsupported revision exercises the error route. Stop after that refusal too. The flag must contain the second comment, and the first finding must stay unchanged. The assertions compare actual handler inputs, requests, lookups and persistent results separately. The first nested test attempt inherited the outer Node test runner's environment and failed; the replay now starts a separate runner.
 

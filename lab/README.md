@@ -7,6 +7,7 @@ Run `sh check` from the repo root before review. It runs both packages' tests, t
 ```sh
 # From the repo root with Node 26 and pnpm 12
 sh packages/program/run   # Does Program still work?
+sh packages/program/run --overnight  # Run lab/flow/overnight.fab, including three process exits
 sh packages/fabsh/run     # Can a fresh consumer read scripts and request cursor hints?
 sh lab/run                # Creation, Desk, Save, Search and the offline grader checks
 sh lab/run create         # Lose A’s creation reply, create B, then retry A

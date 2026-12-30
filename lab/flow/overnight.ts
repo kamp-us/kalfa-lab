@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { Program, State } from '@kalfa/program'
 import { Effect, Schema } from 'effect'
-import type { Route } from './flow.ts'
+import { compile } from './compile.ts'
 
 // Each revision is pinned. A comment about a different commit needs another run.
 const Comment = Schema.Struct({
@@ -62,9 +63,7 @@ export const checking = (inspect: (proposal: Proposal) => Effect.Effect<Omit<Fin
   }))
 
 export const catalog = { pr: Feedback, repair: Repair, checks: Checks }
-export const overnight = {
-  when: ['pr', 'commented'],
-  call: ['repair', 'propose'],
-  then: ['checks', 'verify'],
-  onError: [NeedsDecision, 'pr', 'flag'],
-} as const satisfies Route
+
+export function loadOvernight() {
+  return compile(readFileSync(new URL('./overnight.fab', import.meta.url), 'utf8'), catalog)
+}

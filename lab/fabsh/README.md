@@ -3,7 +3,7 @@
 Yes, for [reading and cursor hints](../../packages/fabsh/README.md). There is one catch: if the editor mutates a file handle, an old hint can point at the new revision. The same thing happens in the product. This comparison keeps that behavior visible, not required of future readers.
 
 ```sh
-sh packages/fabsh/run              # clean install, strict types, 38 Node tests
+sh packages/fabsh/run              # clean install, strict types, reader and route tests
 sh packages/fabsh/run --challenge  # also challenge the types and each test suite
 ```
 

@@ -1,9 +1,34 @@
 #!/bin/sh
-# Run inside the disposable packed consumer after lab/whole/run has supplied Notes.
+# Run inside the disposable packed consumer.
 set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+reader="$here/../../packages/fabsh"
+# Both packages use the same pinned compiler and Effect. Build in the disposable
+# consumer; the standalone reader tests separately verify an offline install.
+mkdir fabsh-build
+cp -R "$reader/src" "$reader/package.json" "$reader/tsconfig.json" fabsh-build/
+node_modules/.bin/tsc -p fabsh-build
+(cd fabsh-build && pnpm pack --ignore-scripts --pack-destination .. > pack.log)
+rm -rf fabsh-build
+mkdir node_modules/@kalfa/fabsh
+tar -xzf kalfa-fabsh-*.tgz -C node_modules/@kalfa/fabsh --strip-components 1
+
 mkdir -p lab/flow
-cp -R "$(dirname "$0")/replay" lab/flow/
-cp "$(dirname "$0")/"*.ts "$(dirname "$0")/"*.mjs "$(dirname "$0")/comment.json" lab/flow/
+cp -R "$here/replay" lab/flow/
+cp "$here/"*.ts "$here/"*.mjs "$here/comment.json" "$here/overnight.fab" lab/flow/
 node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
   --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/flow/*.ts
+# The recorded patch tests import Notes, which in turn imports Undo.
+mkdir -p examples/notes/whole examples/desk
+cp "$here/../../examples/notes/whole/"*.ts examples/notes/whole/
+cp "$here/../../examples/desk/Undo.ts" examples/desk/
+if [ "${1:-}" = --overnight ]; then
+  exec node --test lab/flow/overnight.test.mjs
+fi
 node --test lab/flow/*.test.mjs
+
+if [ "${CHALLENGE_ROUTE:-}" = 1 ]; then
+  mkdir lab/route-challenge
+  cp "$here/challenge/"*.mjs lab/flow/*.test.mjs lab/flow/flow.ts lab/flow/overnight.ts lab/route-challenge/
+  (cd lab/route-challenge && mv subject.mjs compile.ts && node compare.mjs)
+fi

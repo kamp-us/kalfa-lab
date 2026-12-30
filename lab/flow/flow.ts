@@ -24,29 +24,36 @@ export type IO = {
   lookup: (request: Request) => Promise<Outcome>
 }
 
-function isTaggedError(schema: Schema.Top): boolean {
-  if (typeof schema !== 'function' || !(schema.prototype instanceof Error)) return false
+export function errorTag(schema: Schema.Top): string | undefined {
+  if (typeof schema !== 'function' || !(schema.prototype instanceof Error)) return undefined
   const tag = (schema as { fields?: Schema.Struct.Fields }).fields?._tag?.ast
-  return tag?._tag === 'Literal' && typeof tag.literal === 'string'
+  return tag?._tag === 'Literal' && typeof tag.literal === 'string' ? tag.literal : undefined
+}
+
+function declaration(catalog: Catalog, alias: string) {
+  if (!Object.hasOwn(catalog, alias)) throw new Error(`Missing Program ${alias}`)
+  return catalog[alias]!
+}
+
+export function operation(catalog: Catalog, [alias, name]: Endpoint) {
+  const ops = declaration(catalog, alias).operations
+  if (!Object.hasOwn(ops, name)) throw new Error(`Missing operation ${alias}.${name}`)
+  return ops[name]!
 }
 
 export function check(route: Route, catalog: Catalog): void {
-  function operation([alias, name]: Endpoint) {
-    const ops = catalog[alias]?.operations
-    if (!ops || !Object.hasOwn(ops, name)) throw new Error(`Missing operation ${alias}.${name}`)
-    return ops[name]!
-  }
-
   const [source, event] = route.when
-  const call = operation(route.call)
-  const then = operation(route.then)
-  if (catalog[source]?.events[event] !== call.input) throw new Error('Event must match call input')
+  const events = declaration(catalog, source).events
+  if (!Object.hasOwn(events, event)) throw new Error(`Missing event ${source}.${event}`)
+  const call = operation(catalog, route.call)
+  const then = operation(catalog, route.then)
+  if (events[event] !== call.input) throw new Error('Event must match call input')
   if (call.success !== then.input) throw new Error('Call success must match then input')
-  if (!route.onError || route.onError[0] !== call.error || !isTaggedError(call.error)) {
+  if (!route.onError || route.onError[0] !== call.error || errorTag(call.error) === undefined) {
     throw new Error('onError must match the declared tagged error class')
   }
   const [, alias, name] = route.onError
-  const handler = operation([alias, name])
+  const handler = operation(catalog, [alias, name])
   if (handler.input !== call.error) throw new Error('Handler input must be the declared error class')
   if (then.error !== Schema.Never || handler.error !== Schema.Never) {
     throw new Error('Terminal operations must not declare errors')

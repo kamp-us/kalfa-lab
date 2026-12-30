@@ -1,1 +1,1 @@
-export {read,hint} from '@kalfa/fabsh'
+export { read, hint, parseRoute } from '@kalfa/fabsh'
