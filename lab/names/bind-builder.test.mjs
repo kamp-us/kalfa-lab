@@ -43,7 +43,10 @@ test('each binding survives rejected writes to either name and a clean reopen', 
       ['other', '\t', ' ', '\t'],
       ['notes', padded, padded, '\t'],
     ]) {
-      assert.equal(yield* host.client(nextId()).operations.bind({ name, notebook }), true)
+      const accepted = yield* Effect.match(host.client(nextId()).operations.bind({ name, notebook }), {
+        onSuccess: value => value, onFailure: error => error,
+      })
+      assert.equal(accepted, true)
       yield* check(host, notes, other)
     }
     for (const name of names) {

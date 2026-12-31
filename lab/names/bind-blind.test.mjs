@@ -45,7 +45,9 @@ for (const name of names) {
       const host = yield* open(Flow, FlowLive, journal)
       yield* check(host)
       for (const [key, notebook] of [[name, '0'], [sibling, opaque], [name, whitespace]]) {
-        const ok = yield* host.client(next()).operations.bind({ name: key, notebook })
+        const ok = yield* Effect.match(host.client(next()).operations.bind({ name: key, notebook }), {
+          onSuccess: value => value, onFailure: error => error,
+        })
         assert.equal(ok, true)
         expected[key] = notebook
         yield* check(host)
