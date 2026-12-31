@@ -1,0 +1,11 @@
+on @editor#submitted (
+  $draft -> { text: .text }
+         -> @mine:save
+         -> { draftId: $draft.id, noteId: .id }
+         -> @editor:markSaved
+
+  on InvalidNote (
+    -> { draftId: $draft.id }
+    -> @editor:markInvalid
+  )
+)
