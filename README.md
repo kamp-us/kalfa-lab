@@ -24,6 +24,8 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program,
 
 ## Program meets fabsh
 
+[Which notebook gets a waiting Save?](lab/names/README.md) `sh packages/program/run --names` checks a shared name with two people and with a person and an agent. The first two replies match even if the requests reach the wrong notebooks.
+
 [Can an agent fix the right `$proposal`?](lab/flow/fom/diagnostics/README.md) `sh packages/program/run --diagnostics` prints real file-checker reports and replays first attempts against the receiving Programs.
 
 [Which comment needs a decision?](lab/flow/fom/README.md) `sh packages/program/run --fom` runs a second Overnight file. The script combines the original comment ID with Repair's refusal reason. Stop before and after saving the flag request and check which fields reach Feedback.
