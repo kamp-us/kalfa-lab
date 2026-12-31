@@ -13,6 +13,7 @@ const cases = [
   ['original'],
   ['copy', script, original, 'io.lookupOriginal?.(structuredClone(request))'],
   ['by-name', script, check, 'return io.lookup(request)'],
+  ['first-binding', script, 'io.identify(request.target[0]) === request.notebook', "io.identify('mine') === request.notebook"],
   ['wrong-book', script, original, 'io.lookupOriginal?.({ ...request, notebook: io.identify(request.target[0]) })'],
   ['new-id', script, original, 'io.lookupOriginal?.({ ...request, id: request.id + "-again" })'],
   ['leak', caller, 'entries.filter(entry => entry.actor === actor)', 'entries'],
@@ -34,6 +35,6 @@ for (const [name, file, before, after] of cases) {
       assert.equal(source.split(before).length, 2, `missing or ambiguous edit: ${name}`)
       writeFileSync(`${dir}/${file}`, source.replace(before, after))
     }
-    compareVersion(`${dir}/original`, { pending: 4, script: 2 }, name, !file || name === 'copy')
+    compareVersion(`${dir}/original`, { pending: 4, script: 3 }, name, !file || name === 'copy')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }

@@ -10,7 +10,7 @@ const event = { id: 'one', source: ['editor', 'submitted'], data: { id: 'd', tex
 const unknown = { kind: 'unknown' }, rejected = { kind: 'notAccepted' }
 const refusal = { kind: 'failure', error: new InvalidNote() }
 
-function job(answer) {
+function job(answer, submission = event) {
   const bindings = { editor: 'E', mine: 'A' }, sends = [], reads = []
   let saved
   const io = {
@@ -20,7 +20,7 @@ function job(answer) {
     async lookup(r) { reads.push(['current', r]); return unknown },
     async lookupOriginal(r) { reads.push(['original', r]); return rejected },
   }
-  return { io, bindings, sends, reads, restart: () => run(definition, event, io) }
+  return { io, bindings, sends, reads, restart: () => run(definition, submission, io) }
 }
 
 test('only a waiting call can use lookupOriginal, including a lost editor reply', async () => {
@@ -41,12 +41,35 @@ test('only a waiting call can use lookupOriginal, including a lost editor reply'
   assert.equal(sends.length, 2)
   const mark = structuredClone(sends[1])
   assert.deepEqual([mark.target, mark.input, mark.notebook], [['editor', 'markInvalid'], { draftId: 'd' }, 'E'])
+  // Both lookups would say unknown. Only the recorded route distinguishes them.
+  io.lookupOriginal = async r => { reads.push(['original', r]); return unknown }
+  assert.equal(await restart(), 'pending')
+  assert.deepEqual(reads.slice(4), [['current', mark]])
+  assert.deepEqual(sends, [save, mark])
   bindings.editor = 'another editor'
   io.lookupOriginal = async r => { reads.push(['original', r]); return { kind: 'success', value: true } }
   assert.equal(await restart(), 'done')
   assert.equal(await restart(), 'done')
-  assert.equal(reads.length, 5)
-  assert.deepEqual(reads[4], ['original', mark])
+  assert.deepEqual(reads.slice(4), [['current', mark], ['original', mark]])
+  assert.deepEqual(sends, [save, mark])
+})
+
+test('a lost markSaved reply can settle at the unchanged editor without an old-address route', async () => {
+  const text = 'check src/cart.ts'
+  const { restart, bindings, sends, reads, io } = job(unknown, { ...event, data: { id: 'd', text } })
+  assert.equal(await restart(), 'pending')
+  bindings.mine = 'B'
+  io.lookupOriginal = async r => { reads.push(['original', r]); return { kind: 'success', value: { id: 7, text } } }
+  assert.equal(await restart(), 'pending')
+  const [save, mark] = structuredClone(sends)
+  assert.equal(sends.length, 2)
+  assert.deepEqual([mark.target, mark.input, mark.notebook], [['editor', 'markSaved'], { draftId: 'd', noteId: 7 }, 'E'])
+  assert.deepEqual(reads, [['original', save]])
+  delete io.lookupOriginal
+  io.lookup = async r => { reads.push(['current', r]); return { kind: 'success', value: true } }
+  assert.equal(await restart(), 'done')
+  assert.equal(await restart(), 'done')
+  assert.deepEqual(reads, [['original', save], ['current', mark]])
   assert.deepEqual(sends, [save, mark])
 })
 

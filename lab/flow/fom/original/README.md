@@ -42,6 +42,12 @@ For the direct caller, give a builder and a verifier who cannot see the implemen
 - The first [comparison](compare.mjs) crashed copying a relative path; resolving it fixed the harness, not the behavior. The first compact suites then missed stopping at an unanswered entry. Now they check both the later answer and the earlier request on the next pass. A different bad implementation that dropped the pending neighbor also fails. The two permanent suites test different callers. A `pass` on a broken version means that suite missed it. At least one suite must reject each fault, and both must accept a copied request.
 - A review of the earlier observer showed that sending an editor request twice under the same ID can leave one journal entry. The disk test also counts editor send attempts. The repeated send now fails even when the editor applies it only once.
 
+### Which name moved?
+
+[Can noticed](https://github.com/kamp-us/kalfa-lab/pull/67#issuecomment-8265100593) the test moved the editor before checking its lost reply. Always checking `mine` instead of the pending call's binding passed all six focused tests. So did a version that made that mistake only for `markSaved`. The [revised checks](script.test.mjs) restart while `mine` has moved but the editor has not. Both lookup paths return `unknown` for `markInvalid`; the test checks which one ran. It then moves the editor and checks the original address. On success, the unchanged editor can settle `markSaved` even with no old-address route.
+
+The first attempt accidentally returned a Notes refusal for an editor lookup in the broken version. That crashed and got no credit. With the two routes returning the same `unknown`, the bad route fails by assertion. The real interpreter and a version that copies the target pass. No runtime change.
+
 ## Limits
 
 These are local test drivers, not an installed terminal, real users or an autonomous agent. [The direct fixture](command.mjs) accepts only the example Save shape using packed tokens, not a new general grammar. A supplied draft event represents the editor submission. Its operation handlers and both Notes stores are real. The fixture supplies a trusted directory, a fixed editor, caller labels, access decisions and the lost delivery. No authentication, remote discovery or concurrent writers. The notebook still needs a compatible declaration.
