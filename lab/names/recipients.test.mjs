@@ -50,6 +50,22 @@ for (const actor of ['scout', 'noor']) {
     assert.equal(check(plan, evidence), 'fail')
   })
 
+  test(`Sending ${actor}'s old Save cannot move the project name back`, async () => {
+    const trace = await run([
+      ['bind', 'project', 'notes', 'C'], prepare(actor, 'held'),
+      ['bind', 'project', 'notes', 'D'], ['send', 'held'],
+      prepare('ada', 'next'), ['send', 'next'],
+    ])
+    const { flows, books } = trace[0]
+    const check = atRecipients(flows, books)
+    const held = expected(flows.project, 'held', actor, books.C)
+    const next = expected(flows.project, 'next', 'ada', books.D)
+    assert.equal(check({ prepared: [held], sent: ['held'] }, trace[3]), 'pass')
+    assert.equal(check({ prepared: [held, next], sent: ['held'] }, trace[4]), 'pass')
+    assert.equal(check({ prepared: [held, next], sent: ['held', 'next'] }, trace[5]), 'pass')
+    assert.deepEqual(trace[3].result, trace[5].result)
+  })
+
   test(`A later binding cannot give ${actor}'s unbound request a destination`, async () => {
     const snapshots = await run([
       prepare(actor, 'early'), ['bind', 'project', 'notes', 'D'], ['reopen'],
@@ -77,3 +93,18 @@ for (const actor of ['scout', 'noor']) {
     }
   })
 }
+
+test('before a reopen, neither a private nor a shared miss becomes a Save', async () => {
+  const trace = await run([
+    prepare('noor', 'private', 'personal'), prepare('scout', 'shared'),
+    ['bind', 'project', 'notes', 'D'], ['send', 'shared'], ['send', 'private'],
+    ['reopen'], ['send', 'private'], ['send', 'shared'],
+  ])
+  const { flows, books } = trace[0]
+  const check = atRecipients(flows, books)
+  const prepared = [expected(flows.n1, 'private', 'noor', null), expected(flows.project, 'shared', 'scout', null)]
+  for (const i of [3, 4, 6, 7]) {
+    assert.equal(trace[i].result, 'unbound')
+    assert.equal(check({ prepared, sent: [] }, trace[i]), 'pass', `action ${i}`)
+  }
+})

@@ -5,9 +5,9 @@ import { Flow } from './Flow.ts'
 const key = Schema.NonEmptyString
 const addresses = Schema.Record(Schema.String, key)
 // Preparing a Save does not imply that Notes will accept the text.
-const fields = Flow.operations.prepare.input.fields
-const call = Schema.Struct({ id: key, text: fields.text })
-const preparation = Schema.Struct({ ...fields, id: key, notebook: Schema.NullOr(key) })
+const preparation = Flow.operations.prepare.success
+const { id, text } = preparation.fields
+const call = Schema.Struct({ id, text })
 const planSchema = Schema.Struct({
   prepared: Schema.Array(Schema.Struct({ ...preparation.fields, flow: key })),
   sent: Schema.Array(key),
@@ -30,6 +30,10 @@ function journals<T>(slots: typeof addresses.Type) {
   return { byId, bySlot }
 }
 
+function missingSlot(expected: typeof addresses.Type, actual: typeof addresses.Type, logs: object) {
+  return Object.keys(expected).some(slot => !Object.hasOwn(actual, slot) || !Object.hasOwn(logs, slot))
+}
+
 // Closed lab only: the plan accounts for all traffic at these recipients.
 export function atRecipients(initialFlows: typeof addresses.Type, initialBooks: typeof addresses.Type) {
   const flows = { ...initialFlows }, books = { ...initialBooks }
@@ -37,8 +41,8 @@ export function atRecipients(initialFlows: typeof addresses.Type, initialBooks: 
   return (plan: typeof planSchema.Type, evidence: unknown): 'pass' | 'fail' | 'inconclusive' => {
     if (!Schema.is(planSchema)(plan) || !Schema.is(observations)(evidence) ||
         new Set(ids).size !== ids.length || ids.some(id => !id) ||
-        Object.keys(flows).some(slot => !Object.hasOwn(evidence.flows, slot) || !Object.hasOwn(evidence.prepared, slot)) ||
-        Object.keys(books).some(slot => !Object.hasOwn(evidence.books, slot) || !Object.hasOwn(evidence.received, slot))) return 'inconclusive'
+        missingSlot(flows, evidence.flows, evidence.prepared) ||
+        missingSlot(books, evidence.books, evidence.received)) return 'inconclusive'
 
     const prepared = journals<typeof preparation.Type>(flows)
     const received = journals<typeof call.Type>(books)
