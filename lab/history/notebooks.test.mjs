@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { Effect } from 'effect'
+import { memoryJournal } from '@kampus/tea/mem'
+import { fileJournal } from '@kampus/tea/node'
+import { open } from '@kalfa/program/lab'
+import { Notes, NotesLive } from '../../examples/notes/whole/Notes.ts'
+import { CanRead, Load } from '../../examples/notes/whole/Theme.ts'
+import { History, using } from './history.ts'
+import { project } from './facts.mjs'
+import { agreesWith } from './outcome.laws.ts'
+
+const scoped = work => Effect.runPromise(Effect.scoped(Effect.gen(work)))
+const disk = dir => fileJournal(dir, { fenced: true })
+async function read(store) {
+  const log = await store.read('["Notes","log"]', 0)
+  assert.equal(log._tag, 'read')
+  return log.entries
+}
+
+function save(dir) {
+  return scoped(function* () {
+    const store = disk(dir)
+    const host = yield* open(Notes, NotesLive, store).pipe(
+      Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => 'dark'))
+    const birth = yield* Effect.promise(() => read(store))
+    const { notebook } = JSON.parse(birth[0].record).record.state
+    const input = { text: 'check src/cart.ts' }
+    const reply = yield* host.client('007').operations.save(input)
+    return { notebook, id: '007', operation: 'save', input, outcome: { kind: 'success', reply } }
+  })
+}
+
+// Neither the expected notebook nor the report comes from the caller's receipt.
+async function inspect(dir) {
+  const facts = project(await read(disk(dir)))
+  return scoped(function* () {
+    const observer = yield* open(History, using(facts.notebook, Effect.succeed(facts)), memoryJournal({ fenced: true }))
+    return yield* observer.client().outputs.outcomes
+  })
+}
+
+test('identical Save receipts belong to different notebooks on disk', async t => {
+  const dirs = ['a', 'b'].map(name => mkdtempSync(join(tmpdir(), `notes-${name}-`)))
+  t.after(() => dirs.forEach(dir => rmSync(dir, { recursive: true, force: true })))
+  const [a, b] = dirs
+  const first = await save(a)
+  const second = await save(b)
+  assert.notEqual(first.notebook, second.notebook)
+  assert.deepEqual(first.outcome.reply, { id: 7, text: 'check src/cart.ts' })
+  assert.deepEqual(second, { ...first, notebook: second.notebook })
+
+  // Both Notes hosts are closed. Read in reverse order, then read B again.
+  const right = await inspect(b)
+  const left = await inspect(a)
+  assert.deepEqual(left.calls, right.calls)
+  assert.equal(agreesWith(first, left), 'pass')
+  assert.equal(agreesWith(second, right), 'pass')
+  assert.equal(agreesWith(first, right), 'inconclusive')
+  assert.equal(agreesWith(second, left), 'inconclusive')
+  assert.deepEqual(await inspect(b), right)
+})
