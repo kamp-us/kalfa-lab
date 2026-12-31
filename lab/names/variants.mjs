@@ -1,4 +1,10 @@
+import { alternatives, follow } from './send-variants.mjs'
+
 export const valid = ['original', 'copy']
+export const sendCases = {
+  valid: [...valid, ...Object.keys(alternatives)],
+  faulty: Object.keys(follow),
+}
 
 const key = (flow, name) => `${flow}:${name}`
 
@@ -122,5 +128,6 @@ export function variant(version) {
       send: request => ({ ...request }),
     }
   }
-  return faults[version]()
+  const create = faults[version] ?? follow[version] ?? alternatives[version]
+  return create()
 }

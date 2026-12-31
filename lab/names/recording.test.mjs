@@ -23,6 +23,13 @@ for (const [kind, first, second] of [['books', 'C', 'D'], ['flows', 'project', '
         flow: start.flows.project, notebook: start.books.C }],
       sent: ['first'],
     }
+    const outside = { ...want.prepared[0], notebook: 'not-in-the-plan' }
+    assert.equal(check({ ...want, prepared: [outside] }, sent), 'inconclusive')
+    for (const slot of [first, second]) {
+      const incomplete = structuredClone(reopened)
+      delete incomplete[kind][slot]
+      assert.equal(check(want, incomplete), 'inconclusive', `missing ${kind}.${slot}`)
+    }
     const altered = structuredClone(reopened)
     const slots = altered[kind]
     assert.equal(check(want, sent), 'pass')

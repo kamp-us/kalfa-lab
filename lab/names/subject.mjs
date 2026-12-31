@@ -28,6 +28,11 @@ async function session(scope, stores, caller, change) {
   const { ids: flows, hosts: profiles } = await start(scope, stores.flows, Flow, FlowLive)
   const { ids: books, hosts: notebooks } = await start(scope, stores.books, Notes, NotesLive)
   const flow = (key, id) => profiles.get(flows[key]).client(id).operations
+  async function deliver({ notebook, id, text }) {
+    const recipient = notebooks.get(notebook)
+    if (!recipient) throw new Error('Original notebook unavailable')
+    return Effect.runPromise(recipient.client(id).operations.save({ text }))
+  }
   async function act([action, ...args]) {
     switch (action) {
       case 'bind': {
@@ -46,19 +51,28 @@ async function session(scope, stores, caller, change) {
         const input = { id, actor, name, text }
         const target = change.prepare?.(key, input) ?? { flow: key, input }
         const request = await Effect.runPromise(flow(target.flow, id).prepare(target.input))
-        if (request.notebook === null) return 'unbound'
+        if (request.notebook === null) {
+          change.unbound?.(key, request)
+          return 'unbound'
+        }
         const held = change.hold?.(key, request, books) ?? request
         caller.pending.set(id, structuredClone(held))
         return request
       }
       case 'send': {
-        const held = caller.pending.get(args[0])
-        if (!held) return 'unbound'
-        const { notebook, id, text } = change.send?.(held, books) ?? held
-        const recipient = notebooks.get(notebook)
-        if (!recipient) throw new Error('Original notebook unavailable')
-        const reply = await Effect.runPromise(recipient.client(id).operations.save({ text }))
+        const [id] = args
+        const held = caller.pending.get(id)
+        if (!held) {
+          // A faulty caller can report the right result while doing real work.
+          const leak = change.missing?.(id, books, caller.pending)
+          if (leak) await deliver(leak)
+          return 'unbound'
+        }
+        const request = change.send?.(held, books) ?? held
+        const reply = await deliver(request)
         caller.pending.delete(id)
+        const rebind = change.after?.(request, books)
+        if (rebind) await Effect.runPromise(flow(rebind.flow).bind({ name: rebind.name, notebook: rebind.notebook }))
         return reply
       }
       case 'reopen': return null
@@ -86,6 +100,7 @@ export async function run(actions) {
         await Effect.runPromise(Scope.close(scope, Exit.void))
         const [personal, pending] = JSON.parse(JSON.stringify([caller.personal, [...caller.pending]]))
         caller = { personal, pending: new Map(pending) }
+        change.reopen?.()
         scope = await Effect.runPromise(Scope.make())
         step = await session(scope, stores, caller, change)
       }

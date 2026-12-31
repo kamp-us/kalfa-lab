@@ -37,8 +37,8 @@ export function atRecipients(initialFlows: typeof addresses.Type, initialBooks: 
   return (plan: typeof planSchema.Type, evidence: unknown): 'pass' | 'fail' | 'inconclusive' => {
     if (!Schema.is(planSchema)(plan) || !Schema.is(observations)(evidence) ||
         new Set(ids).size !== ids.length || ids.some(id => !id) ||
-        Object.keys(flows).some(slot => !Object.hasOwn(evidence.prepared, slot)) ||
-        Object.keys(books).some(slot => !Object.hasOwn(evidence.received, slot))) return 'inconclusive'
+        Object.keys(flows).some(slot => !Object.hasOwn(evidence.flows, slot) || !Object.hasOwn(evidence.prepared, slot)) ||
+        Object.keys(books).some(slot => !Object.hasOwn(evidence.books, slot) || !Object.hasOwn(evidence.received, slot))) return 'inconclusive'
 
     const prepared = journals<typeof preparation.Type>(flows)
     const received = journals<typeof call.Type>(books)

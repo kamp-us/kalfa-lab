@@ -18,3 +18,6 @@ function compare(suites, limit, { valid, faulty }) {
 
 compare({ builder: 3, blind: 3 }, 140, routing)
 compare({ 'law-builder': 23, 'law-blind': 32 }, 100, law)
+const follow = routing.sendCases
+assert.equal(new Set([...routing.faulty, ...follow.faulty]).size, routing.faulty.length + follow.faulty.length)
+compare({ 'routing-builder': 6, 'routing-blind': 12 }, 110, follow)

@@ -4,7 +4,7 @@ import { Program, State } from "@kalfa/program"
 const Actor = Schema.Literals(["ada", "noor", "scout"])
 const Name = Schema.Literals(["notes", "other"])
 const Bind = Schema.Struct({ name: Name, notebook: Schema.NonEmptyString })
-const Prepare = Schema.Struct({ id: Schema.String, actor: Actor, name: Name, text: Schema.String })
+const Prepare = Schema.Struct({ id: Schema.NonEmptyString, actor: Actor, name: Name, text: Schema.String })
 const Destination = Schema.NullOr(Bind.fields.notebook)
 const Preparation = Schema.Struct({ ...Prepare.fields, notebook: Destination })
 
