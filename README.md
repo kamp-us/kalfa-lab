@@ -8,6 +8,8 @@ To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and na
 
 ## What you can replay
 
+[Check a Save after `@mine` moves](lab/flow/fom/original/README.md). Run `sh packages/program/run --original` to restart a prompt, an agent caller and a draft script without resending the original Save.
+
 [Read two successful Saves, a refusal and an unanswered request together](lab/history/mixed.md). Run `sh packages/program/run --history` to inspect the notebook after close and challenge the reader with broken versions.
 
 [Report a typed error without the product](packages/diagnostics/README.md). An author can name the declaration and handler behind one error. A generic command keeps both locations without importing the author’s code. [Try the demo](lab/diagnostics/locations/demo/README.md) with `sh packages/diagnostics/run --demo` or [challenge the packed consumer](lab/diagnostics/locations/README.md) separately from the compiler.

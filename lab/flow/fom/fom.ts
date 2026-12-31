@@ -1,10 +1,19 @@
-import type { IO as FlowIO, Occurrence, Request } from '../flow.ts'
+import type { IO as FlowIO, Occurrence, Outcome, Request } from '../flow.ts'
 import type { Call, Chain, Definition, Step } from './compile.ts'
 
 export { compile } from './compile.ts'
 export type { Call, Chain, Definition, Handler, Slot, Step } from './compile.ts'
 export type { Catalog, Endpoint, Occurrence, Outcome, Request } from '../flow.ts'
-export type IO = FlowIO & { mapped(value: unknown): void }
+export type AnswerReader = Pick<FlowIO, 'identify' | 'lookup'> & {
+  lookupOriginal?: FlowIO['lookup']
+}
+export type IO = FlowIO & AnswerReader & { mapped(value: unknown): void }
+
+// The reader has no send permission. Older hosts can only check the current binding.
+export async function checkAnswer(io: AnswerReader, request: Request): Promise<Outcome> {
+  if (io.identify(request.target[0]) === request.notebook) return io.lookup(request)
+  return io.lookupOriginal?.(request) ?? { kind: 'unknown' }
+}
 
 type Values = Record<string, unknown>
 type Invocation = { site: string, request: Request, values: Values }
@@ -26,9 +35,9 @@ function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values) {
 
 async function invoke(io: IO, id: string, state: Invocation, mode: 'fresh' | SavedCall['kind']) {
   const { request } = state
-  if (mode !== 'fresh') {
-    if (io.identify(request.target[0]) !== request.notebook) return { kind: 'unknown' } as const
-    if (mode === 'waiting') return io.lookup(request)
+  if (mode === 'waiting') return checkAnswer(io, request)
+  if (mode === 'retry' && io.identify(request.target[0]) !== request.notebook) {
+    return { kind: 'unknown' } as const
   }
   // Consume any resend permission before sending. Silence is lookup-only.
   io.save(id, { ...state, kind: 'waiting' })

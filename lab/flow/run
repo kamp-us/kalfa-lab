@@ -34,7 +34,15 @@ pack diagnostics "$diagnostics"
 cp -R "$here/fom" lab/flow/
 cp "$diagnostics/test/command.ts" lab/flow/fom/diagnostics/
 node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
-  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/flow/fom/*.ts lab/flow/fom/diagnostics/*.ts
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/flow/fom/*.ts lab/flow/fom/diagnostics/*.ts lab/flow/fom/original/*.ts
+if [ "${1:-}" = --original ]; then
+  mkdir -p lab/history lab/diagnostics
+  cp "$here/../history/"*.ts "$here/../history/facts.mjs" lab/history/
+  cp "$here/../diagnostics/score.mjs" lab/diagnostics/
+  cd lab/flow/fom/original
+  node --test ./*.test.mjs
+  exec node compare.mjs
+fi
 if [ "${1:-}" = --diagnostics ]; then
   cd lab/flow/fom/diagnostics
   node show.mjs
@@ -51,7 +59,8 @@ if [ "${1:-}" = --fom ]; then
   exec node compare.mjs --compare builder blind
 fi
 cp -R "$here/challenge" lab/flow/
-node --test lab/flow/*.test.mjs lab/flow/fom/*.test.mjs lab/flow/fom/diagnostics/*.test.mjs lab/flow/challenge/score.test.mjs
+node --test lab/flow/*.test.mjs lab/flow/fom/*.test.mjs lab/flow/fom/diagnostics/*.test.mjs \
+  lab/flow/fom/original/*.test.mjs lab/flow/challenge/score.test.mjs
 
 if [ "${CHALLENGE_ROUTE:-}" = 1 ]; then
   mkdir lab/route-challenge
