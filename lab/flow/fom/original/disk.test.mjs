@@ -128,6 +128,28 @@ test('one actor: a second identical submission settles while the first is out of
   assert.deepEqual(activity('entered').map(([key]) => key), ['A', 'B'])
 })
 
+test('an agent recovers a declared refusal between two identical Saves in one notebook', async t => {
+  const { act, books, activity } = room(t)
+  const submit = value => act('exec', 'Scout', 'A', 'lost', command(value))
+  const pending = [submit(text), submit(' '), submit(text)]
+  const before = await books()
+  const calls = before[0].report.calls
+  assert.deepEqual(calls.map(c => c.id), pending.map(row => row.request.id))
+  assert.deepEqual(calls.map(c => c.outcome.kind), ['success', 'refusal', 'success'])
+  assert.deepEqual(act('resume', 'Scout', 'B', 'offline'), pending)
+  assert.deepEqual(activity('lookup'), [])
+  const recovered = act('resume', 'Scout', 'B', 'live')
+  assert.equal(recovered.length, 3)
+  for (const row of recovered) assert.equal(agreesWith(receipt(row), before[0].report), 'pass')
+  assert.deepEqual(recovered.map(row => row.request), pending.map(row => row.request))
+  assert.deepEqual(recovered.map(row => row.outcome), [success(7), refusal, success(8)])
+  assert.deepEqual(act('resume', 'Scout', 'B', 'live'), [])
+  assert.deepEqual(activity('lookup'), pending.map(row => ['A', row.request]))
+  assert.equal(activity('entered').length, 3)
+  assert.equal(activity('send').length, 3)
+  assert.deepEqual(await books(), before)
+})
+
 test('the direct fixture accepts one complete Save, not arbitrary commands', () => {
   for (const entry of ['prompt', 'exec']) {
     assert.equal(saveText(command(' '), entry), ' ')
