@@ -70,7 +70,7 @@ test('missing or malformed evidence takes priority over a known leak', () => {
   assert.equal(check(plan, { ...leak, prepared: undefined }), 'inconclusive')
   delete leak.received.C
   assert.equal(check(plan, leak), 'inconclusive')
-  leak.received.C = [{ id: 'new', text: '' }]
+  leak.received.C = [{ id: 'new', text: 42 }]
   assert.equal(check(plan, leak), 'inconclusive')
 })
 

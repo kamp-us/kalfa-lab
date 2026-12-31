@@ -12,7 +12,7 @@ export const faulty = [
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const text = value => typeof value === 'string' && value.length > 0
 const list = (value, matches) => Array.isArray(value) && Array.from(value).every(matches)
-const receipt = row => record(row) && text(row.id) && text(row.text)
+const receipt = row => record(row) && text(row.id) && typeof row.text === 'string'
 const preparation = row => receipt(row) && ['ada', 'noor', 'scout'].includes(row.actor)
   && ['notes', 'other'].includes(row.name) && (row.notebook === null || text(row.notebook))
 

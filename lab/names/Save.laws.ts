@@ -1,15 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { Schema } from 'effect'
+import { Flow } from './Flow.ts'
 
 const key = Schema.NonEmptyString
 const addresses = Schema.Record(Schema.String, key)
-const call = Schema.Struct({ id: key, text: key })
-const preparation = Schema.Struct({
-  ...call.fields,
-  actor: Schema.Literals(['ada', 'noor', 'scout']),
-  name: Schema.Literals(['notes', 'other']),
-  notebook: Schema.NullOr(key),
-})
+// Preparing a Save does not imply that Notes will accept the text.
+const fields = Flow.operations.prepare.input.fields
+const call = Schema.Struct({ id: key, text: fields.text })
+const preparation = Schema.Struct({ ...fields, id: key, notebook: Schema.NullOr(key) })
 const planSchema = Schema.Struct({
   prepared: Schema.Array(Schema.Struct({ ...preparation.fields, flow: key })),
   sent: Schema.Array(key),
