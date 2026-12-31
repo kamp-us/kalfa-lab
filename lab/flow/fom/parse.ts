@@ -5,7 +5,7 @@ export type Field = { name: string, alias?: string, field: string, offset: numbe
 type Binding = { alias: string, offset: number }
 export type Path = {
   maps: { binding?: Binding, fields: Field[] }[]
-  call: { binding?: Binding, target: Endpoint }
+  call: { binding?: Binding, target: Endpoint, offset: number }
 }
 
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/
@@ -65,7 +65,7 @@ export function parse(source: string) {
       if (target.range.end !== colon.range.start || colon.range.end !== op.range.start) {
         throw new Error('Expected @binding:operation without spaces')
       }
-      return { maps, call: { binding, target: [name(target.raw, '@'), name(op.raw)] } }
+      return { maps, call: { binding, target: [name(target.raw, '@'), name(op.raw)], offset: target.range.start } }
     }
   }
 

@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import type { Location } from '@kalfa/diagnostics/Diagnostic'
 import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
 import { parse, type Field, type Path } from './parse.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
@@ -10,13 +11,14 @@ export type Call = {
   kind: 'call'
   id: string
   operation: { binding: string, operation: string }
+  location?: Location
   // Only the legacy, unmapped failure call needs a local class on replay.
   directError?: Schema.Top
   success: Slot
 }
 export type Step = Mapping | Call
 export type Chain = { steps: readonly [...Step[], Call], handlers: readonly Handler[] }
-export type Handler = { source: { tag: string, sources: string[] }, input: Slot, chain: Chain }
+export type Handler = { source: { tag: string, sources: string[] }, input: Slot, chain: Chain, location?: Location }
 export type Definition = { when: Endpoint, input: Slot, chain: Chain }
 
 type Shape = { direct: Schema.Top } | { mapped: Schema.Struct.Fields }
@@ -156,6 +158,7 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     const site: Call = {
       kind: 'call', id: id(), operation: { binding: call.target[0], operation: call.target[1] },
       success: reply.slot,
+      ...(file && { location: location(file, call.offset) }),
     }
     if (errorTag(declaration.input)) site.directError = declaration.input
     return { steps: [...steps, site] as const, site, reply, error: declaration.error }
@@ -180,6 +183,7 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
       steps: [...start.steps, ...then.steps],
       handlers: [{
         source: { tag, sources: [start.site.id] }, input: error.slot,
+        ...(file && { location: location(file, errorHandler) }),
         chain: { steps: handler.steps, handlers: [] },
       }],
     },

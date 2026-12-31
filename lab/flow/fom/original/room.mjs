@@ -11,7 +11,7 @@ import { compile, run } from '../fom.ts'
 import { submit, resume } from './submissions.ts'
 import { saveText } from './command.mjs'
 
-const [root, action, actor, current, mode, input] = process.argv.slice(2)
+const [root, action, actor, current, mode, input, trial] = process.argv.slice(2)
 const record = (...row) => appendFileSync(join(root, 'activity'), JSON.stringify(row) + '\n')
 
 function* connect(key, program, setup) {
@@ -33,25 +33,32 @@ function* connect(key, program, setup) {
       },
     }))
     if (kind === 'send' && program === Notes && mode === 'lost') return { kind: 'unknown' }
+    if (kind === 'send' && program === Editor && mode === 'lost-editor') return { kind: 'unknown' }
     return result
   } }
 }
 
 async function draft(io) {
   const source = readFileSync(new URL('draft.fab', import.meta.url), 'utf8')
-  const definition = compile(source, { editor: Editor, mine: Notes })
+  const catalog = { editor: Editor, mine: Notes }
   const file = join(root, 'draft-' + Buffer.from(actor).toString('base64url'))
   if (action === 'draft') writeFileSync(file, JSON.stringify({
     id: actor, source: ['editor', 'submitted'], data: { id: 'draft-' + actor, text: input },
   }), { flag: 'wx' })
   const state = file + '.json'
-  return run(definition, JSON.parse(readFileSync(file, 'utf8')), {
+  const event = JSON.parse(readFileSync(file, 'utf8'))
+  const host = {
     ...io, mapped() {}, load: () => existsSync(state) ? JSON.parse(readFileSync(state, 'utf8')) : undefined,
     save(_, checkpoint) {
       writeFileSync(state + '.next', JSON.stringify(checkpoint))
       renameSync(state + '.next', state)
     },
-  })
+  }
+  if (trial === '--explain') {
+    const { record } = await import('../explain/record.ts')
+    return record({ path: 'draft.fab', text: source }, catalog, event, host)
+  }
+  return run(compile(source, catalog), event, host)
 }
 
 const result = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {

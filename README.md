@@ -8,6 +8,8 @@ To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and na
 
 ## What you can replay
 
+[Which reply is missing?](lab/flow/fom/explain/README.md) Run `sh packages/program/run --explain` to see the same draft wait on Notes and then its editor. The replay prints source lines and structured evidence from the caller's saved state.
+
 [Check a Save after `@mine` moves](lab/flow/fom/original/README.md). Run `sh packages/program/run --original` to restart a prompt, an agent caller and a draft script without resending the original Save.
 
 [Read two successful Saves, a refusal and an unanswered request together](lab/history/mixed.md). Run `sh packages/program/run --history` to inspect the notebook after close and challenge the reader with broken versions.
