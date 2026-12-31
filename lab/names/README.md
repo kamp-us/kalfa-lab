@@ -6,7 +6,7 @@ Run `sh packages/program/run --names` from the root with Node 26 and pnpm 12. Th
 
 ## The smallest author decision
 
-[Flow](Flow.ts) is an ordinary Lab Program with two operations. `bind` stores a notebook ID under one of two local names. `prepare` uses the state of the flow that got the call:
+[Flow](Flow.ts) is an ordinary Lab Program with two operations. `bind` stores a nonempty notebook ID under one of two local names. An empty string gets `NotAccepted` before the write. It cannot clear a binding. This checks the shape of the address, not whether the notebook exists. `prepare` uses the state of the flow that got the call:
 
 ```ts
 return { ...input, notebook: yield* bindings[input.name].get }
@@ -44,7 +44,7 @@ The [builder](builder.test.mjs) wrote explicit expected recipients. The [blind v
 
 Both suites missed shared address maps between snapshots. The reviewer changed a later snapshot and changed an earlier one too. The law also ignored changes to the recorded addresses if the journal lists stayed the same. Four [regressions](recording.test.mjs) failed before the fix. Now each snapshot gets its own maps, and the law compares them with a separate copy of the originals. The fixture changes a binding; an earlier test name incorrectly attributed that action to Ada.
 
-[How a caller saved a note and still said “unbound”](review.md) records four further review findings, original misses, the separate check of the law itself and what the ordinary command caught afterward.
+[How a caller saved a note and still said “unbound”](review.md) records five further review findings, original misses, the separate check of the law itself and what the ordinary command caught afterward.
 
 ## Limits
 

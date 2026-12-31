@@ -28,6 +28,16 @@ The follow-up brief also excluded empty text. [Can pointed out](https://github.c
 
 **Change:** Before freezing a brief, compare each exclusion against the public declaration. Ask the verifier for one legal input the brief left out. Low cost when declarations are small. This would not establish that a person finds the API easy to learn.
 
+## 4. Empty note text is legal here. An empty address isn't.
+
+[Can found the reverse mismatch](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8240425053): `bind` accepted an empty string even though the law required a nonempty notebook ID. Starting with C, binding `""` replaced C with `""` immediately and after reopen. Both names had the same problem. The scenario runner always supplied real notebook IDs, so the original comparison never tried this input.
+
+The [binding and destination](Flow.ts) now use the same nonempty string schema. Only an unbound preparation or empty state uses `null`. The [journal check](bind-history.test.mjs) confirms that the rejected request never entered the flow. After reopening, the old choice is still C. A corrected bind to D with the same request ID succeeds. This experiment starts with fresh journals. It doesn't migrate old invalid data or establish that every nonempty ID points to a real notebook.
+
+The [builder](bind-builder.test.mjs) and [blind verifier](bind-blind.test.mjs) each had 70 nonblank lines, eight host opens and 20 seconds per version. In a separate comparison both rejected the original and four other faults: accepting `null`, skipping validation on `other`, trimming IDs and always writing to `notes`. Both accepted a minimum-length check as well as the proposed schema. A UUID-only version caused a typed `NotAccepted` to escape each test. [First round](https://github.com/kamp-us/kalfa-lab/commit/6c55c8874b02a4f973fc63db77ad1953477f4e0a): five catches, one error, no credit for that error. After checking the typed outcome explicitly, both caught all six. The packed command keeps the tests, not the disposable source rewrites.
+
+**Change:** Test a declared operation directly when the normal caller supplies only known-good values. Confirm both an accepted call and a rejected call in the journal. A first scratch search for the rejected ID missed even the accepted baseline because the journal encodes its records as JSON. Decoding the records and checking a known accepted ID first exposed that mistake.
+
 ## Could someone predict the route?
 
 Two fresh readers got the first 18 lines of the [initial guide](https://github.com/kamp-us/kalfa-lab/blob/d86e094871ecc772d9c0e82a82cd7cef8fdb7588/lab/names/README.md#L1-L18) and the declaration, not the implementation. One saw Scout and Ada, the other Noor and Ada. Prepare 1 before the project has a notebook, 2 on C, change to D and reopen. Ada prepares 3 in the project and 4 privately on A. Try 3, 1, 4, 2. Both predicted A gets 4, C gets 2, D gets 3 and no one gets 1. Local execution confirmed it. Both declined to infer permissions or exact replies. The guide explains the rule. Two agent readings do not establish human usability, unaided discovery or quality of diagnostics.
