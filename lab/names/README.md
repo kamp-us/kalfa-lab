@@ -12,7 +12,7 @@ Run `sh packages/program/run --names` from the root with Node 26 and pnpm 12. Th
 return { ...input, notebook: yield* bindings[input.name].get }
 ```
 
-The input names the actor, the requested name, the request ID and the text. The result keeps that input and adds the selected notebook, or `null` for an unbound name. The caller won't send an unbound request. There's no search through other flows. The [caller](subject.mjs) holds that result and sends to the notebook ID. It doesn't consult today's name at delivery.
+The input names the actor, the requested name, a nonempty request ID and the text. The text can be empty when preparing a request. The result keeps that input and adds the selected notebook, or `null` for an unbound name. The caller won't send an unbound request. There's no search through other flows. The [caller](subject.mjs) holds that result and sends to the notebook ID. It doesn't consult today's name at delivery.
 
 This is TypeScript, not new shell syntax. Each of four flows has its own journal. Three are personal flows, including two different ways of representing Ada. The fourth serves the project. Four more journals belong to separate instances of [Notes](../../examples/notes/whole/Notes.ts). The same person can switch personal flows and still be Ada. Switching back doesn't copy names from one to the other.
 
@@ -34,7 +34,7 @@ This is TypeScript, not new shell syntax. Each of four flows has its own journal
 
 Every note has the same text. An independent reviewer swapped C and D at delivery. The first two replies still both said `7, Check cart.ts`. The journal check failed: C had `fresh`, D had `held`.
 
-The [observer](observe.mjs) reads all eight stores directly. It uses [History](../history/history.ts) to match calls to applied answers. The [TypeScript law](Save.laws.ts) starts with the original addresses and the caller's complete plan. For each action it compares the entire ordered list of preparations in every flow and Saves in every notebook, live and on JSON replay. A held or unbound ID must be absent from every notebook. A complete recording with an extra Save fails. A missing journal is inconclusive. This check assumes isolated stores and no unrelated traffic.
+The [observer](observe.mjs) reads all eight stores directly. It uses [History](../history/history.ts) to match calls to applied answers. The [TypeScript law](Save.laws.ts) starts with the original addresses and the caller's complete plan. For each action it compares the entire ordered list of preparations in every flow and Saves in every notebook, live and on JSON replay. A held or unbound ID must be absent from every notebook. A complete recording with an extra Save fails. A missing journal or address is inconclusive. A changed address fails. This check assumes isolated stores and no unrelated traffic.
 
 ## What changed during the experiment
 
@@ -44,7 +44,7 @@ The [builder](builder.test.mjs) wrote explicit expected recipients. The [blind v
 
 Both suites missed shared address maps between snapshots. The reviewer changed a later snapshot and changed an earlier one too. The law also ignored changes to the recorded addresses if the journal lists stayed the same. Four [regressions](recording.test.mjs) failed before the fix. Now each snapshot gets its own maps, and the law compares them with a separate copy of the originals. The fixture changes a binding; an earlier test name incorrectly attributed that action to Ada.
 
-[How a caller saved a note and still said “unbound”](review.md) records five further review findings, original misses, the separate check of the law itself and what the ordinary command caught afterward.
+[How a caller saved a note and still said “unbound”](review.md) records the review findings, original misses, the separate check of the law itself and what the ordinary command caught afterward. The [latest comparison](review.md#5-what-changes-after-an-answer) sends rejected requests before and after a reopen and checks what the next caller sees. In the comparison tables, `pass` on a deliberately broken version is a miss. `caught` means an assertion exposed it.
 
 ## Limits
 

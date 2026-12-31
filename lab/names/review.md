@@ -38,6 +38,31 @@ The [builder](bind-builder.test.mjs) and [blind verifier](bind-blind.test.mjs) e
 
 **Change:** Test a declared operation directly when the normal caller supplies only known-good values. Confirm both an accepted call and a rejected call in the journal. A first scratch search for the rejected ID missed even the accepted baseline because the journal encodes its records as JSON. Decoding the records and checking a known accepted ID first exposed that mistake.
 
+## 5. What changes after an answer?
+
+The next nine comments exposed two defects and several holes in what we tested. The complete comparison before this round was [82 tests at 016741c](https://github.com/kamp-us/kalfa-lab/tree/016741c59711f072ff36e90fb1ea657cc995fea5/lab/names). We kept the existing sequences: reopening, sending or even preparing another request can hide the problem.
+
+**Two defects.** [Prepare accepted an empty ID](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8242965191) under a valid host call ID. We saw the call in the flow journal. The normal caller used the same ID in both places, so the host had rejected it first. The [declaration](Flow.ts) now rejects it too. An empty note body is still legal. Separately, [removing just one address](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8245621280) from an otherwise passing recording gave `fail` instead of `inconclusive`. The [law](Save.laws.ts) now requires the address and corresponding journal for every slot. A present but changed address still fails. [A plan naming an unknown notebook](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8244787386) already returned `inconclusive`. The [recording test](recording.test.mjs) now proves it.
+
+**Two histories for one ID.** A [newly rejected ID](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8242117260) can be corrected before close. An [already accepted ID](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8245283807) stays reserved despite a later rejection. The real host did both correctly. In [the new journal tests](bind-history.test.mjs), changing the original C request to D gives `RequestConflict`. Correcting a different rejected ID to D works. Replaying the original answer must not restore C. Both names keep exactly the two accepted calls across reopen.
+
+**Four ways a caller could lie.** The [send comparison](send-variants.mjs) now reaches [the branch that returns `unbound`](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8244336061). The variants call the real Notes or Flow operations. They never edit the journal observations. `sh packages/program/run --names` runs them on the [new builder](routing-builder.test.mjs) and [blind](routing-blind.test.mjs) suites separately from the original eight controls.
+
+| Planted behavior | Original 82 checks | New suites |
+| --- | --- | --- |
+| [Release a missed request only before reopen](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8243473754) | missed | both caught |
+| [Send a personal miss to the project](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8243878620) | missed | both caught |
+| [Restore the old binding after a held delivery](https://github.com/kamp-us/kalfa-lab/pull/64#issuecomment-8242439032) | missed | both caught |
+| Reuse a recipient from another name in the same flow | two failures | both caught |
+
+Original checks here means the old tests with the extra hooks installed. The old comparison couldn't reach the rejected send at all. Both new suites accepted the original, a copy and a JSON round trip. A narrower scratch fault remembered only personal misses prepared *before* the project had a destination. The blind checks and the [Noor and Scout example](recipients.test.mjs) caught it. The builder's routing checks missed it.
+
+The authors worked separately with up to 110 nonblank lines and 12 runs for routing, 80 lines and six host opens for [builder](boundaries-builder.test.mjs) and [blind](boundaries-blind.test.mjs) boundary checks, 20 seconds per file and version. We renamed one colliding variant before scoring. In separate disposable host copies, keeping rejected IDs until close or accepting a conflict after a rejection passed all 82 originals. Both follow-ups caught the latter. The blind suite caught the former; the builder let a typed rejection escape. No credit for that error. After [the first comparison](https://github.com/kamp-us/kalfa-lab/commit/2f1bd09386d29cf1c89378756d425c28a44a76c4) the builder explicitly checked the outcome and caught both. A host that copied the request identity passed. The host edits aren't part of the shipped comparison.
+
+**What the follow-up still missed.** A reviewer left Ada’s original personal flow unbound, changed to a second one that had a notebook, then tried to release the original request. A faulty caller silently sent it to the new notebook and said `unbound`. All 114 tests passed. A broader version of this mistake had failed in the blind suite when the first flow later got a binding. That distinction matters. The [four new cases](representative.test.mjs) leave the original name unbound throughout. Both names and both directions of the switch now catch the leak immediately. The `unbound-new-representative` row shows `pass pass caught`: the two earlier suites missed it, and the new test caught it. The real caller didn't leak.
+
+**Next check:** When checking a lost reply, issue a fresh request immediately after looking up the old one. Verify both what happened during lookup and where the next request goes. A correct reply can hide a wrong change to future work.
+
 ## Could someone predict the route?
 
 Two fresh readers got the first 18 lines of the [initial guide](https://github.com/kamp-us/kalfa-lab/blob/d86e094871ecc772d9c0e82a82cd7cef8fdb7588/lab/names/README.md#L1-L18) and the declaration, not the implementation. One saw Scout and Ada, the other Noor and Ada. Prepare 1 before the project has a notebook, 2 on C, change to D and reopen. Ada prepares 3 in the project and 4 privately on A. Try 3, 1, 4, 2. Both predicted A gets 4, C gets 2, D gets 3 and no one gets 1. Local execution confirmed it. Both declined to infer permissions or exact replies. The guide explains the rule. Two agent readings do not establish human usability, unaided discovery or quality of diagnostics.
