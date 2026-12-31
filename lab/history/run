@@ -1,8 +1,16 @@
 #!/bin/sh
-# Packed consumer; Notes and its dependencies were copied by lab/whole/run.
+# Packed consumer; the focused comparison runs without the whole Notes suite.
 set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
 mkdir -p lab/history
+if [ "${1:-}" = --history ]; then
+  mkdir -p lab/diagnostics examples/notes/whole examples/desk
+  cp "$root/lab/diagnostics/score.mjs" lab/diagnostics/
+  cp "$root/examples/notes/whole/Notes.ts" "$root/examples/notes/whole/Theme.ts" examples/notes/whole/
+  cp "$root/examples/desk/Undo.ts" examples/desk/
+fi
 cp "$(dirname "$0")/"*.ts "$(dirname "$0")/"*.mjs lab/history/
 node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
   --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/history/*.ts
 node --test lab/history/*.test.mjs
+if [ "${1:-}" = --history ]; then node lab/history/compare.mjs; fi

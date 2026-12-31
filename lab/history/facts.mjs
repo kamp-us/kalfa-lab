@@ -1,4 +1,4 @@
-// Disposable host adapter for one complete Lab journal with successful calls.
+// Read a trusted Lab journal from birth. An issued call may not have an answer yet.
 // Only this layer knows the storage layout. Don't join rows or hand out private cells.
 const call = ({ id, operation, input }) => ({ id, operation, input })
 
@@ -16,12 +16,21 @@ export function project(entries) {
         init.add(message)
       } else if (msg._tag === 'call') {
         rows.push({ kind: 'call', message, call: call(msg) })
-      } else if (msg._tag === 'step_ok') {
-        const key = JSON.parse(message)
+      } else if (msg._tag === 'step_ok' || msg._tag === 'step_err') {
+        let key
+        try { key = JSON.parse(message) } catch { return }
         if (!Array.isArray(key) || key.length !== 3 || key[0] !== 'answer' || key[2] !== 0) return
-        const events = msg.value.events.map(({ name, data }) => ({ name, data }))
-        rows.push({ kind: 'answer', message, delivery: key[1], call: call(msg.cmd), reply: msg.value.reply, events })
-      } else return // failures and partial replies are outside this comparison
+        if (msg.cmd?._tag !== 'step') return
+        const link = { message, delivery: key[1], call: call(msg.cmd) }
+        if (msg._tag === 'step_err') {
+          if (msg.error?._tag !== 'declined' || !Object.hasOwn(msg.error, 'reply')) return
+          rows.push({ kind: 'refusal', ...link, reply: msg.error.reply })
+        } else {
+          if (!Array.isArray(msg.value?.events)) return
+          const events = msg.value.events.map(({ name, data }) => ({ name, data }))
+          rows.push({ kind: 'answer', ...link, reply: msg.value.reply, events })
+        }
+      } else return
     } else if (row._tag === 'applied') {
       const source = row.sourceId
       if (init.has(source)) continue
