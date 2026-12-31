@@ -18,7 +18,7 @@ export async function checkAnswer(io: AnswerReader, request: Request): Promise<O
 type Values = Record<string, unknown>
 type Invocation = { site: string, request: Request, values: Values }
 type SavedCall = Invocation & { kind: 'waiting' | 'retry' }
-type Checkpoint = SavedCall | { kind: 'done' }
+export type Checkpoint = SavedCall | { kind: 'done' }
 
 function restore(site: Call, request: Request): Request {
   // The saved fields have already been decoded. Restore the error class, not its wire format.
