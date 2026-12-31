@@ -1,0 +1,11 @@
+# Which reply is the draft waiting for?
+
+## Prediction before implementation
+
+[The same author file](../original/draft.fab), unchanged. Before the caller hears back, `pending` might mean line 3, 5 or 9. After Notes refuses a blank draft and the editor's reply goes missing, the explanation should point to `@editor:markInvalid`, link the refusal and `on InvalidNote`, and never claim that the editor failed. Before the flow learns of the refusal, even a reader who can see Notes' saved answer must not attribute that knowledge to the flow.
+
+Keep the exact call ID, target and original recipient across a restart. Show just the calls reached. Reading twice must not change the evidence, ask a recipient, or finish the draft. A successful Save must not point into the error handler. Check an explicit non-acceptance separately. Reject stale source rather than explaining yesterday's run with today's line numbers. Ordinary waits are not errors. No new syntax, author logging, general debugger, permissions model or retry policy.
+
+[Chief 2's failed-answer test](https://github.com/kamp-us/tea-fabrika/blob/20f45b88b692faf6b653f5b1ea95b8d918cddb50/lab/findings/v1/test/recover.test.ts#L21-L60) compared the caller, saved rows and events through reopen. Read, not rerun. [The previous Lab test](../original/script.test.mjs) checks the actual lookup even when two routes look identical. Can caught a missing restart with an unchanged editor after the notebook moved. This time change source lines independently of the request, with two drafts at the same written call and only one reply recovered. Both `pending` results can be correct while the explanation names the wrong operation. The [earlier compiler trial](../diagnostics/README.md) tested repairs, not whether a reader can understand an interrupted run.
+
+Compare a builder and a blind verifier (95 nonblank test lines and 45 runs each) with independently altered views and a harmless copy. Freeze before comparison. Distinguish broken tests, original misses and later checks. Separately compare the explanation with the original script and actual receiver journals. Test the TypeScript promise on the live view and its JSON copy. Ask fresh readers to predict the next lookup from the existing status or the new evidence. No claim about human comprehension based on agent results.
