@@ -16,7 +16,7 @@ const successRows = (m, id, text, d, a) => {
 }
 
 test("clean empty read", () => {
-  assert.deepStrictEqual(outcomes("nb", read([])), { kind: "found", calls: [] })
+  assert.deepStrictEqual(outcomes("nb", read([])), { kind: "found", notebook: "nb", calls: [] })
 })
 
 test("mixed outcomes in call order, exact JSON, null, and no mutation", () => {
@@ -43,7 +43,7 @@ test("mixed outcomes in call order, exact JSON, null, and no mutation", () => {
   const facts = { ...read(rows), meta: "ignored" }
   const before = structuredClone(facts)
   assert.deepStrictEqual(outcomes("nb", facts), {
-    kind: "found",
+    kind: "found", notebook: "nb",
     calls: [
       { ...first, outcome: { kind: "success", reply: { ok: false, error: "not a refusal" }, events: [{ name: "saved", data: { note: "milk" } }] } },
       { ...blank, outcome: { kind: "refusal", reply: { ok: true } } },
@@ -67,7 +67,7 @@ test("metadata outside JSON payloads is stripped", () => {
     ],
   }
   assert.deepStrictEqual(outcomes("nb", facts), {
-    kind: "found",
+    kind: "found", notebook: "nb",
     calls: [{ ...call("x", "hi"), outcome: { kind: "success", reply: { ok: true }, events: [{ name: "e", data: { v: 1 } }] } }],
   })
 })

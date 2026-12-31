@@ -33,7 +33,7 @@ test('mixed example: replies, refusals, unanswered, ordering, metadata', () => {
     { kind: 'issued', source: 'm7', delivery: Number.MAX_SAFE_INTEGER, call: c7 }, { kind: 'answer', message: 'a7', delivery: Number.MAX_SAFE_INTEGER, call: c7, reply: null, events: [] },
     { kind: 'issued', source: 'm4', delivery: 999, call: c4 }, { kind: 'call', message: 'm4', call: c4 },
   ];
-  const expected = { kind: 'found', calls: [
+  const expected = { kind: 'found', notebook: NB, calls: [
     { ...c007, outcome: { kind: 'success', reply: r007, events: [{ name: 'saved', data: { text: 'remember this', meta: null } }, { name: 'echo', data: [1, 2] }, { name: 'nil', data: null }] } }, { ...cBlank, outcome: { kind: 'refusal', reply: rBlank } },
     { ...c7, outcome: { kind: 'success', reply: null, events: [] } }, { ...c4, outcome: { kind: 'unanswered' } },
   ] };
@@ -46,7 +46,7 @@ test('mixed example: replies, refusals, unanswered, ordering, metadata', () => {
 });
 
 test('empty read yields found with no calls', () => {
-  assert.deepStrictEqual(outcomes(NB, F([])), { kind: 'found', calls: [] });
+  assert.deepStrictEqual(outcomes(NB, F([])), { kind: 'found', notebook: NB, calls: [] });
 });
 
 test('call rows determine report order', () => {
@@ -54,7 +54,7 @@ test('call rows determine report order', () => {
   const rows = [b[1], a[2], b[0], a[0], b[3], a[1], b[2], a[3]];
   const outcome = { kind: 'success', reply: null, events: [] };
   const want = [b[0].call, a[0].call].map((call) => ({ ...call, outcome }));
-  assert.deepStrictEqual(outcomes(NB, F(rows)), { kind: 'found', calls: want });
+  assert.deepStrictEqual(outcomes(NB, F(rows)), { kind: 'found', notebook: NB, calls: want });
 });
 
 rejects('invalid reads, joins, conflicts, duplicate identities, and fields', [
@@ -99,5 +99,5 @@ rejects('invalid reads, joins, conflicts, duplicate identities, and fields', [
 test('JSON call comparison ignores object key order', () => {
   const rows = G(1, 'ok').map((r) => r.call ? { ...r, call: C('ok', 'op', r.kind === 'issued' ? { z: { b: 2, a: 1 }, a: [1, 2] } : { a: [1, 2], z: { a: 1, b: 2 } }) } : r);
   const call = { id: 'ok', operation: 'op', input: { a: [1, 2], z: { a: 1, b: 2 } } };
-  assert.deepStrictEqual(outcomes(NB, F(rows)), { kind: 'found', calls: [{ ...call, outcome: { kind: 'success', reply: null, events: [] } }] });
+  assert.deepStrictEqual(outcomes(NB, F(rows)), { kind: 'found', notebook: NB, calls: [{ ...call, outcome: { kind: 'success', reply: null, events: [] } }] });
 });

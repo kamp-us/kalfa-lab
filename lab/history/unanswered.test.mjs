@@ -31,8 +31,8 @@ test('a missing answer does not free an ID or its delivery', () => {
       const collision = [distinct[0], { ...distinct[1], delivery: 1 }]
       assert.deepEqual(read([...prefix, ...collision]), { kind: 'unknown' })
     }
-    assert.deepEqual(read([...declined, ...distinct]), { kind: 'found', calls: [receipt, waiting] })
-    assert.deepEqual(read([...distinct, ...declined]), { kind: 'found', calls: [waiting, receipt] })
-    assert.equal(agreesWith(receipt, read(distinct)), 'inconclusive', 'whole request absent')
+    assert.deepEqual(read([...declined, ...distinct]), { kind: 'found', notebook: 'book', calls: [receipt, waiting] })
+    assert.deepEqual(read([...distinct, ...declined]), { kind: 'found', notebook: 'book', calls: [waiting, receipt] })
+    assert.equal(agreesWith({ notebook: 'book', ...receipt }, read(distinct)), 'inconclusive', 'whole request absent')
   }
 })

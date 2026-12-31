@@ -23,7 +23,7 @@ function success(id, body = text) {
 }
 const answers = [success(7), refusal, success(8), success(9, 'check tests')]
 const scoped = work => Effect.runPromise(Effect.scoped(Effect.gen(work)))
-const summary = (n, waiting = false) => ({ kind: 'found', calls: requests.slice(0, n).map((call, i) => ({
+const summary = (notebook, n, waiting = false) => ({ kind: 'found', notebook, calls: requests.slice(0, n).map((call, i) => ({
   ...call, outcome: waiting && i === n - 1 ? { kind: 'unanswered' } : answers[i],
 })) })
 
@@ -48,15 +48,15 @@ for (const lost of ['007', 'blank']) test(`lose ${lost}, finish 7, check again a
     })))
     return open(Notes, counted, store).pipe(Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => 'dark'))
   }
+  let notebook
   const receive = (caller, request) => Effect.match(caller.operations.save(request.input), {
-    onSuccess: reply => ({ ...request, outcome: { kind: 'success', reply } }),
+    onSuccess: reply => ({ notebook, ...request, outcome: { kind: 'success', reply } }),
     onFailure: error => {
       assert.ok(error instanceof InvalidNote)
-      return { ...request, outcome: { kind: 'refusal', reply: { _tag: error._tag } } }
+      return { notebook, ...request, outcome: { kind: 'refusal', reply: { _tag: error._tag } } }
     },
   })
   const store = disk()
-  let notebook
   await scoped(function* () {
     const host = yield* connect(store)
     const birth = yield* Effect.promise(() => read(store))
@@ -67,7 +67,7 @@ for (const lost of ['007', 'blank']) test(`lose ${lost}, finish 7, check again a
       if (request.id !== lost) receipts.push(receipt)
       const log = yield* Effect.promise(() => read(store))
       const live = outcomes(notebook, project(log))
-      assert.deepEqual(live, summary(i + 1))
+      assert.deepEqual(live, summary(notebook, i + 1))
       const observed = receipts.find(r => r.id === request.id)
       assert.equal(agreesWith(observed, live), request.id === lost ? 'inconclusive' : 'pass')
     }
@@ -95,13 +95,19 @@ for (const lost of ['007', 'blank']) test(`lose ${lost}, finish 7, check again a
     for (const [i, start] of starts.entries()) {
       entries = start.rows
       const report = yield* outcomes
-      assert.deepEqual(report, summary(i + 1, true))
+      assert.deepEqual(report, summary(notebook, i + 1, true))
       assert.deepEqual(yield* current, { kind: 'unknown' })
-      assert.equal(agreesWith(receipts.find(r => r.id === requests[i].id), report), 'inconclusive')
+      for (const [j, request] of requests.entries()) {
+        const receipt = receipts.find(r => r.id === request.id)
+        assert.equal(agreesWith(receipt, report), j < i ? 'pass' : 'inconclusive')
+        const changed = { ...receipt, input: { text: 'different' } }
+        assert.equal(agreesWith(changed, report), j <= i ? 'fail' : 'inconclusive')
+        assert.equal(agreesWith({ ...receipt, notebook: 'elsewhere' }, report), 'inconclusive')
+      }
     }
     entries = undefined
     const final = yield* outcomes
-    assert.deepEqual(final, summary(4))
+    assert.deepEqual(final, summary(notebook, 4))
     assert.deepEqual(yield* current, { kind: 'unknown' })
     for (const receipt of receipts) assert.equal(agreesWith(receipt, final), 'pass')
     // Both good answers travel with their matching events. Only the caller can expose the swap.

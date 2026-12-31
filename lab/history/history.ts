@@ -24,13 +24,11 @@ const outcome = Schema.Union([
 ])
 const observed = Schema.Struct({ ...call.fields, outcome })
 const completed = Schema.Struct({ ...call.fields, ...success })
-const report = <A extends Schema.Top>(item: A) => Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("unknown") }),
-  Schema.Struct({ kind: Schema.Literal("found"), calls: Schema.Array(item) }),
-])
-const Outcomes = report(observed)
-const Report = report(completed)
-const unknown = { kind: "unknown" } as const
+const Unknown = Schema.Struct({ kind: Schema.Literal("unknown") })
+const found = { kind: Schema.Literal("found") }
+const Outcomes = Schema.Union([Unknown, Schema.Struct({ ...found, notebook: key, calls: Schema.Array(observed) })])
+const Report = Schema.Union([Unknown, Schema.Struct({ ...found, calls: Schema.Array(completed) })])
+const unknown = Object.freeze({ kind: "unknown" } as const)
 
 export function outcomes(target: string, facts: unknown): typeof Outcomes.Type {
   const decoded = decodeFacts(facts)
@@ -73,7 +71,7 @@ export function outcomes(target: string, facts: unknown): typeof Outcomes.Type {
       : { kind: "refusal", reply: answer.reply } })
   }
   if (issued.size || answers.size || applied.size) return unknown
-  return { kind: "found", calls }
+  return { kind: "found", notebook: decoded.value.notebook, calls }
 }
 
 // The original reader promises a complete list of successes. Never omit a neighbor.
