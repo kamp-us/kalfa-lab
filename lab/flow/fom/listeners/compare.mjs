@@ -14,6 +14,6 @@ try {
     export const { connect, close, eligible } = key === 'original' ? original : variants[key](original)
   `)
   for (const key of ['original', ...Object.keys(variants)]) {
-    compareVersion(dir, { builder: 4, blind: 4 }, key, key === 'original' || key === 'validAlternative')
+    compareVersion(dir, { builder: 4, blind: 4 }, key, ['original', 'validAlternative', 'detached'].includes(key))
   }
 } finally { rmSync(dir, { recursive: true, force: true }) }

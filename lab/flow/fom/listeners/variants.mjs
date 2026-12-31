@@ -45,6 +45,11 @@ export const variants = {
       return rows.filter(row => !recipients.has(row.recipient));
     },
   }),
+  detached: real => ({
+    connect: (...args) => structuredClone(real.connect(...args)),
+    close: (...args) => structuredClone(real.close(...args)),
+    eligible: (...args) => structuredClone(real.eligible(...args)),
+  }),
   validAlternative: real => ({
     ...real,
     connect: connectBy(sameRoute),
