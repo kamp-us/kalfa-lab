@@ -43,6 +43,12 @@ async function inspect(dir) {
   })
 }
 
+function saved(id, text, number) {
+  const reply = { id: number, text }
+  const outcome = { kind: 'success', reply, events: [{ name: 'saved', data: reply }] }
+  return { id, operation: 'save', input: { text }, outcome }
+}
+
 test('identical Save receipts belong to different notebooks on disk', async t => {
   const dirs = ['a', 'b'].map(name => mkdtempSync(join(tmpdir(), `notes-${name}-`)))
   t.after(() => dirs.forEach(dir => rmSync(dir, { recursive: true, force: true })))
@@ -75,4 +81,25 @@ test('identical Save receipts belong to different notebooks on disk', async t =>
   assert.equal(agreesWith(first, after), 'inconclusive')
   assert.deepEqual(await inspect(a), left)
   assert.deepEqual(await inspect(b), after)
+
+  // Same request ID and note number, different text. A cache keyed by either leaks B into A.
+  const other = await save(a, '7', 'check styles')
+  const shared = saved('007', 'check src/cart.ts', 7)
+  const callsA = [shared, saved('7', 'check styles', 8)]
+  const callsB = [shared, saved('7', 'check tests', 8)]
+  const reportA = await inspect(a)
+  assert.deepEqual(reportA, { kind: 'found', notebook: first.notebook, calls: callsA })
+  assert.equal(agreesWith(other, reportA), 'pass')
+  assert.equal(agreesWith(extra, reportA), 'inconclusive')
+  assert.deepEqual(await inspect(b), { kind: 'found', notebook: second.notebook, calls: callsB })
+  assert.equal(agreesWith(other, after), 'inconclusive')
+
+  // Even ID plus input is unsafe: the same Save can return different note numbers.
+  await save(a, 'only-a', 'check imports')
+  await save(a, 'again', 'check src/cart.ts')
+  await save(b, 'again', 'check src/cart.ts')
+  assert.deepEqual((await inspect(a)).calls, [
+    ...callsA, saved('only-a', 'check imports', 9), saved('again', 'check src/cart.ts', 10),
+  ])
+  assert.deepEqual((await inspect(b)).calls, [...callsB, saved('again', 'check src/cart.ts', 9)])
 })
