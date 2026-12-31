@@ -9,7 +9,7 @@ import { fileJournal } from '@kampus/tea/node'
 import { open } from '@kalfa/program/lab'
 import { InvalidNote, Notes, NotesLive } from '../../examples/notes/whole/Notes.ts'
 import { CanRead, Load } from '../../examples/notes/whole/Theme.ts'
-import { History, using } from './history.ts'
+import { History, outcomes, using } from './history.ts'
 import { project } from './facts.mjs'
 import { agreesWith } from './outcome.laws.ts'
 
@@ -56,18 +56,25 @@ for (const lost of ['007', 'blank']) test(`lose ${lost}, finish 7, check again a
     },
   })
   const store = disk()
+  let notebook
   await scoped(function* () {
     const host = yield* connect(store)
-    for (const request of requests) {
+    const birth = yield* Effect.promise(() => read(store))
+    notebook = JSON.parse(birth[0].record).record.state.notebook
+    for (const [i, request] of requests.entries()) {
       const receipt = yield* receive(host.client(request.id), request)
       // Suppress delivery to our caller, not the journal write.
       if (request.id !== lost) receipts.push(receipt)
+      const log = yield* Effect.promise(() => read(store))
+      const live = outcomes(notebook, project(log))
+      assert.deepEqual(live, summary(i + 1))
+      const observed = receipts.find(r => r.id === request.id)
+      assert.equal(agreesWith(observed, live), request.id === lost ? 'inconclusive' : 'pass')
     }
   })
   assert.deepEqual(starts.map(s => s.input), requests.map(r => r.input))
   assert.deepEqual(receipts.map(r => r.id), requests.map(r => r.id).filter(id => id !== lost))
   const before = await read(disk())
-  const notebook = JSON.parse(before[0].record).record.state.notebook
   const request = requests.find(r => r.id === lost)
   await scoped(function* () {
     const host = yield* connect(disk())
@@ -97,6 +104,14 @@ for (const lost of ['007', 'blank']) test(`lose ${lost}, finish 7, check again a
     assert.deepEqual(final, summary(4))
     assert.deepEqual(yield* current, { kind: 'unknown' })
     for (const receipt of receipts) assert.equal(agreesWith(receipt, final), 'pass')
+    // Both good answers travel with their matching events. Only the caller can expose the swap.
+    const swapped = structuredClone(final)
+    const [a, , b] = swapped.calls
+    ;[a.outcome, b.outcome] = [b.outcome, a.outcome]
+    for (const receipt of receipts) {
+      const expected = ['007', '7'].includes(receipt.id) ? 'fail' : 'pass'
+      assert.equal(agreesWith(receipt, swapped), expected)
+    }
     assert.deepEqual(yield* outcomes, final)
   })
   assert.equal(starts.length, 4)
