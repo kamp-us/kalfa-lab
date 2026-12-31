@@ -28,6 +28,25 @@ export const follow = {
       },
     }
   },
+  'unbound-new-representative': () => {
+    let current = 'a1'
+    const bindings = new Map(), missed = new Map()
+    return {
+      bind(flow, name, book) { bindings.set(`${flow}:${name}`, book) },
+      represent(flow) { current = flow },
+      unbound(flow, request) {
+        if (flow === current) missed.set(request.id, { flow, ...request })
+      },
+      missing(id, books) {
+        const request = missed.get(id)
+        if (!request || request.flow === current) return
+        // The old flow still lacks the name. Fall back to Ada's new flow.
+        if (bindings.has(`${request.flow}:${request.name}`)) return
+        const book = bindings.get(`${current}:${request.name}`)
+        if (book) return { id, text: request.text, notebook: books[book] }
+      },
+    }
+  },
   'restore-binding-after-send': () => {
     const flows = new Map()
     return {
