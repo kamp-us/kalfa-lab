@@ -38,6 +38,20 @@ export const variants = {
       seen.set(id, JSON.stringify(input))
     }
   }),
+  'unchecked-unanswered-id': change(({ rows }) => {
+    // Pretend a second issuance can reuse an ID until it has an answer.
+    const used = new Set()
+    for (const row of rows) if (row?.kind === 'call' && row.call) {
+      const sent = rows.find(r => r?.kind === 'issued' && r.source === row.message)
+      if (used.has(row.call.id) && sent?.call && !rows.some(r =>
+        ['answer', 'refusal'].includes(r?.kind) && r.delivery === sent.delivery)) {
+        const id = `${row.call.id}-pending`
+        row.call = { ...row.call, id }
+        sent.call = { ...sent.call, id }
+      }
+      used.add(row.call.id)
+    }
+  }),
   'assume-applied': change(({ rows }) => {
     for (const row of rows) if (['answer', 'refusal'].includes(row?.kind) &&
       !rows.some(r => r?.kind === 'applied' && r.source === row.message)) {

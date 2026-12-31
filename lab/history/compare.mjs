@@ -6,7 +6,8 @@ import { variants } from './variants.mjs'
 // Inside the disposable packed consumer only. Keep the frozen tests unchanged.
 const dir = `${import.meta.dirname}/challenge`
 mkdirSync(dir, { recursive: true })
-const suites = { 'mixed-builder': 4, 'mixed-blind': 5 }
+const suites = { 'mixed-builder': 4, 'mixed-blind': 5, unanswered: 1 }
+copyFileSync(`${import.meta.dirname}/outcome.laws.ts`, `${dir}/outcome.laws.ts`)
 for (const suite of Object.keys(suites)) {
   const file = `${suite}.test.mjs`
   const path = `${import.meta.dirname}/${file}`
