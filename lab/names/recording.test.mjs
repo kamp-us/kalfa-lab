@@ -16,9 +16,13 @@ for (const [kind, first, second] of [['books', 'C', 'D'], ['flows', 'project', '
   })
 
   test(`compare recorded ${kind} to the original addresses, even after reopen`, async () => {
-    const [start, prepared, sent, reopened] = await run([...actions, ['reopen']])
+    const [start, , sent, reopened] = await run([...actions, ['reopen']])
     const check = atRecipients(start.flows, start.books)
-    const want = { ...prepared.result, flow: start.flows.project, stage: 'sent' }
+    const want = {
+      prepared: [{ id: 'first', actor: 'scout', name: 'notes', text: 'Check cart.ts',
+        flow: start.flows.project, notebook: start.books.C }],
+      sent: ['first'],
+    }
     const altered = structuredClone(reopened)
     const slots = altered[kind]
     assert.equal(check(want, sent), 'pass')
