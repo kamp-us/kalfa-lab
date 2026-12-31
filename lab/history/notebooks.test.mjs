@@ -21,16 +21,16 @@ async function read(store) {
   return log.entries
 }
 
-function save(dir) {
+function save(dir, id = '007', text = 'check src/cart.ts') {
   return scoped(function* () {
     const store = disk(dir)
     const host = yield* open(Notes, NotesLive, store).pipe(
       Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => 'dark'))
     const birth = yield* Effect.promise(() => read(store))
     const { notebook } = JSON.parse(birth[0].record).record.state
-    const input = { text: 'check src/cart.ts' }
-    const reply = yield* host.client('007').operations.save(input)
-    return { notebook, id: '007', operation: 'save', input, outcome: { kind: 'success', reply } }
+    const input = { text }
+    const reply = yield* host.client(id).operations.save(input)
+    return { notebook, id, operation: 'save', input, outcome: { kind: 'success', reply } }
   })
 }
 
@@ -62,4 +62,17 @@ test('identical Save receipts belong to different notebooks on disk', async t =>
   assert.equal(agreesWith(first, right), 'inconclusive')
   assert.equal(agreesWith(second, left), 'inconclusive')
   assert.deepEqual(await inspect(b), right)
+
+  // Equal histories cannot expose swapped call lists under correct notebook names.
+  const extra = await save(b, '7', 'check tests')
+  assert.equal(extra.notebook, second.notebook)
+  assert.deepEqual(extra.outcome.reply, { id: 8, text: 'check tests' })
+  const after = await inspect(b)
+  assert.equal(after.kind, 'found')
+  assert.deepEqual(after.calls.map(c => c.id), ['007', '7'])
+  assert.equal(agreesWith(second, after), 'pass')
+  assert.equal(agreesWith(extra, after), 'pass')
+  assert.equal(agreesWith(first, after), 'inconclusive')
+  assert.deepEqual(await inspect(a), left)
+  assert.deepEqual(await inspect(b), after)
 })
