@@ -1,0 +1,17 @@
+#!/bin/sh
+# Run only from the source-free consumer built by packages/program/run.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
+mkdir -p lab/names lab/history examples/notes/whole examples/desk
+cp "$root/lab/names/"*.ts "$root/lab/names/"*.mjs lab/names/
+cp "$root/lab/history/history.ts" "$root/lab/history/facts.mjs" lab/history/
+cp "$root/examples/notes/whole/Notes.ts" "$root/examples/notes/whole/Theme.ts" examples/notes/whole/
+cp "$root/examples/desk/Undo.ts" examples/desk/
+node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
+  --allowImportingTsExtensions --skipLibCheck --types node --noEmit lab/names/*.ts
+node --test lab/names/*.test.mjs
+if [ "${1:-}" = --names ]; then
+  mkdir -p lab/diagnostics
+  cp "$root/lab/diagnostics/score.mjs" lab/diagnostics/
+  node lab/names/compare.mjs
+fi
