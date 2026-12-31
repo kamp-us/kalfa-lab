@@ -1,5 +1,7 @@
 # Did request `007` get the right answer?
 
+[What if a blank Save was refused between the two successful calls?](mixed.md) The new `outcomes` read keeps all three calls and can also show an issued call with no answer. The original `current` read below still requires complete successes.
+
 Yes in this run. An ordinary [History Program](history.ts) reconstructed two successful calls after Notes exited. It needed a read supplied by the host. It didn't need the Notes code, a Notes client or the rules about what a Save should do.
 
 Run `sh packages/program/run` from the root with Node 26 and pnpm 12. Look for `inspect two old Saves`. The test uses a disposable consumer of the packed package. [Prediction and closest prior test](prediction.md).

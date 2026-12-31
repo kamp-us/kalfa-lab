@@ -10,9 +10,10 @@ node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --target esnext 
 case "$#:${1:-}" in
   0:) ;;
   1:--replacement) node replacement.ts; exit 0;;
+  1:--history) exec sh "$(dirname "$0")/../../lab/history/run" "$1";;
   1:--names) exec sh "$(dirname "$0")/../../lab/names/run" "$1";;
   1:--overnight|1:--fom|1:--diagnostics) exec sh "$(dirname "$0")/../../lab/flow/run" "$1";;
-  *) echo 'usage: sh packages/program/run [--replacement | --names | --overnight | --fom | --diagnostics]' >&2; exit 2;;
+  *) echo 'usage: sh packages/program/run [--replacement | --history | --names | --overnight | --fom | --diagnostics]' >&2; exit 2;;
 esac
 node save.ts
 node failures.ts
