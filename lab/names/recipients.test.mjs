@@ -4,7 +4,7 @@ import { atRecipients } from './Save.laws.ts'
 import { run } from './subject.mjs'
 
 for (const actor of ['scout', 'noor']) {
-  test(`Ada changes the project while ${actor}'s Save waits`, async () => {
+  test(`The project changes notebooks while ${actor}'s Save waits`, async () => {
     const text = 'Check cart.ts'
     const trace = await run([
       ['bind', 'a1', 'notes', 'A'], ['bind', 'n1', 'notes', 'B'],
@@ -42,9 +42,9 @@ for (const actor of ['scout', 'noor']) {
     assert.equal(check(want, evidence), 'fail')
     ;[received.C[0], received.D[0]] = [received.D[0], received.C[0]]
     assert.equal(check(want, evidence), 'pass')
-    assert.equal(check(want, { prepared, received: { ...received, B: null } }), 'inconclusive')
-    assert.equal(check(want, { prepared, received: { ...received, B: received.C } }), 'fail')
-    assert.equal(check(want, { received }), 'inconclusive')
+    assert.equal(check(want, { ...evidence, received: { ...received, B: null } }), 'inconclusive')
+    assert.equal(check(want, { ...evidence, received: { ...received, B: received.C } }), 'fail')
+    assert.equal(check(want, { ...evidence, prepared: undefined }), 'inconclusive')
     prepared.project[0].actor = 'ada'
     assert.equal(check(want, evidence), 'fail')
   })

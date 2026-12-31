@@ -67,7 +67,7 @@ async function session(scope, stores, caller, change) {
   }
   return async action => {
     const result = await act(action)
-    return { result, books, flows, ...await observe(stores, flows, books) }
+    return { result, books: { ...books }, flows: { ...flows }, ...await observe(stores, flows, books) }
   }
 }
 
