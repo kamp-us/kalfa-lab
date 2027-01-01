@@ -1,11 +1,27 @@
 #!/bin/sh
-# Run one .fab file in the Lab's disposable sample room.
 set -eu
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ ! -f "$1" ]; then
-  echo 'usage: sh fabsh FILE [START]' >&2
-  exit 2
-fi
 root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
-case $1 in /*) file=$1 ;; *) file=$PWD/$1 ;; esac
-shift
-exec sh "$root/lab/flow/fom/composition/run" node ../demo/main.mjs "$file" "$@"
+flow=$root/lab/flow/fom
+usage() {
+  echo 'usage: ./fabsh FILE [START] | --serve DIR [FILE] | --room DIR | --scan DIR PATH' >&2
+  exit 2
+}
+absolute() { case $1 in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
+case ${1-} in
+  --serve)
+    [ "$#" -ge 2 ] && [ "$#" -le 3 ] && [ -n "$2" ] || usage
+    file=${3-"$flow/remind/remind.fab"}
+    [ -f "$file" ] || usage
+    exec sh "$flow/composition/run" --serve "$(absolute "$2")" "$(absolute "$file")" ;;
+  --room)
+    [ "$#" -eq 2 ] || usage
+    exec node "$flow/prompt/client.mjs" "$2" ;;
+  --scan)
+    [ "$#" -eq 3 ] || usage
+    exec node "$flow/prompt/client.mjs" "$2" --scan "$3" ;;
+  *)
+    [ "$#" -ge 1 ] && [ "$#" -le 2 ] && [ -f "$1" ] || usage
+    file=$(absolute "$1")
+    shift
+    exec sh "$flow/composition/run" node ../demo/main.mjs "$file" "$@" ;;
+esac

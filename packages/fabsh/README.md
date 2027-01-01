@@ -1,6 +1,6 @@
 # Read a fabsh script without running it
 
-This is the Lab baseline for the existing language. An editor can recover the original text, keep the good lines around a mistake and ask what belongs at the cursor. `read` and `hint` still use the existing grammar:
+An editor can recover the original text, keep the good lines around a mistake and ask what belongs at the cursor. `read` and `hint` share a grammar:
 
 ```ts
 import { hint, read } from '@kalfa/fabsh'
@@ -14,6 +14,8 @@ const slot = hint(source, 'script', 9, file)
 ```
 
 `read` returns tokens, parsed lines, normalized lines (for example, one per grouped import) and faults. `hint` describes a grammar position, not a list of installed choices. Both accept `prompt`, `exec` or `script`. The optional file identifies the source. Positions count UTF-16 code units from zero, with the end excluded. See the [typed consumer](test/blind-consumer.ts) and [short regression cases](test/guard.test.mjs).
+
+In `prompt` and `exec`, `@mine:save --text "lower kick"` reads as the same `input` as `@mine save --text "lower kick"`. Both sides of the call colon must touch their names. `@mine:status` is a complete input without arguments. An arrow makes `@mine:status -> @today.heard` an edge instead. `@mine:` still asks for an event, and `@mine: status` still expects an arrow. The `script` grammar is unchanged. See the [input and edge checks](test/input.test.mjs).
 
 With Node 26 and pnpm 12, run `sh packages/fabsh/run` from the repository root. It builds and packs the private package, removes the build directory and installs the tarball in a new project with Effect 4.2.2. It checks TypeScript declarations and runs the Node tests there. The first install needs the pinned dependencies cached or available from the registry. The consumer install runs offline. No product checkout or running service is needed.
 
