@@ -5,7 +5,7 @@ import { parse, type Field, type Path } from './parse.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
 
 export type Slot = { id: string, alias?: string }
-type Reference = { source: string, field: string }
+type Reference = { source: string, field: string } | { binding: string, output: string }
 type Mapping = { kind: 'map', fields: Record<string, Reference>, output: Slot }
 export type Call = {
   kind: 'call'
@@ -58,7 +58,8 @@ function checkInput(value: Shape, expected: Schema.Top, target: Endpoint) {
 }
 
 export function compile(source: string, catalog: Catalog, file?: SourceFile): Definition {
-  const { when, first, success, failure, tag, errorHandler } = parse(source)
+  const { when, first, success, refusal } = parse(source)
+  const failure = refusal?.failure
   const [binding, event] = when
   if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
     throw new Error(`Missing event ${binding}#${event}`)
@@ -105,8 +106,8 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
     if (!file) return new Error(`Unknown name $${alias}`)
     // Success has already been checked when compiling the refusal. Its bindings
     // explain a failed lookup but never participate in resolving a read.
-    const declaration = route === failure
-      ? [...success.maps, success.call].find(step => step.binding?.alias === alias)?.binding
+    const declaration = refusal && route === refusal.failure
+      ? success.flatMap(path => [...path.maps, path.call]).find(step => step.binding?.alias === alias)?.binding
       : undefined
     // A typo in $commment.body shouldn't change which field the author reads.
     const possibleTypo = !declaration && offersField(scope, field)
@@ -119,8 +120,8 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
       hint += ` Remove only the unused $${alias} binding on the success path; keep the -> and the step that follows.`
     }
     const read = { alias, location: location(file, offset), hint }
-    return declaration ? new UnavailableValue({
-      ...read, declaration: location(file, declaration.offset), errorHandler: location(file, errorHandler),
+    return declaration && refusal ? new UnavailableValue({
+      ...read, declaration: location(file, declaration.offset), errorHandler: location(file, refusal.errorHandler),
     }) : new UnknownName(read)
   }
 
@@ -134,6 +135,17 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
       for (const read of map.fields) {
         const { name, alias, field } = read
         if (Object.hasOwn(fields, name)) throw new Error(`Duplicate field ${name}`)
+        if (read.outputBinding) {
+          // There is no checkpoint for a completed call awaiting a new mapping.
+          if (route !== first) throw new Error('Output reads must precede the first call')
+          const binding = read.outputBinding
+          if (!Object.hasOwn(catalog, binding)) throw new Error(`Missing Program ${binding}`)
+          const { outputs } = catalog[binding]!
+          if (!outputs || !Object.hasOwn(outputs, field)) throw new Error(`Missing output @${binding}.${field}`)
+          mapped[name] = outputs[field]!
+          fields[name] = { binding, output: field }
+          continue
+        }
         let from = current
         if (alias) {
           const bound = scope.get(alias)
@@ -167,25 +179,38 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
   const input = direct(catalog[binding]!.events[event]!)
   const scope: Scope = new Map()
   const start = path(first, input, scope)
-  if (errorTag(start.error) !== tag) throw new Error(`Call must declare tagged error ${tag}`)
+  if (refusal && errorTag(start.error) !== refusal.tag) {
+    throw new Error(`Call must declare tagged error ${refusal.tag}`)
+  }
   // Both continuations inherit only names bound at the call, not each other's replies.
   const successScope = new Map(scope)
-  const then = path(success, start.reply, successScope)
-  const error = direct(start.error)
-  const handler = path(failure, error, new Map(scope))
-  if (then.error !== Schema.Never || handler.error !== Schema.Never) {
-    throw new Error('Terminal operations must not declare errors')
+  const prefix: Step[] = []
+  let last = start
+  function requireHandled(call: ReturnType<typeof path>) {
+    if (call.error === Schema.Never) return
+    const { binding, operation } = call.site.operation
+    throw new Error(`Unhandled ${errorTag(call.error) ?? 'error'} from @${binding}:${operation}`)
+  }
+  if (!refusal) requireHandled(start)
+  for (const route of success) {
+    prefix.push(...last.steps)
+    last = path(route, last.reply, successScope)
+    requireHandled(last)
+  }
+  const handlers: Handler[] = []
+  if (refusal) {
+    const error = direct(start.error)
+    const handler = path(refusal.failure, error, new Map(scope))
+    requireHandled(handler)
+    handlers.push({
+      source: { tag: refusal.tag, sources: [start.site.id] }, input: error.slot,
+      ...(file && { location: location(file, refusal.errorHandler) }),
+      chain: { steps: handler.steps, handlers: [] },
+    })
   }
   for (const slot of unused) throw new Error(`Unused name $${slot.alias}`)
   return {
     when, input: input.slot,
-    chain: {
-      steps: [...start.steps, ...then.steps],
-      handlers: [{
-        source: { tag, sources: [start.site.id] }, input: error.slot,
-        ...(file && { location: location(file, errorHandler) }),
-        chain: { steps: handler.steps, handlers: [] },
-      }],
-    },
+    chain: { steps: [...prefix, ...last.steps], handlers },
   }
 }

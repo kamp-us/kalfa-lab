@@ -7,7 +7,10 @@ export type { Catalog, Endpoint, Occurrence, Outcome, Request } from '../flow.ts
 export type AnswerReader = Pick<FlowIO, 'identify' | 'lookup'> & {
   lookupOriginal?: FlowIO['lookup']
 }
-export type IO = FlowIO & AnswerReader & { mapped(value: unknown): void }
+export type IO = FlowIO & AnswerReader & {
+  mapped(value: unknown): void
+  readOutput?: (binding: string, output: string) => Promise<unknown>
+}
 
 // The reader has no send permission. Older hosts can only check the current binding.
 export async function checkAnswer(io: AnswerReader, request: Request): Promise<Outcome> {
@@ -26,8 +29,9 @@ function restore(site: Call, request: Request): Request {
   return { ...request, input: site.directError.make(request.input) }
 }
 
-function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values) {
+function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values, outputs: Map<string, unknown>) {
   return Object.fromEntries(Object.entries(step.fields).map(([key, read]) => {
+    if ('binding' in read) return [key, outputs.get(`${read.binding}.${read.output}`)]
     const record = values[read.source] as Record<string, unknown>
     return [key, record[read.field]]
   }))
@@ -52,12 +56,21 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
   const saved = io.load(id) as Checkpoint | undefined
   if (saved?.kind === 'done') return 'done'
   const values = saved?.values ?? { [definition.input.id]: data }
+  const outputs = new Map<string, unknown>()
 
   async function execute(chain: Chain, current: unknown, resume?: SavedCall): Promise<'done' | 'pending'> {
     for (const step of chain.steps) {
       if (resume && (step.kind !== 'call' || step.id !== resume.site)) continue
       if (step.kind === 'map') {
-        current = evaluateMapping(step, values)
+        for (const read of Object.values(step.fields)) {
+          if (!('binding' in read)) continue
+          const key = `${read.binding}.${read.output}`
+          if (outputs.has(key)) continue
+          const value = await io.readOutput?.(read.binding, read.output)
+          if (value === undefined) return 'pending'
+          outputs.set(key, value)
+        }
+        current = evaluateMapping(step, values, outputs)
         io.mapped(current)
         values[step.output.id] = current
         continue
