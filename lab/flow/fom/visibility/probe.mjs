@@ -12,25 +12,30 @@ const third = {id:9,text:`${path}: Vocal at 2:10`}
 const baseline = {id:8,text:'sunrise.wav: Bring the strings back.'}
 const restart = {op:'restart'}, inspect = {op:'inspect'}
 function scan(notes, change='export-1') { return {op:'export', path, change, notes} }
-const observed = []
 for(const forward of [false,true]) {
-  for (const second of [baseline,{...baseline,text:'sunrise.wav: Only the outro.'}]) {
-    const notes = [first,second,third]
+  async function observe(matching,second) {
+    const notes = [matching,second,third]
     const steps = [scan(notes),restart,inspect,inspect,scan([second,third],'export-2'),restart,inspect,inspect]
     const trace = await run({forward,steps})
     for(const [i,snapshot] of trace.entries()) {
       const count = i<4?1:2
       const inputs = [steps[0],steps[4]].slice(0,count).map(({op,...data})=>data)
-      const replies = inputs.map((row,i)=>({...row,notes:i?[third]:[first,third]}))
+      const replies = inputs.map((row,i)=>({...row,notes:i?[third]:[matching,third]}))
       const emitted = replies.map(({path,change,notes})=>({name:'reported',data:{path,change,ids:notes.map(n=>n.id)}}))
       const history = forward ? emitted : []
       assert.deepEqual(snapshot,{inputs,replies,emitted,history,received:history,reads:count,sends:count})
     }
     const {inputs,...visible} = trace[3]
     console.log(JSON.stringify({forward,inputs,...visible,afterRemovingRowFromInput:trace[7].received}))
-    if(second===baseline) observed.push(visible)
-    else assert.deepEqual(visible,observed.at(-1))
+    return visible
   }
+  const original = await observe(first,baseline)
+  assert.deepEqual(await observe(first,{...baseline,text:'sunrise.wav: Only the outro.'}),original)
+  const changed = await observe({...first,text:`${path}: Snare at bar 33`},baseline)
+  assert.notDeepEqual(changed.replies,original.replies)
+  assert.deepEqual(changed.emitted,original.emitted)
+  assert.deepEqual(changed.history,original.history)
+  assert.deepEqual(changed.received,original.received)
 }
 
 // Apply one source mutation per build, before the listener sees any data.
