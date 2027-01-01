@@ -1,0 +1,30 @@
+#!/bin/sh
+# Like visibility/run, apply both experimental patches only to a disposable copy.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/../../../.." && pwd -P)
+cd "$root"
+here=$root/lab/flow/fom/remind
+work=$(mktemp -d "$here/.build.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+export TMPDIR="$work"
+mkdir -p "$work/packages" "$work/lab/flow/fom/chains/demo"
+cp -R packages/program "$work/packages/"
+(cd "$work" && patch -p1 < "$root/lab/flow/fom/visibility/tea.patch")
+for name in fabsh diagnostics; do ln -s "$root/packages/$name" "$work/packages/$name"; done
+ln -s "$root/examples" "$work/examples"
+cp -R lab/flow/replay lab/flow/*.ts lab/flow/*.mjs lab/flow/comment.json lab/flow/overnight.fab lab/flow/run "$work/lab/flow/"
+cp lab/flow/fom/*.ts "$work/lab/flow/fom/"
+cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
+(cd "$work/packages/program" && patch -p1 < "$root/experiments/tea-candidate/program.patch")
+sh "$work/packages/program/run" --mix
+runtime="$work/lab/flow/fom/chains/demo/.runtime"
+mkdir "$runtime/lab/flow/fom/remind"
+cd "$runtime/lab/flow/fom/remind"
+cp "$here"/* .
+node -e 'if(require("../../../../node_modules/@kampus/tea/package.json").version!=="0.45.0") throw Error("Unexpected tea version")'
+if [ "$#" -gt 0 ]; then "$@"; else
+  node diagnostics.mjs
+  node replay.mjs
+  node compare.mjs
+  node challenge.mjs
+fi
