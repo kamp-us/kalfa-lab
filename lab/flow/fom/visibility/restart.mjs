@@ -51,6 +51,7 @@ if (process.argv[2] === 'child') {
         { name:'reported', data:{path,change:'mix-2',ids:[]} }] : [])
       assert.equal(next.sends,2)
       assert.equal(next.reads,2)
+      assert.deepEqual(start([restart, inspect, inspect]), [next,next,next])
     } finally { rmSync(dir,{recursive:true,force:true}) }
   }
   console.log('Separate snapshots and clean process reopens passed; no crash-window claim.')
