@@ -3,7 +3,7 @@ import { Effect, Schema } from 'effect'
 import { operation } from '../flow.ts'
 import { compileOperation } from './compile.ts'
 import { linkStarts, openStarts, type Connection, type Start } from './engine.ts'
-import { checkAnswer, runBody, type Catalog, type Request } from './fom.ts'
+import { checkAnswer, checkFinalAnswer, runBody, type Catalog, type Request } from './fom.ts'
 import type { SourceFile } from './name-error.ts'
 import { parseOperation } from './parse.ts'
 import { readHeader } from './script.ts'
@@ -51,7 +51,7 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
 
   const last = body.chain.steps.at(-1)!
   if (last.kind !== 'call') throw Error('An operation must end with a call')
-  const finalSite = last.id
+  const finalSite = last
   function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>, receipts?: Receipts) {
     return Effect.gen(function* () {
       const { calls } = yield* openStarts(starts, connect)
@@ -68,7 +68,7 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
           if (!matches(saved.caller, caller)) return { kind: 'unknown' }
           const { input } = operation(catalog, saved.final.target)
           const value = await Effect.runPromise(Schema.decodeUnknownEffect(Schema.toCodecJson(input))(saved.final.input))
-          return checkAnswer(calls, { ...saved.final, input: value })
+          return checkFinalAnswer(finalSite, await checkAnswer(calls, { ...saved.final, input: value }))
         }
         return runBody(body, caller.id, original.value, {
           ...calls, load: () => undefined, save() {}, mapped() {},
@@ -77,7 +77,7 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
             // must not be able to change a later $argument read in this call.
             const {input} = operation(catalog, step.target)
             const copy = await snapshot(input, step.input)
-            if (receipts && site === finalSite) {
+            if (receipts && site === finalSite.id) {
               receipts.save(caller.id, { caller, final: { ...step, input: copy.wire } })
             }
             return calls.send({ ...step, input: copy.value })

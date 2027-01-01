@@ -6,7 +6,7 @@ import { Watch, Brief, Audit } from '../composition/plan.mjs'
 import { liveBrief, liveAudit, prepare, notebook } from '../composition/programs.mjs'
 import { Notes } from '../../../../examples/notes/whole/Notes.ts'
 
-const services = {
+export const services = {
   prepare: comment => comment.id === '41' ? Effect.succeed('sample patch')
     : Effect.fail(new NeedsDecision({reason:'Missing context'})),
   inspect: () => Effect.succeed({verdict:'verified', evidence:'sample check'}),

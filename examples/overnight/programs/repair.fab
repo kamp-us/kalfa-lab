@@ -1,0 +1,7 @@
+from . use patcher
+
+patcher as tool
+
+operations propose --id --url --revision --body (
+  -> @tool:propose
+)

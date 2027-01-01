@@ -257,6 +257,94 @@ on @east#submitted ( -> @desk:publish -> @east:archive )` }
   })
 })
 
+class Jammed extends S.TaggedError()('Jammed', { code: S.NumberFromString }) {}
+class OtherJam extends S.TaggedError()('Jammed', { code: S.NumberFromString }) {}
+class Cancelled extends S.TaggedError()('Cancelled', {}) {}
+const printer = Program.make('Printer', {
+  args: {}, events: press.events, outputs: {}, operations: {
+    ...press.operations, print: op(ticket, S.String, Jammed), stop: op(item, ticket, Cancelled),
+    mixed: op(ticket, S.String, S.Union([Jammed, Cancelled])), notify: op(Jammed, S.Boolean),
+  },
+})
+const printJob = (text = source) => build(text, {press: printer})
+const listener = (paper, handler) => link(readScript({ path: 'listener.fab', text: `from . use press, paper
+press as east
+paper as desk
+on @east#submitted ( -> @desk:publish -> @east:archive ${handler} )` }), {press: printer, paper})
+
+test('only a single tagged final refusal is public; the caller must handle it before launch', () => {
+  const {program} = printJob()
+  assert.equal(program.operations.publish.error, Jammed)
+  listener(program, 'on Jammed -> @east:notify')
+  assert.throws(() => listener(program, ''), {message:'Unhandled Jammed from @desk:publish'})
+  assert.throws(() => listener(program, 'on Cancelled -> @east:notify'), {message:'Call must declare tagged error Cancelled'})
+  assert.throws(() => link(readScript({path:'event.fab',text:`from . use paper, press
+paper as desk
+press as east
+on @east#submitted ( -> @desk:publish )`}), {paper:program, press}), {message:'Unhandled Jammed from @desk:publish'})
+  assert.throws(() => printJob(source.replace('desk:prepare','desk:stop')), /Unhandled Cancelled from @desk:stop/)
+  assert.throws(() => printJob(source.replace('@east:print', '@east:print -> @east:archive')), /Unhandled Jammed from @east:print/)
+  for (const name of ['mixed','risky']) {
+    assert.throws(() => printJob(source.replace('east:print', `east:${name}`)), /Unhandled error from @east:/)
+  }
+})
+
+test('forward the actual final error on ephemeral send, recorded send and reopened lookup', async () => {
+  for (const [job, Failure] of [[printJob(), Jammed], [printJob(source.replace('prepare','stop').replace('  -> @east:print','')), Cancelled]]) {
+    assert.equal(job.program.operations.publish.error, Failure)
+    let saved, error
+    const calls = []
+    const open = store => Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+      alias, notebook:alias, async invoke(method, step) {
+        if (step.target[1] === 'prepare') return {kind:'success', value:{reference:'first'}}
+        calls.push(method)
+        error = Failure === Jammed ? new Jammed({code:calls.length}) : new Cancelled()
+        return {kind:'failure', error}
+      },
+    }), store))
+    const receipts = {load:() => saved, save:(_, row) => { saved = structuredClone(row) }}
+    for (const [method, store] of [['send'], ['send', receipts], ['lookup', receipts]]) {
+      const answer = await (await open(store)).invoke(method, request)
+      assert.equal(answer.kind, 'failure')
+      assert.equal(answer.error, error)
+      assert.ok(answer.error instanceof Failure)
+    }
+    assert.deepEqual(calls, ['send','send','lookup'])
+  }
+})
+
+test('same-tag lookalikes cannot reach a caller on send or receipt lookup', async () => {
+  const job = printJob()
+  const caller = listener(job.program, 'on Jammed -> @east:notify')
+  for (const bad of [new OtherJam({code:7}), {_tag:'Jammed',code:7}]) {
+    for (const method of ['send','lookup']) {
+      let saved, progress
+      const attempts = [], downstream = []
+      const client = await Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+        alias, notebook:alias, async invoke(action, step) {
+          if (step.target[1] === 'prepare') return {kind:'success',value:{reference:'first'}}
+          attempts.push(action)
+          return action === method ? {kind:'failure',error:bad} : {kind:'unknown'}
+        },
+      }), {load:() => saved, save:(_, row) => { saved = structuredClone(row) }}))
+      const host = await Effect.runPromise(caller.launch(({alias}) => Effect.succeed({
+        alias, notebook:alias, async invoke(action, step) {
+          if (alias === 'desk') return client.invoke(action, step)
+          downstream.push(step.target)
+          return {kind:'success',value:true}
+        },
+      })))
+      const run = () => host.handle({id:'one',source:['east','submitted'],data:input}, {
+        load:() => progress, save:(_, row) => { progress = structuredClone(row) }, mapped:assert.fail,
+      })
+      if (method === 'lookup') assert.equal(await run(), 'pending')
+      await assert.rejects(run(), /Unexpected failure from @east:print/)
+      assert.deepEqual(attempts, method === 'lookup' ? ['send','lookup'] : ['send'])
+      assert.deepEqual(downstream, [])
+    }
+  }
+})
+
 test('no continuation or fabricated success when the first reply is missing', async () => {
   for (const kind of ['unknown', 'notAccepted']) {
     const calls = []

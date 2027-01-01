@@ -8,6 +8,14 @@ const missingOperation = make('fabsh/missing-operation', {
   explain: 'A call must name an operation declared by its recipient.',
 })
 
+const wrongHandler = make('fabsh/wrong-handler', {
+  explain: 'An event handler can only catch a failure the call declares.',
+})
+
+const missingHandler = make('fabsh/missing-handler', {
+  explain: 'A chain started by an event has no waiting caller to answer.',
+})
+
 const wrongParameters = make('fabsh/operation-fields', {
   explain: 'This operation passes its input directly to its first call.',
 })
@@ -26,6 +34,8 @@ export type Call = {
   location?: Location
   // Only the legacy, unmapped failure call needs a local class on replay.
   directError?: Schema.Top
+  // Only the final call of a scripted operation can return a refusal.
+  forwardError?: Schema.Codec<unknown, unknown>
   success: Slot
 }
 export type Step = Mapping | Call
@@ -91,7 +101,7 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
     throw new Error(`Missing event ${binding}#${event}`)
   }
 
-  const { body } = compileBody(parsed, catalog[binding]!.events[event]!, catalog, file)
+  const { body } = compileBody('handler', parsed, catalog[binding]!.events[event]!, catalog, file)
   return { when, ...body }
 }
 
@@ -121,12 +131,12 @@ export function compileOperation(parsed: ReturnType<typeof parseOperation>, cata
     const diagnostic = carry(wrongParameters, {message, hint, location:location(file, invalid?.offset ?? parsed.offset)})
     throw Object.assign(Error(message), {diagnostic})
   }
-  const { body, reply } = compileBody(parsed, input, catalog, file)
-  return { body, declaration: { input, success: reply, error: Schema.Never } }
+  const { body, reply, error } = compileBody('operation', parsed, input, catalog, file)
+  return { body, declaration: { input, success: reply, error } }
 }
 
 type Routes = { first: Path, success: Path[], refusal?: ReturnType<typeof parse>['refusal'] }
-function compileBody({ first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile) {
+function compileBody(kind: 'handler' | 'operation', { first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile) {
   const failure = refusal?.failure
   let next = 0
   const id = () => String(next++)
@@ -250,28 +260,45 @@ function compileBody({ first, success, refusal }: Routes, schema: Schema.Top, ca
   const scope: Scope = new Map()
   const start = path(first, input, scope)
   if (refusal && errorTag(start.declaration.error) !== refusal.tag) {
-    throw new Error(`Call must declare tagged error ${refusal.tag}`)
+    const message = `Call must declare tagged error ${refusal.tag}`
+    if (!file) throw Error(message)
+    const target = `@${first.call.target.join(':')}`
+    const tag = errorTag(start.declaration.error)
+    const hint = tag ? `${target} can return ${tag}. Use on ${tag} instead of on ${refusal.tag}.`
+      : `${target} declares no single tagged error to handle.`
+    const diagnostic = carry(wrongHandler, {message, hint, location:location(file, refusal.errorHandler)})
+    throw Object.assign(Error(message), {diagnostic})
   }
   // Both continuations inherit only names bound at the call, not each other's replies.
   const successScope = new Map(scope)
   const prefix: Step[] = []
   let last = start
-  function requireHandled(call: ReturnType<typeof path>) {
-    if (call.declaration.error === Schema.Never) return
+  function checkCall(call: ReturnType<typeof path>, final: boolean) {
+    const { error } = call.declaration
+    if (error === Schema.Never) return
+    const tag = errorTag(error)
+    if (kind === 'operation' && final && tag !== undefined) {
+      call.site.forwardError = error
+      return
+    }
     const { binding, operation } = call.site.operation
-    throw new Error(`Unhandled ${errorTag(call.declaration.error) ?? 'error'} from @${binding}:${operation}`)
+    const message = `Unhandled ${tag ?? 'error'} from @${binding}:${operation}`
+    if (!tag || !call.site.location || kind !== 'handler' || call !== start) throw Error(message)
+    const hint = `Add on ${tag} inside this event handler.`
+    const diagnostic = carry(missingHandler, {message, hint, location:call.site.location})
+    throw Object.assign(Error(message), {diagnostic})
   }
-  if (!refusal) requireHandled(start)
-  for (const route of success) {
+  if (!refusal) checkCall(start, success.length === 0)
+  for (const [index, route] of success.entries()) {
     prefix.push(...last.steps)
     last = path(route, last.reply, successScope)
-    requireHandled(last)
+    checkCall(last, index === success.length - 1)
   }
   const handlers: Handler[] = []
   if (refusal) {
     const error = direct(start.declaration.error)
     const handler = path(refusal.failure, error, new Map(scope))
-    requireHandled(handler)
+    checkCall(handler, true)
     handlers.push({
       source: { tag: refusal.tag, sources: [start.site.id] }, input: error.slot,
       ...(file && { location: location(file, refusal.errorHandler) }),
@@ -280,5 +307,5 @@ function compileBody({ first, success, refusal }: Routes, schema: Schema.Top, ca
   }
   for (const slot of unused) throw new Error(`Unused name $${slot.alias}`)
   const body: Body = { input: input.slot, chain: { steps: [...prefix, ...last.steps], handlers } }
-  return { body, reply: last.declaration.success }
+  return { body, reply: last.declaration.success, error: last.site.forwardError ?? Schema.Never }
 }
