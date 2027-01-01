@@ -80,6 +80,20 @@ for (const text of [invalid, '\r\n' + invalid.replaceAll('\n','\r\n')]) {
     return true
   })
 }
+// A real event from a different Program is not consent to publish Brief's reports.
+for (const script of [single,paired]) {
+  for (const [prefix,name,binding] of [['','scanned','files'], ['\n  ','saved','book']]) {
+    const source = script.replace('events reported @report#reported', `${prefix}events ${name} @${binding}#${name}`)
+    const lines = source.split('\n')
+    const line = lines.findIndex(s => s.includes(`events ${name}`))
+    await assert.rejects(record({source,start,books:unopened,steps}), error => {
+      assert.equal(error.diagnostic.declared.code,'remind/unsupported-export')
+      assert.deepEqual(error.diagnostic.fields.location,
+        {_tag:'repo',path:'remind.fab',line:line+1,column:lines[line].indexOf('@')+1})
+      return true
+    })
+  }
+}
 assert.throws(() => plan(paired.replace('audit as log','audit as report'),start,unopened), /Duplicate start report/)
 assert.throws(() => plan(paired + 'garbage',start,unopened), /Expected on/)
 const renamed = paired.replaceAll('@book','@journal').replace('watch, brief, audit','audit, brief, watch')

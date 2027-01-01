@@ -136,7 +136,9 @@ export async function session(dir, source, start, steps) {
       write(dir, 'queue', queue)
       const events = emissions(await log(dir, 'brief', Brief))
       for (const event of events.slice(read(dir, 'published'))) {
-        if (forward && event.name === 'reported') await Effect.runPromise(listener.operations.receive(event.data))
+        if (forward?.binding === report && event.name === forward.event) {
+          await Effect.runPromise(listener.operations.receive(event.data))
+        }
       }
       write(dir, 'published', events.length)
     }

@@ -28,6 +28,9 @@ const reference = Diagnostic.make('remind/program-reference', {
 const badOutput = Diagnostic.make('remind/unknown-output', {
   explain: 'The named Program must declare the output used in the mapping.',
 })
+const unsupportedExport = Diagnostic.make('remind/unsupported-export', {
+  explain: 'This host can forward only the reported event from Brief.',
+})
 const unknown = Diagnostic.make('remind/unknown-operation', {
   explain: 'The destination Program must declare the operation used by the handler.',
 })
@@ -88,6 +91,12 @@ export function plan(source, start, books) {
   const files = aliases.get('watch'), report = aliases.get('brief'), audit = aliases.get('audit')
   if (!files || !report || aliases.size !== script.imports.size) throw Error('Expected starts for each local import')
 
+  const {forward} = script
+  if (forward && (forward.binding !== report || forward.event !== 'reported')) {
+    reject(unsupportedExport, file, forward.offset, `Cannot forward @${forward.binding}#${forward.event} here`,
+      `Use events reported @${report}#reported or omit the export.`)
+  }
+
   // Source ranges come from the parsed use, including in a later handler.
   for (const {first} of script.handlers) {
     const [alias, operation] = first.call.target
@@ -110,5 +119,5 @@ export function plan(source, start, books) {
     }
   }
   if (pending.size) throw Error('Missing scan handler for ' + [...pending].join(', '))
-  return { directory, book, selected, files, report, audit, definitions, forward: !!script.forward }
+  return { directory, book, selected, files, report, audit, definitions, forward }
 }

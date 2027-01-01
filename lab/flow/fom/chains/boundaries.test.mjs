@@ -5,6 +5,7 @@ import { Program } from '@kalfa/program'
 import { Schema as S } from 'effect'
 import { checkScript } from '../overnight.ts'
 import { compile } from '../fom.ts'
+import { checkHandlers, readScript } from '../script.ts'
 import { record, inspect } from '../explain/record.ts'
 
 test('only Overnight requires its verification step', () => {
@@ -13,6 +14,27 @@ test('only Overnight requires its verification step', () => {
   const without = source => source.replace('-> @verifier:verify', '')
   assert.doesNotThrow(() => compile(without(plan.handler), plan.catalog))
   assert.throws(() => checkScript(without(text), {}), /Overnight needs commented, propose, verify and flag/)
+})
+
+test('the script reader keeps a nested refusal inside its handler', () => {
+  const path = 'overnight.fab'
+  const text = readFileSync(new URL('../overnight.fab', import.meta.url), 'utf8')
+  const { plan, definition } = checkScript(text, {})
+  const script = readScript({ path, text })
+  assert.deepEqual(checkHandlers(script, plan.catalog), [definition])
+  assert.equal(script.handlers[0].refusal.tag, 'NeedsDecision')
+  const next = readScript({ path, text: text + '\non @pr#commented ( -> @pr:receive )' })
+  assert.equal(next.handlers.length, 2)
+  assert.deepEqual(next.handlers[0], script.handlers[0])
+  assert.deepEqual(next.handlers[1].first.call.target, ['pr','receive'])
+})
+
+test('a Program named on is not the first handler', () => {
+  const text = 'from . use on\non as pr\non @pr#commented ( -> @pr:receive )'
+  const script = readScript({path:'local.fab', text})
+  assert.equal(script.starts[0].program.text,'on')
+  assert.equal(script.starts[0].alias.text,'pr')
+  assert.deepEqual(script.handlers[0].when,['pr','commented'])
 })
 
 const value = S.Struct({ path: S.String, change: S.String })

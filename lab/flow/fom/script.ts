@@ -1,7 +1,7 @@
 import { read, type Line, type Reading } from '@kalfa/fabsh'
 import { handlers } from './parse.ts'
 import { compileHandler } from './compile.ts'
-import type { Catalog, Endpoint } from '../flow.ts'
+import type { Catalog } from '../flow.ts'
 import type { SourceFile } from './name-error.ts'
 
 type Token = Reading['tokens'][number]
@@ -12,10 +12,12 @@ type Start = Extract<Line, { _tag: 'start' }>
 export function readScript(file: SourceFile) {
   const { tokens, nodes, faults } = read(file.text, 'script', { path: file.path })
   let lineStart = true
+  // A Program may itself be named `on` or `events` (`on as pr`).
+  const declarations = new Set(nodes.filter(n => n._tag === 'start').map(n => n.range.start))
   const boundary = tokens.findIndex(token => {
     if (token.kind === 'break') { lineStart = true; return false }
     if (token.kind === 'gap' || token.kind === 'comment') return false
-    if (lineStart && (token.raw === 'events' || token.raw === 'on')) return true
+    if (lineStart && !declarations.has(token.range.start) && (token.raw === 'events' || token.raw === 'on')) return true
     lineStart = false
     return false
   })
@@ -50,7 +52,7 @@ export function readScript(file: SourceFile) {
     names.add(start.alias.text)
   }
   let body = tokens.slice(boundary)
-  let forward: Endpoint | undefined
+  let forward: ReturnType<typeof forwarding> | undefined
   if (first.raw === 'events') {
     const end = body.findIndex(token => token.kind === 'break')
     if (end < 0) throw Error('Expected a handler after events')
@@ -60,16 +62,16 @@ export function readScript(file: SourceFile) {
   return { file, imports, starts, requirements, forward, handlers: handlers(body) }
 }
 
-function forwarding(line: readonly Token[]): Endpoint {
+function forwarding(line: readonly Token[]) {
   const words = line.filter(t => t.kind !== 'gap' && t.kind !== 'comment')
   const match = /^@([A-Za-z][A-Za-z0-9_]*)#([A-Za-z][A-Za-z0-9_]*)$/.exec(words[2]?.raw ?? '')
   if (words.length !== 3 || !match || words[1]?.raw !== match[2]) throw Error('Expected events name @source#name')
-  return [match[1]!, match[2]!]
+  return {binding:match[1]!, event:match[2]!, offset:words[2]!.range.start}
 }
 
 export function checkHandlers(script: ReturnType<typeof readScript>, catalog: Catalog) {
   if (script.forward) {
-    const [binding, event] = script.forward
+    const {binding, event} = script.forward
     if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
       throw Error(`Missing event ${binding}#${event}`)
     }
