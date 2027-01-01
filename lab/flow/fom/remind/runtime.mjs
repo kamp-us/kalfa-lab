@@ -99,6 +99,9 @@ const liveListener = dir => Listener.implement(Effect.fn(function* () {
   } }
 }))
 
+// Local host pieces shared with the two-routes experiment.
+export { trace, records, journal, notebook, perform, edit, log, emissions, liveBrief, Listener, liveListener }
+
 // Single-writer local host. Only the indicated two cuts are supported, not
 // arbitrary failures inside the queue, cursor or listener updates.
 export async function session(dir, source, start, steps) {

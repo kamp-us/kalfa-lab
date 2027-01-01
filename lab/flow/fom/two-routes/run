@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+# Remind owns the disposable patches, pack and version check. Keep it as
+# a sibling so the packed job uses the same host pieces as the baseline.
+sh "$here/../remind/run" sh -ec '
+  mkdir ../two-routes
+  cd ../two-routes
+  cp "$1"/* .
+  shift
+  if [ "$#" -gt 0 ]; then exec "$@"; fi
+  node diagnostics.mjs
+  node evidence.mjs
+  node controls.mjs
+  node compare.mjs
+  node challenge.mjs
+' packed "$here" "$@"

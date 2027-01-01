@@ -1,0 +1,17 @@
+from . use watch, brief, audit
+use @book
+
+watch --path "./exports" as files
+brief as report
+audit as log
+
+events reported @report#reported
+
+on @files#scanned (
+  -> { path: .path, change: .change, notes: @book.active }
+  -> @report:review
+)
+
+on @files#scanned (
+  -> @log:record
+)
