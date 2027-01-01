@@ -20,3 +20,14 @@ for (const [i,frame] of frames.entries()) {
   assert.deepEqual(frame.current,{commit:sha,verdict:'pending',evidence:null})
 }
 console.log('No Node receipt: two restarts, two lookups, no test or report.')
+
+// Repeat the failed test with execFileSync. One reported failure and one
+// observed asynchronous child would otherwise pass despite the second run.
+await assert.rejects(history('B','repeat'), error => {
+  assert.equal(error.code,'ERR_ASSERTION')
+  assert.match(error.message,/test executions differ from observed starts/)
+  assert.equal(error.actual,2)
+  assert.equal(error.expected,1)
+  return true
+})
+console.log('Caught a synchronous retry: two test executions for one observed start.')

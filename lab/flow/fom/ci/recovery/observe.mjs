@@ -19,9 +19,27 @@ subscribe('child_process', ({ process: child }) => {
   })
 })
 
+// A synchronous retry can evade child_process notifications. Put a second
+// witness inside the generated test itself, independent of the launch API.
+const fixture = new URL('../git.mjs', import.meta.url).href
 const adapter = new URL('../../../host.ts', import.meta.url).href
 registerHooks({ load(url, context, next) {
   const result = next(url, context)
+  if (url === fixture) {
+    let source = String(result.source)
+    const test = "import test from 'node:test'"
+    assert.equal(source.split(test).length, 2)
+    source = source.replace(test, `${test}
+import { appendFileSync } from 'node:fs'
+appendFileSync(\${JSON.stringify(join(resolve(dir),'executions'))}, process.cwd() + '\\\\n')`)
+    if (phase === 'repeat-cut') {
+      const failure = 'result = error'
+      assert.equal(source.split(failure).length,2)
+      source = source.replace(failure, `assert.throws(() => execFileSync(process.execPath, args, {cwd, env, stdio:'pipe'}), {status:1})
+        ${failure}`)
+    }
+    return { ...result, source }
+  }
   if (url !== adapter) return result
   const source = String(result.source)
   const target = 'bind(notebook, program, host)'
@@ -42,7 +60,7 @@ globalThis.observeNative = (name, notebook, host) => {
       }
       const value = yield* api.operations[operation](input)
       // Both passing and failing test verdicts are successful Program answers.
-      if (name === 'Node' && phase === `${method}-cut`) {
+      if (name === 'Node' && (phase === `${method}-cut` || phase === 'repeat-cut')) {
         record('cut', value)
         process.kill(process.pid, 'SIGKILL')
       }

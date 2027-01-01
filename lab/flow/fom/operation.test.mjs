@@ -27,6 +27,35 @@ const build = (text = source, room = { press }) => linkOperation({ path: 'paper.
 const input = { title: 'Sky', copies: 3 }
 const request = { target: ['desk', 'publish'], notebook: 'outer', id: 'job', input }
 
+test('editing a nested field after send or lookup cannot change the request', async () => {
+  const packageInput = S.Struct({ label: S.Json })
+  const ship = Program.make('Shipping', { args:{}, events:{}, outputs:{}, operations:{
+    quote: op(packageInput, S.String),
+  } })
+  const job = build(`from . use ship
+ship as ship
+operations quote --label ( -> @ship:quote )`, {ship})
+  const rows = new Map(), calls = []
+  const open = () => Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+    alias, notebook:'shipping', async invoke(method, step) {
+      calls.push([method, step.input.label.address])
+      return {kind:'success',value:step.input.label.address}
+    },
+  }),{load:id => rows.get(id),save:(id,row) => rows.set(id,structuredClone(row))}))
+  const quote = (client, method, before, after) => {
+    const label = {address:before}
+    const answer = client.invoke(method,{...request,target:['desk','quote'],input:{label}})
+    label.address = after
+    return answer
+  }
+  const saved = {kind:'success',value:'A'}
+  assert.deepEqual(await quote(await open(),'send','A','B'),saved)
+  const client = await open()
+  assert.deepEqual(await quote(client,'lookup','B','A'),{kind:'unknown'})
+  assert.deepEqual(await quote(client,'lookup','A','B'),saved)
+  assert.deepEqual(calls,[['send','A'],['lookup','A']])
+})
+
 test('only the original request can look up its own final call, even for identical submissions', async () => {
   const rows = new Map(), calls = [], answers = new Map()
   const receipts = {

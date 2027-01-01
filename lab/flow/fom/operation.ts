@@ -10,12 +10,18 @@ import { readHeader } from './script.ts'
 
 // As in Program's native message boundary, copy the wire value, not the
 // decoded object. This preserves typed values while detaching nested data.
-async function snapshot(schema: Schema.Codec<unknown, unknown>, input: unknown) {
+function snapshot(schema: Schema.Codec<unknown, unknown>, input: unknown) {
   const codec = Schema.toCodecJson(schema)
-  const encoded = await Effect.runPromise(Schema.encodeUnknownEffect(codec, { onExcessProperty: 'error' })(input))
-  const wire = structuredClone(encoded)
-  const value = await Effect.runPromise(Schema.decodeUnknownEffect(codec)(structuredClone(wire)))
-  return { wire, value }
+  return Effect.runPromise(Schema.encodeUnknownEffect(codec, { onExcessProperty: 'error' })(input).pipe(
+    // Clone as soon as encoding yields a value. A promise turn here would
+    // let the caller edit a nested JSON field before we took the copy.
+    Effect.flatMap(encoded => {
+      const wire = structuredClone(encoded)
+      return Schema.decodeUnknownEffect(codec)(structuredClone(wire)).pipe(
+        Effect.map(value => ({ wire, value })),
+      )
+    }),
+  ))
 }
 
 // The final call supplies the whole reply. Remember how to ask its recipient,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileJournal } from '@kampus/tea/node'
@@ -27,6 +27,10 @@ async function frame(dir, key, phase) {
   const {reports,current} = pullRequest(dir).view()
   assert.deepEqual(reports,all('report'))
   const inner = all('inner')
+  const marker = join(dir,'executions')
+  const executions = existsSync(marker) ? readFileSync(marker,'utf8').trimEnd().split('\n') : []
+  assert.equal(executions.length,all('start').length,'test executions differ from observed starts')
+  for (const cwd of executions) assert.equal(cwd,inner[1].input.directory)
   if (cut) {
     const records = await journal(join(dir,'ci','instances','node'))
     const request = inner.at(-1)
@@ -50,12 +54,13 @@ async function frame(dir, key, phase) {
 }
 
 export async function history(key, mode) {
-  const dir = mkdtempSync(join(tmpdir(),'lost-verdict-'))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(),'lost-verdict-')))
   const node = join(dir,'ci','instances','node')
   try {
     const frames = []
     const step = async phase => frames.push(await frame(dir,key,phase))
-    await step(mode === 'missing' ? 'before-send' : 'send-cut')
+    const first = { missing:'before-send', repeat:'repeat-cut' }
+    await step(first[mode] ?? 'send-cut')
     const sha = pullRequest(dir).view().pushes[0].sha
     if (mode === 'away') {
       renameSync(node,join(dir,'original'))
