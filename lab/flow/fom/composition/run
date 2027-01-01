@@ -33,7 +33,8 @@ cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
 (cd "$work/packages/program" && patch -p1 < "$root/experiments/tea-candidate/program.patch")
 sh "$work/packages/program/run" --mix
 packed="$work/lab/flow/fom/chains/demo/.runtime/lab/flow/fom"
-for name in composition remind two-routes; do
+cp lab/flow/host.ts lab/flow/compile.ts lab/flow/overnight.ts "$packed/../"
+for name in composition remind two-routes demo; do
   mkdir "$packed/$name"
   for file in lab/flow/fom/"$name"/*.mjs lab/flow/fom/"$name"/*.fab; do
     if [ -f "$file" ]; then cp "$file" "$packed/$name/"; fi
@@ -44,6 +45,7 @@ node -e 'if(require("../../../../node_modules/@kampus/tea/package.json").version
 if [ "$#" -gt 0 ]; then
   "$@"
 elif [ "$suite" = composition ]; then
+  node ../demo/check.mjs
   node check.mjs
   node compare.mjs
 else

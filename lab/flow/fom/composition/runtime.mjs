@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { Effect, Exit, Scope } from 'effect'
 import { open } from '@kalfa/program/lab'
 import { Notes } from '../../../../examples/notes/whole/Notes.ts'
-import { run as evaluate } from '../fom.ts'
 import { read, write, trace, records, journal, notebook, perform, edit, externalEdit,
   log, emissions, liveBrief, liveAudit, Listener, liveListener } from './programs.mjs'
 import { Brief, Audit, plan } from './plan.mjs'
@@ -63,7 +62,7 @@ function receiver(dir, host, notebook) {
 }
 
 export async function session(dir, source, start, steps) {
-  const {directory, files, report, audit, definitions, book, selected, forward} = plan(source, start, {mine:true,can:true})
+  const {directory, files, report, audit, engine, book, selected, forward} = plan(source, start, {mine:true,can:true})
   const queue = read(dir, 'queue')
   const checkpoints = new Map(read(dir, 'checkpoints'))
   await perform(Effect.gen(function* () {
@@ -76,22 +75,22 @@ export async function session(dir, source, start, steps) {
       trace(dir, 'open', host.identity)
     })
     if (read(dir, 'online')) yield* attach
-    const targets = new Map()
-    for (const [alias, key, program, live] of [[audit,'audit',Audit,liveAudit], [report,'brief',Brief,liveBrief]]) {
-      if (!alias) continue
-      const host = yield* open(program, live(dir), journal(dir, key))
-      const [birth] = yield* Effect.promise(() => log(dir, key, program))
-      if (birth._tag !== 'birth') throw Error(`Missing ${key} identity`)
-      targets.set(alias, receiver(dir, host, birth.state.notebook))
-    }
+    let interruption
+    const job = yield* engine.launch(({name,alias,program}) => Effect.gen(function* () {
+      if (name === 'watch') return {alias, notebook:'simulated', invoke() { throw Error('Watch has no operations') }}
+      const live = {brief:liveBrief, audit:liveAudit}[name]
+      const host = yield* open(program, live(dir), journal(dir, name))
+      const [birth] = yield* Effect.promise(() => log(dir, name, program))
+      if (birth._tag !== 'birth') throw Error(`Missing ${name} identity`)
+      const target = receiver(dir, host, birth.state.notebook)
+      return {alias, notebook:target.notebook, invoke:(kind,request) => dispatch(target,kind,request,interruption)}
+    }))
     const listener = (yield* open(Listener, liveListener(dir), journal(dir, 'listener'))).client()
-    const identify = alias => targets.get(alias).notebook
+    const identify = alias => job.hosts.get(alias).notebook
     trace(dir, 'attach', {pid:process.pid, selected, audit:audit && identify(audit), brief:identify(report)})
 
-    async function dispatch(kind, request, cut) {
+    async function dispatch(target, kind, request, cut) {
       const {target: [alias, operation], notebook, id, input} = request
-      if (identify(alias) !== notebook) throw Error('Wrong receiver')
-      const target = targets.get(alias)
       trace(dir, kind, request)
       const api = kind === 'send' ? target.client(id) : target.recover({_tag:'OutcomeUnknown', notebook, id})
       const value = await Effect.runPromise(api.operations[operation](input))
@@ -103,36 +102,33 @@ export async function session(dir, source, start, steps) {
 
     async function drain(cut) {
       const client = connection?.client
+      interruption = cut
+      const pending = []
       for (const occurrence of queue) {
-        for (const definition of definitions) {
-          // One handler per destination here. FOM keys both checkpoints and
-          // requests by occurrence ID; scope that ID, never the event data.
-          const alias = definition.chain.steps.at(-1).operation.binding
-          const id = JSON.stringify([occurrence.data.change, alias])
-          await evaluate(definition, {...occurrence, id}, {
-            identify, load: key => structuredClone(checkpoints.get(key)),
-            save(key, value) {
-              checkpoints.set(key, structuredClone(value))
-              write(dir, 'checkpoints', [...checkpoints])
-              trace(dir, value.kind, {key, value:new Map(read(dir, 'checkpoints')).get(key)})
-              if (alias === audit && value.kind === 'done' && cut === 'audit-done') process.exit(73)
-            },
-            mapped(value) {
-              trace(dir, 'mapped', value)
-              if (alias === report && cut === 'mapped') process.exit(71)
-            },
-            async readOutput(binding, name) {
-              if (binding !== book) throw Error('Unexpected binding')
-              if (!client) return undefined
-              trace(dir, 'reading', occurrence.data.change)
-              return Effect.runPromise(client.outputs[name])
-            },
-            send: req => dispatch('send', req, cut), lookup: req => dispatch('lookup', req, cut),
-          })
-        }
+        const result = await job.handle({...occurrence, id:occurrence.data.change}, {
+          // Reuse the storage keys in existing Remind recordings.
+          key: (event, definition) => JSON.stringify([event.id,definition.chain.steps.at(-1).operation.binding]),
+          load: key => structuredClone(checkpoints.get(key)),
+          save(key, value) {
+            checkpoints.set(key, structuredClone(value))
+            write(dir, 'checkpoints', [...checkpoints])
+            trace(dir, value.kind, {key, value:new Map(read(dir, 'checkpoints')).get(key)})
+            if (cut === 'audit-done' && value.kind === 'done' && JSON.parse(key)[1] === audit) process.exit(73)
+          },
+          mapped(value) {
+            trace(dir, 'mapped', value)
+            if (cut === 'mapped') process.exit(71)
+          },
+          async readOutput(binding, name) {
+            if (binding !== book) throw Error('Unexpected binding')
+            if (!client) return undefined
+            trace(dir, 'reading', occurrence.data.change)
+            return Effect.runPromise(client.outputs[name])
+          },
+        })
+        if (result === 'pending') pending.push(occurrence)
       }
-      while (queue.length && [...targets.keys()].every(alias =>
-        checkpoints.get(JSON.stringify([queue[0].data.change, alias]))?.kind === 'done')) queue.shift()
+      queue.splice(0,queue.length,...pending)
       write(dir, 'queue', queue)
       const events = emissions(await log(dir, 'brief', Brief))
       for (const event of events.slice(read(dir, 'published'))) {

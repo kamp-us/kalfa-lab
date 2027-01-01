@@ -1,8 +1,12 @@
 import { Schema } from 'effect'
-import type { Location } from '@kalfa/diagnostics/Diagnostic'
+import { carry, make, type Location } from '@kalfa/diagnostics/Diagnostic'
 import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
 import { parse, type Field, type Path } from './parse.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
+
+const missingOperation = make('fabsh/missing-operation', {
+  explain: 'A call must name an operation declared by its recipient.',
+})
 
 export type Slot = { id: string, alias?: string }
 type Reference = { source: string, field: string } | { binding: string, output: string }
@@ -168,6 +172,15 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
       steps.push({ kind: 'map', fields, output: current.slot })
     }
     bind(scope, call.binding?.alias, current)
+    const [recipient, name] = call.target
+    const ops = catalog[recipient]?.operations
+    if (file && ops && !Object.hasOwn(ops, name)) {
+      const choices = Object.keys(ops).map(op => `@${recipient}:${op}`)
+      const message = `Missing operation @${recipient}:${name}`
+      const hint = choices.length ? `Available calls: ${choices.join(', ')}` : `@${recipient} has no operations.`
+      const diagnostic = carry(missingOperation, {message, hint, location:location(file, call.offset)})
+      throw Object.assign(Error(message), {diagnostic})
+    }
     const declaration = operation(catalog, call.target)
     checkInput(current.shape, declaration.input, call.target)
     const reply = direct(declaration.success)

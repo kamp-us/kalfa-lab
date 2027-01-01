@@ -1,0 +1,30 @@
+from . use watch, feedback, audit, repair, brief, checks
+use @book
+
+watch --path "./exports" as inbox
+feedback as thread
+audit as journal
+repair as fixer
+brief as digest
+checks as gate
+
+events reported @digest#reported
+
+on @inbox#scanned (
+  -> @journal:record
+)
+
+on @thread#commented (
+  $comment -> @fixer:propose
+           -> @gate:verify
+
+  on NeedsDecision (
+    -> { commentId: $comment.id, reason: .reason }
+    -> @thread:flag
+  )
+)
+
+on @inbox#scanned (
+  -> { path: .path, change: .change, notes: @book.active }
+  -> @digest:review
+)

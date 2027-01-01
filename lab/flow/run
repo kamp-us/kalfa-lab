@@ -74,6 +74,7 @@ if [ "${1:-}" = --fom ]; then
   node --test lab/flow/fom/*.test.mjs lab/flow/fom/chains/*.test.mjs
   mkdir -p lab/diagnostics
   cp "$here/../diagnostics/score.mjs" lab/diagnostics/
+  node lab/flow/fom/engine-tests/compare.mjs
   node lab/flow/fom/chains/compare.mjs
   cd lab/flow/fom
   mv fom.ts real.ts

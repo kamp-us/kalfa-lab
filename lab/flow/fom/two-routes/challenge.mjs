@@ -74,7 +74,7 @@ function rejects(result,cut,expected) {
 async function hiddenCompletion() {
   // Without the second completion, the first restart sends a fresh request.
   const result=await mutate('load: key => structuredClone(checkpoints.get(key))',
-    `load: key => alias===audit && occurrence.data.change==='aaG' && checkpoints.get(key)?.kind==='done' ? undefined : structuredClone(checkpoints.get(key))`,'done')
+    `load: key => JSON.parse(key)[1]===audit && occurrence.data.change==='aaG' && checkpoints.get(key)?.kind==='done' ? undefined : structuredClone(checkpoints.get(key))`,'done')
   const [,,before,after]=result.snapshots
   const original=events.slice(0,2), repeated=[...original,events[1]]
   for (const field of ['auditSends','audit']) {
@@ -87,7 +87,7 @@ async function hiddenCompletion() {
   rejects({...result,snapshots},'done','Audit submissions')
 }
 // A shared wait blocks Audit only while Notes is offline. No crash is needed.
-rejects(await mutate('for (const definition of definitions) {','for (const definition of definitions) { if (!client) break',null),null,'Audit durable entries')
+rejects(await mutate('interruption = cut','interruption = cut; if (!client) return',null),null,'Audit durable entries')
 await hiddenCompletion()
 rejects(await mutate('listener.operations.receive(event.data)',"listener.operations.receive({...event.data,text:'private'})"),'answered','published reports')
 verify(await mutate('api.operations[operation](input)','api.operations[operation](structuredClone(input))'),'answered')

@@ -3,7 +3,8 @@ import * as Diagnostic from '@kalfa/diagnostics/Diagnostic'
 import { Program } from '@kalfa/program'
 import { Schema as S } from 'effect'
 import { Notes } from '../../../../examples/notes/whole/Notes.ts'
-import { readScript, checkHandlers } from '../script.ts'
+import { readScript } from '../script.ts'
+import { bindings, InvalidBinding, link } from '../engine.ts'
 import { location } from '../name-error.ts'
 
 const scan = S.Struct({ path: S.String, change: S.String })
@@ -18,7 +19,10 @@ export const Audit = Program.make('Audit', {
   args: {}, outputs: { entries }, events: {},
   operations: { record: { input: scan, success: S.Boolean, error: S.Never } },
 })
-const programs = { watch: { events: { scanned: scan }, operations: {} }, brief: Brief, audit: Audit }
+export const Watch = Program.make('Watch', {
+  args: {path:S.Literals(['./exports','./renders'])}, events: {scanned:scan}, operations: {}, outputs: {},
+})
+const programs = {watch:Watch, brief:Brief, audit:Audit}
 const missing = Diagnostic.make('remind/missing-notebook', {
   explain: 'The caller must bind an existing notebook to the required name.',
 })
@@ -48,18 +52,16 @@ function requireLiteral(node, file) {
 
 function bind(start, book, books) {
   const file = { path: 'start.fab', text: start }
-  const caller = read(start, 'script')
-  const [job] = caller.nodes
-  requireLiteral(job, file)
-  const pair = job?.bindings?.[0]
-  const selected = pair?.value.text
-  if (caller.faults.length || caller.nodes.length !== 1 || job._tag !== 'start' || job.program.text !== 'remind' ||
-      !job.alias || job.args.length || job.bindings?.length !== 1 || pair.field.text !== book ||
-      !['mine', 'can'].includes(selected) || !Object.hasOwn(books, selected)) {
-    reject(missing, file, pair?.value.range.start ?? job?.range.start ?? 0,
+  const available = Object.fromEntries(['mine','can'].filter(name => Object.hasOwn(books,name)).map(name => [name, Notes]))
+  try {
+    return bindings(start, 'remind', [book], available).get(book)
+  } catch (error) {
+    const [job] = read(start, 'script').nodes
+    requireLiteral(job, file)
+    const offset = error instanceof InvalidBinding ? error.offset : job?.range.start ?? 0
+    reject(missing, file, offset,
       `Expected an existing notebook for @${book}`, `Supply ${book}: @mine or ${book}: @can in with.`)
   }
-  return selected
 }
 
 // This host supplies one Watch, one Brief, and optionally one Audit. Resolve
@@ -70,23 +72,12 @@ export function plan(source, start, books) {
   if (script.requirements.length !== 1) throw Error('Expected one notebook requirement')
   const [book] = script.requirements
   const selected = bind(start, book, books)
-  const catalog = Object.create(null)
-  catalog[book] = Notes
   const aliases = new Map()
-  let directory
   for (const node of script.starts) {
     requireLiteral(node, file)
     const name = node.program.text
-    if (!Object.hasOwn(programs, name) || !script.imports.has(name)) throw Error(`Unavailable Program ${name}`)
-    if (aliases.has(name) || node.bindings) throw Error(`Unsupported local start ${name}`)
-    if (name === 'watch') {
-      const [path] = node.args
-      if (node.args.length !== 1 || path.name.text !== 'path' || !['word','quoted'].includes(path.value._tag) ||
-          !['./exports','./renders'].includes(path.value.text)) throw Error('Expected a local watch path')
-      directory = path.value.text
-    } else if (node.args.length) throw Error(`Unexpected arguments to ${name}`)
+    if (aliases.has(name)) throw Error(`Unsupported local start ${name}`)
     aliases.set(name, node.alias.text)
-    catalog[node.alias.text] = programs[name]
   }
   const files = aliases.get('watch'), report = aliases.get('brief'), audit = aliases.get('audit')
   if (!files || !report || aliases.size !== script.imports.size) throw Error('Expected starts for each local import')
@@ -110,7 +101,9 @@ export function plan(source, start, books) {
       }
     }
   }
-  const definitions = checkHandlers(script, catalog)
+  const engine = link(script, programs, {[book]:Notes})
+  const directory = engine.starts.find(start => start.program === Watch).args.path
+  const {definitions} = engine
   const pending = new Set([report, audit].filter(Boolean))
   for (const {when,chain} of definitions) {
     const calls = chain.steps.filter(step => step.kind === 'call')
@@ -119,5 +112,5 @@ export function plan(source, start, books) {
     }
   }
   if (pending.size) throw Error('Missing scan handler for ' + [...pending].join(', '))
-  return { directory, book, selected, files, report, audit, definitions, forward }
+  return { directory, book, selected, files, report, audit, engine, forward }
 }

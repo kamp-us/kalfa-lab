@@ -32,6 +32,8 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program,
 
 ## Program meets fabsh
 
+[Run a `.fab` file](lab/flow/fom/demo/README.md) with `./fabsh lab/flow/fom/overnight.fab`. Edit a call or switch to Remind without changing the runner. The Lab supplies a temporary room and sample inputs.
+
 [Which notebook gets a waiting Save?](lab/names/README.md) `sh packages/program/run --names` checks a shared name with two people and with a person and an agent. The first two replies match even if the requests reach the wrong notebooks.
 
 [Can an agent fix the right `$proposal`?](lab/flow/fom/diagnostics/README.md) `sh packages/program/run --diagnostics` prints real file-checker reports and replays first attempts against the receiving Programs.

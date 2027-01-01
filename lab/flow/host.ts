@@ -18,7 +18,7 @@ type Services = {
   observe: (kind: 'send' | 'lookup', request: Request, result: Outcome) => void
 }
 
-function checkpoints(directory: string) {
+export function checkpoints(directory: string) {
   const path = (id: string) => join(directory, Buffer.from(id).toString('base64url') + '.json')
   return {
     load: (id: string) => existsSync(path(id)) ? JSON.parse(readFileSync(path(id), 'utf8')) : undefined,
@@ -80,7 +80,7 @@ export class Native<D extends Program.Declaration & { name: string }> {
       const host = yield* open(program, setup, journal)
       const log = stream(journal, alias, program.name)
       const { notebook } = yield* log
-      return { ...bind(notebook, program, host), log, outputs: host.client().outputs }
+      return { alias, ...bind(notebook, program, host), log, outputs: host.client().outputs }
     })
   }
 }
@@ -99,7 +99,7 @@ type Room<E> = Readonly<Record<string, E | string>>
 type Script<E = Programs[keyof Programs]> = { tree: Readonly<Record<string, Room<E>>>, path: string, from: string }
 type Wrap = (alias: string, store: FencedJournal) => FencedJournal
 
-// The original route and the mapped example share startup, script identity and storage.
+// The earlier direct route keeps its two-call parser. The mapped examples use fom/engine.ts.
 export function prepareScript({ tree, path }: Script<Entry>) {
   const room = posix.dirname(path), file = posix.basename(path)
   const here = posix.isAbsolute(path) && Object.hasOwn(tree, room) && tree[room]
@@ -139,7 +139,7 @@ export function prepareScript({ tree, path }: Script<Entry>) {
   return { starts, catalog, handler, scriptKey: JSON.stringify([path, source]) }
 }
 
-function guardScript(directory: string, scriptKey: string) {
+export function guardScript(directory: string, scriptKey: string) {
   mkdirSync(directory, { recursive: true })
   const marker = join(directory, '.script')
   if (existsSync(marker)) {
@@ -184,39 +184,29 @@ type Job = {
   execute(event: Occurrence, io: IO): Promise<'done' | 'pending'>
 }
 
-export function launch(directory: string, item: Comment | undefined, observer: Pick<Services, 'observe'>,
-  { starts, scriptKey }: ReturnType<typeof prepareScript>, job: Job, wrap: Wrap = (_, store) => store) {
-  const { when: [sourceAlias, eventName], verifier, recipient } = job
-  guardScript(directory, scriptKey)
-  return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-    const hosts = new Map<string, Effect.Success<ReturnType<Entry['connect']>>>()
-    for (const [alias, entry] of starts) {
-      // '~' isn't a name character. Keep A and a distinct even on case-insensitive disks.
-      const path = join(directory, 'instances', alias.replace(/[A-Z]/g, c => '~' + c.toLowerCase()))
-      const journal = wrap(alias, fileJournal(path, { fenced: true }))
-      hosts.set(alias, yield* entry.connect(alias, journal))
-    }
-    const source = hosts.get(sourceAlias)!
-    if (item) yield* source.call('send', item.id, 'receive', item)
-    const invoke = (kind: 'send' | 'lookup') => async (request: Request): Promise<Outcome> => {
-      const { id, notebook, target: [alias, operation], input } = request
-      const selected = hosts.get(alias)
-      if (!selected || selected.notebook !== notebook) throw new Error('Recipient changed')
-      const result = await Effect.runPromise(Effect.result(selected.call(kind, id, operation, input)))
-      const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
-        result.failure instanceof job.refusal ? { kind: 'failure', error: result.failure } :
-        kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
-      observer.observe(kind, request, outcome)
-      return outcome
-    }
-    const io = { ...checkpoints(directory), identify: (key: string) => hosts.get(key)!.notebook,
-      send: invoke('send'), lookup: invoke('lookup') }
-    const statuses = []
-    for (const event of (yield* source.log).events) {
-      if (event.source[1] === eventName) statuses.push(yield* Effect.promise(() => job.execute(event, io)))
-    }
+type Connected = Effect.Success<ReturnType<Entry['connect']>>
+
+export function connectNative(directory: string, alias: string, entry: Entry, wrap: Wrap = (_, store) => store) {
+  // '~' isn't a name character. Keep A and a distinct even on case-insensitive disks.
+  const path = join(directory, 'instances', alias.replace(/[A-Z]/g, c => '~' + c.toLowerCase()))
+  return entry.connect(alias, wrap(alias, fileJournal(path, { fenced: true })))
+}
+
+export function nativeCaller(selected: Connected, refusal: Job['refusal'], observer: Pick<Services,'observe'>) {
+  return async (kind: 'send' | 'lookup', request: Request): Promise<Outcome> => {
+    const { id, target: [, operation], input } = request
+    const result = await Effect.runPromise(Effect.result(selected.call(kind, id, operation, input)))
+    const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
+      result.failure instanceof refusal ? { kind: 'failure', error: result.failure } :
+      kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
+    observer.observe(kind, request, outcome)
+    return outcome
+  }
+}
+
+export function reviewResults(hosts: ReadonlyMap<string,Connected>, verifier: string, recipient: string, statuses: string[]) {
+  return Effect.gen(function* () {
     // A stopped host can recover a saved answer but refuse a current output read.
-    // The packed Lab host reports this one condition as a defect, not a typed error.
     const outputs = hosts.get(verifier)!.outputs
     if (!('findings' in outputs)) throw new Error('Missing Checks output')
     const findings = yield* outputs.findings.pipe(Effect.catchDefect(error =>
@@ -224,5 +214,31 @@ export function launch(directory: string, item: Comment | undefined, observer: P
         ? Effect.succeed(undefined) : Effect.die(error)))
     return { statuses, findings,
       flagged: (yield* hosts.get(recipient)!.log).events.filter(event => event.source[1] === 'flagged').map(e => e.data) }
+  })
+}
+
+export function launch(directory: string, item: Comment | undefined, observer: Pick<Services, 'observe'>,
+  { starts, scriptKey }: ReturnType<typeof prepareScript>, job: Job, wrap: Wrap = (_, store) => store) {
+  const { when: [sourceAlias, eventName], verifier, recipient } = job
+  guardScript(directory, scriptKey)
+  return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const hosts = new Map<string, Effect.Success<ReturnType<Entry['connect']>>>()
+    for (const [alias, entry] of starts) {
+      hosts.set(alias, yield* connectNative(directory, alias, entry, wrap))
+    }
+    const source = hosts.get(sourceAlias)!
+    if (item) yield* source.call('send', item.id, 'receive', item)
+    const invoke = (kind: 'send' | 'lookup') => async (request: Request): Promise<Outcome> => {
+      const selected = hosts.get(request.target[0])
+      if (!selected || selected.notebook !== request.notebook) throw new Error('Recipient changed')
+      return nativeCaller(selected, job.refusal, observer)(kind, request)
+    }
+    const io = { ...checkpoints(directory), identify: (key: string) => hosts.get(key)!.notebook,
+      send: invoke('send'), lookup: invoke('lookup') }
+    const statuses = []
+    for (const event of (yield* source.log).events) {
+      if (event.source[1] === eventName) statuses.push(yield* Effect.promise(() => job.execute(event, io)))
+    }
+    return yield* reviewResults(hosts, verifier, recipient, statuses)
   })))
 }
