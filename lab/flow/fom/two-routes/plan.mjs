@@ -3,7 +3,7 @@ import * as Diagnostic from '@kalfa/diagnostics/Diagnostic'
 import { Program } from '@kalfa/program'
 import { Schema as S } from 'effect'
 import { Notes } from '../../../../examples/notes/whole/Notes.ts'
-import { Brief } from '../remind/plan.mjs'
+import { Brief, requireLiteral } from '../remind/plan.mjs'
 import { compile } from '../fom.ts'
 import { location } from '../name-error.ts'
 import { parse } from '../parse.ts'
@@ -26,8 +26,12 @@ export function plan(source, start) {
   const header = source.slice(0, blocks[0].index)
   const route = /^[ \t]*events\s+reported\s+@(\w+)#reported[ \t]*$/m.exec(header)
   if (!route) throw Error('Expected reported export')
-  const parsed = read(header.replace(route[0], ''), 'script')
+  const file = {path:'remind.fab', text:source}
+  const parsed = read(header.replace(route[0], ' '.repeat(route[0].length)), 'script')
   const [imports, need, watch, brief, audit] = parsed.nodes
+  requireLiteral(watch, file, 'watch')
+  requireLiteral(brief, file, 'brief')
+  requireLiteral(audit, file, 'audit')
   if (parsed.faults.length || parsed.nodes.length !== 5 || imports._tag !== 'imports' ||
       imports.room.text !== '.' || imports.names.map(n => n.text).join() !== 'watch,brief,audit' ||
       need._tag !== 'requirement' || need.actor.text !== 'book' ||
@@ -42,12 +46,12 @@ export function plan(source, start) {
       new Set(['book', files, report, log]).size !== 4) throw Error('Invalid wiring')
   const caller = read(start, 'script')
   const [job] = caller.nodes
+  requireLiteral(job, {path:'start.fab', text:start}, 'remind')
   if (caller.faults.length || caller.nodes.length !== 1 || job._tag !== 'start' || job.program.text !== 'remind' ||
       job.alias?.text !== 'today' || job.args.length || job.bindings?.length !== 1 ||
       job.bindings[0].field.text !== 'book' || job.bindings[0].value.text !== 'mine') throw Error('Invalid start')
 
   const catalog = { book: Notes, [files]: { events: { scanned: scan } }, [report]: Brief, [log]: Audit }
-  const file = {path:'remind.fab', text:source}
   const definitions = blocks.map(({index}, i) => {
     const text = ' '.repeat(index) + source.slice(index, blocks[i + 1]?.index)
     try { return compile(text, catalog, file) } catch (error) {
