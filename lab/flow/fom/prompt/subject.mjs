@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -26,7 +26,9 @@ async function inputs(dir, key, program) {
 }
 
 export async function run(steps) {
-  const dir = await mkdtemp(join(tmpdir(), 'prompt-'))
+  const root = await mkdtemp(join(tmpdir(), 'prompt-'))
+  const dir = join(root,'room'), offer = join(root,'remind.fab')
+  await copyFile(source,offer)
   const live = new Map(), clients = new Map(), rows = []
   function launch(script, ...args) {
     const child = spawn(process.execPath, [script, dir, ...args], {cwd:import.meta.dirname})
@@ -70,7 +72,7 @@ export async function run(steps) {
     }
   }
   async function start() {
-    const server = launch('serve.mjs', source)
+    const server = launch('serve.mjs', offer)
     assert.equal(await server.line(), 'ready')
     return server
   }
@@ -94,6 +96,9 @@ export async function run(steps) {
         case 'line':
           reply = await client.send(step.text)
           started ||= reply.kind === 'started'
+          break
+        case 'edit':
+          await writeFile(offer,step.source)
           break
         case 'restart':
           assert.equal(clients.size, 0)
@@ -125,6 +130,6 @@ export async function run(steps) {
   } finally {
     for (const child of live.keys()) child.kill('SIGKILL')
     await limit(Promise.all(live.values()), 'cleanup')
-    await rm(dir, {recursive:true, force:true})
+    await rm(root, {recursive:true, force:true})
   }
 }

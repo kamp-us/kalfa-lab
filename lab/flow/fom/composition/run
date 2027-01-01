@@ -46,11 +46,12 @@ if [ "${1-}" = --serve ]; then
   shift
   node ../prompt/serve.mjs "$@" &
   pid=$!
-  trap 'kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; exit 0' INT TERM HUP
+  trap 'trap "" INT TERM HUP; kill -TERM "$pid" 2>/dev/null || :; wait "$pid"; exit $?' INT TERM HUP
   wait "$pid"
 elif [ "$#" -gt 0 ]; then
   "$@"
 elif [ "$suite" = prompt ]; then
+  node shutdown.mjs
   node check.mjs
   node compare.mjs
 elif [ "$suite" = composition ]; then

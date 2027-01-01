@@ -8,6 +8,10 @@ import { live } from './live.mjs'
 
 // Keep the socket path short even if the checkout is deeply nested. No TCP,
 // shared users or background daemon: explicitly start and stop this process.
+// Both a terminal and its shell wrapper can signal the same process. Keep
+// the listeners through finalization, including while Programs are opening.
+const stop = new AbortController()
+for (const signal of ['SIGINT','SIGTERM','SIGHUP']) process.on(signal, () => stop.abort())
 const [directory, script] = process.argv.slice(2).map(path => resolve(path))
 process.umask(0o077)
 mkdirSync(directory, {recursive:true, mode:0o700})
@@ -19,18 +23,22 @@ process.chdir(directory)
 const marker = 'fabsh lab room 1\n'
 if (!readdirSync('.').length) writeFileSync('.fabsh',marker,{flag:'wx'})
 if (readFileSync('.fabsh','utf8') !== marker) throw Error('Choose a fresh room directory.')
-mkdirSync('.writer')
+try { mkdirSync('.writer') }
+catch (cause) {
+  if (cause.code !== 'EEXIST') throw cause
+  console.error(`Room already locked: ${directory}. Only one room process can write here.`)
+  process.exit(1)
+}
 try {
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const submit = yield* live(directory,script)
-    yield* Effect.promise(() => serve(submit))
+    if (!stop.signal.aborted) yield* Effect.promise(() => serve(submit,stop.signal))
   })))
 } finally { rmdirSync('.writer') }
 
-async function serve(submit) {
+async function serve(submit,signal) {
   const sockets = new Set()
   let tail = Promise.resolve()
-  let stopping = false
   const server = createServer(socket => {
     sockets.add(socket)
     socket.on('close', () => sockets.delete(socket))
@@ -38,7 +46,7 @@ async function serve(submit) {
     const input = createInterface({input:socket, crlfDelay:Infinity})
     input.on('error', () => socket.destroy())
     input.on('line', line => {
-      if (stopping) return
+      if (signal.aborted) return
       // One room, one writer. A closed prompt cannot cancel an accepted line.
       tail = tail.then(async () => {
         let reply
@@ -53,17 +61,12 @@ async function serve(submit) {
   })
   server.listen('./room.sock')
   await once(server,'listening')
-  const stopped = new Promise(resolve => {
-    const stop = () => {
-      if (stopping) return
-      stopping = true
-      server.close(resolve)
-      for (const socket of sockets) socket.destroy()
-    }
-    process.once('SIGTERM',stop)
-    process.once('SIGINT',stop)
-  })
-  console.log('ready')
-  await stopped
+  if (!signal.aborted) {
+    console.log('ready')
+    await once(signal,'abort')
+  }
+  const closed = new Promise(resolve => server.close(resolve))
+  for (const socket of sockets) socket.destroy()
+  await closed
   await tail
 }

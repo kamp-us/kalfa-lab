@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { run } from './subject.mjs'
 
 // In particular, leave the room with NO connected prompts between starting
@@ -40,3 +41,29 @@ assert.deepEqual(rows[15].reply,{kind:'saved',book:'mine',...second})
 assert.deepEqual(rows.at(-1).reviews,[...rows[10].reviews,{path,change:b,notes:[first,second]}])
 assert.deepEqual(rows.at(-1).reports,[...rows[10].reports,{path,change:b,ids:[7,8]}])
 console.log('no prompts left: scan reported 7; clean reopen, search and repeat Save: next scan reported 7 and 8')
+
+// A declaration alone isn't a listener. Fix the file before starting, then
+// change it again after starting: reopening must use the saved job.
+const source = readFileSync(new URL('../remind/remind.fab',import.meta.url),'utf8')
+const other = text.replace('kick','bass')
+const saved = await run([
+  {op:'open',client:'a'}, line('a',save), line('a',`@can:save --text "${other}"`),
+  {op:'edit',source:source.replace('on @files#scanned','on @report#reported')},
+  line('a',start), {op:'edit',source}, line('a',start.replace('@mine','@can')),
+  {op:'close',client:'a'}, {op:'edit',source:source.replace('./exports','./renders')},
+  {op:'restart'}, {op:'open',client:'b'}, line('b','@can:search --text "mix"'),
+  line('b','@mine:search --text "mix"'), {op:'close',client:'b'}, scan,
+])
+assert.deepEqual(saved[1].reply,{kind:'saved',book:'mine',...first})
+assert.deepEqual(saved[2].reply,{kind:'saved',book:'can',id:7,text:other})
+assert.equal(saved[4].reply.kind,'error')
+assert.match(saved[4].reply.message,/handler for a Watch scanned event/)
+assert.deepEqual(saved[6].reply,{kind:'started',alias:'today',book:'can'})
+assert.deepEqual(saved[11].reply,{kind:'found',book:'can',notes:[{id:7,text:other}]})
+assert.deepEqual(saved[12].reply,{kind:'found',book:'mine',notes:[first]})
+assert.deepEqual(saved[13].reviews,[])
+const last = saved.at(-1)
+assert.equal(last.reports.length,1)
+assert.deepEqual(last.reports[0].ids,[7])
+assert.deepEqual(last.reviews,[{path,change:last.reports[0].change,notes:[{id:7,text:other}]}])
+console.log('same ID in both books: saved choice and original watch path survived the file edit and restart')

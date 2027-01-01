@@ -35,8 +35,9 @@ export function live(dir, path) {
       const {choices, plan} = prepare(file, parse(file.path).name, caller, declarations)
       // This prompt has one source of simulated events: Watch. Don't silently
       // start an inert file or claim the sample verifier handles real work.
-      const watches = plan.starts.filter(start => start.program === Watch)
-      if (!watches.length) throw Error('This room needs a Watch source')
+      const watches = plan.starts.filter(start => start.program === Watch &&
+        plan.definitions.some(({when}) => when[0] === start.alias && when[1] === 'scanned'))
+      if (!watches.length) throw Error('This room needs a handler for a Watch scanned event')
       if (plan.forward && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
       const states = new Map(existsSync(history) ? load(history) : [])
       const opened = await run(plan.launch(connect))
