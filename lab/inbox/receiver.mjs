@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { appendFileSync, readFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { Program, State } from '@kalfa/program'
 import { open } from '@kalfa/program/lab'
 import { fileJournal } from '@kampus/tea/node'
@@ -17,6 +17,7 @@ const Feedback = Program.make('Feedback', {
   args: {}, outputs: { saved: notes }, events: { received: note },
   operations: { notify: { input: Schema.Struct({ note }), success: Schema.Int, error: Schema.Never } },
 })
+const decodeNotify = Schema.decodeUnknownOption(Feedback.operations.notify.input, { onExcessProperty: 'error' })
 const live = Feedback.implement(Effect.fn(function* ({ emit }) {
   const { saved } = yield* State.Struct({ saved: State.make(notes, []) })
   const notify = Effect.fn(function* ({ note }) {
@@ -45,12 +46,19 @@ await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     return host.client(request.id).operations.notify(request.input)
   }
   if (phase === 'hold') {
-    const [first, ...later] = JSON.parse(readFileSync(0, 'utf8'))
-    assert.equal(box.accept(first), 'accepted')
-    send({ accepted: first.id })
-    yield* Effect.forkChild(dispatch(box.pending()[0]))
-    yield* Effect.promise(() => entered.promise)
-    for (const request of later) send({ id: request.id, result: box.accept(request) })
+    let holding = false
+    for (const request of JSON.parse(readFileSync(0, 'utf8'))) {
+      const result = request.recipient === recipient && Option.isNone(decodeNotify(request.input))
+        ? 'invalid' : box.accept(request)
+      if (holding || result !== 'accepted') {
+        send({ id: request.id, result })
+        continue
+      }
+      send({ accepted: request.id })
+      yield* Effect.forkChild(dispatch(box.pending()[0]))
+      yield* Effect.promise(() => entered.promise)
+      holding = true
+    }
     process.exit(73)
   }
   for (const request of box.pending()) {
