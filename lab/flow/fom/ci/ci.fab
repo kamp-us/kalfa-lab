@@ -1,0 +1,10 @@
+from . use github, checks
+
+github --repo "kamp-us/kalfa-lab" as repo
+checks as ci
+
+on @repo#pushed (
+  -> { commit: .sha }
+  -> @ci:run
+  -> @repo:report
+)
