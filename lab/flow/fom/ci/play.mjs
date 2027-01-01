@@ -1,24 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { run } from './subject.mjs'
-import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
+import { declarations, execute } from './subject.mjs'
 
-const [file, ...extra] = process.argv.slice(2)
-const text = file && readFileSync(file, 'utf8')
-if (extra.length || !text) {
-  console.error('usage: ./fabsh --ci FILE')
-  process.exitCode = 2
-} else {
-  try { await play(text) }
-  catch (error) {
-    const report = error.diagnostic?.fields
-    const where = report?.location ? formatLocation({...report.location,path:file}) : file
-    console.error(`${where}: ${report?.message ?? error.message}`)
-    if (report?.hint) console.error(report.hint)
-    process.exitCode = 1
-  }
-}
+export const ciRoom = {declarations, play}
 
-async function play(text) {
+async function play({plan}) {
   const steps = [
     { op: 'push', key: 'A', author: 'human', verdict: 'passed' },
     { op: 'push', key: 'B', author: 'agent', verdict: 'failed' },
@@ -26,8 +10,8 @@ async function play(text) {
     { op: 'finish', key: 'B' },
     { op: 'reopen' },
   ]
+  const rows = await execute(steps, plan)
   console.log('Local Git + node --test, simulated GitHub PR. Tests run in sequence; A’s answer waits for push B.')
-  const rows = await run(steps, text)
   for (const [i, { pushes, runs, reports, current }] of rows.entries()) {
     const { op, key } = steps[i]
     const label = sha => `${pushes.find(p => p.sha === sha)?.key ?? '?'} ${sha.slice(0, 10)}`

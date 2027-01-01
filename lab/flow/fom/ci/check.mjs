@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { subscribe, unsubscribe } from 'node:diagnostics_channel'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRepository } from './git.mjs'
-import { run, source } from './subject.mjs'
+import { run } from './subject.mjs'
+
+const source = readFileSync(new URL('./ci.fab',import.meta.url),'utf8')
 
 const push = (key, author, verdict) => ({op:'push', key, author, verdict})
 const finish = key => ({op:'finish', key})

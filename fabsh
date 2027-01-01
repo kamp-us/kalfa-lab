@@ -3,7 +3,7 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 flow=$root/lab/flow/fom
 usage() {
-  echo 'usage: ./fabsh FILE [START] | --serve DIR [FILE] | --room DIR | --answers DIR | --scan DIR PATH | --ci FILE' >&2
+  echo 'usage: ./fabsh FILE [START] | --serve DIR [FILE] | --room DIR | --answers DIR | --scan DIR PATH' >&2
   exit 2
 }
 absolute() { case $1 in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
@@ -24,7 +24,8 @@ case ${1-} in
     exec node "$flow/prompt/client.mjs" "$2" --scan "$3" ;;
   --ci)
     [ "$#" -eq 2 ] && [ -f "$2" ] || usage
-    exec sh "$flow/composition/run" node ../ci/play.mjs "$(absolute "$2")" ;;
+    # Compatibility for callers running a CI copy outside the examples tree.
+    exec sh "$flow/composition/run" node ../demo/main.mjs --ci "$(absolute "$2")" ;;
   *)
     [ "$#" -ge 1 ] && [ "$#" -le 2 ] && [ -f "$1" ] || usage
     file=$(absolute "$1")

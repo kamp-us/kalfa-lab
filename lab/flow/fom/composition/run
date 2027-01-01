@@ -5,6 +5,7 @@ suite=composition
 case ${1-} in
   --remind|--two-routes|--prompt) suite=${1#--}; shift ;;
   --ci) suite=ci; shift ;;
+  --examples) suite=demo/examples; shift ;;
   --answers) suite=prompt/answers; shift ;;
   play)
     if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ -z "$2" ]; then
@@ -20,6 +21,7 @@ case ${1-} in
 esac
 root=$(CDPATH='' cd -- "$(dirname "$0")/../../../.." && pwd -P)
 cd "$root"
+export FABSH_LAB_ROOT="$root"
 here=$root/lab/flow/fom/composition
 work=$(mktemp -d "$here/.build.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -36,7 +38,7 @@ cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
 sh "$work/packages/program/run" --mix
 packed="$work/lab/flow/fom/chains/demo/.runtime/lab/flow/fom"
 cp lab/flow/host.ts lab/flow/compile.ts lab/flow/overnight.ts "$packed/../"
-for name in composition remind two-routes ci demo prompt prompt/answers; do
+for name in composition remind two-routes ci demo demo/examples prompt prompt/answers; do
   mkdir "$packed/$name"
   for file in lab/flow/fom/"$name"/*.mjs lab/flow/fom/"$name"/*.fab; do
     if [ -f "$file" ]; then cp "$file" "$packed/$name/"; fi
@@ -53,7 +55,7 @@ if [ "${1-}" = --serve ]; then
   wait "$pid"
 elif [ "$#" -gt 0 ]; then
   "$@"
-elif [ "$suite" = ci ] || [ "$suite" = prompt/answers ]; then
+elif [ "$suite" = ci ] || [ "$suite" = prompt/answers ] || [ "$suite" = demo/examples ]; then
   node check.mjs
   node compare.mjs
 elif [ "$suite" = prompt ]; then

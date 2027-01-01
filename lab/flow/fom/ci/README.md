@@ -3,11 +3,12 @@
 From the repository root, with Git, Node and pnpm installed:
 
 ```sh
-./fabsh --ci lab/flow/fom/ci/ci.fab
+./fabsh examples/ci/ci.fab
 ```
 
-The packed Lab runner reads [ci.fab](ci.fab) as written. `--ci` selects a
-fixed local room, not new shell syntax. The script sends the pushed commit ID
+The packed Lab runner reads [ci.fab](../../../../examples/ci/ci.fab) as written.
+Keep edited copies in the same folder. The older `--ci FILE` form still works
+for loose copies outside the example rooms. The script sends the pushed commit ID
 to Checks and forwards the answer to the repository. It cannot supply a command
 to run. Try a copy with `-> @repo:report` removed. Both tests still run, but
 no report arrives and the PR stays pending.

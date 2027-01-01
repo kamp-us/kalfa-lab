@@ -3,7 +3,7 @@
 From the repository root with Node 26, pnpm 12 and `patch`:
 
 ```sh
-./fabsh lab/flow/fom/overnight.fab
+./fabsh examples/overnight/overnight.fab
 ./fabsh lab/flow/fom/two-routes/remind.fab 'remind with { book: @can } as today'
 ```
 
@@ -18,7 +18,7 @@ audit as history
 on @drops#scanned ( -> @history:record )
 ```
 
-Expect two calls to `@history:record` under `./renders`. Replace `record` with `missing`. No Program should open. The name of the file only identifies the caller's start, not which Programs open.
+Expect two calls to `@history:record` under `./renders`. Replace `record` with `missing`. No Program should open. An explicit caller names the file it starts. Without one, the runner does not parse the filename as a command.
 
 To try [all six Programs together](mixed.fab), run:
 
@@ -27,6 +27,14 @@ To try [all six Programs together](mixed.fab), run:
 ```
 
 The [room check](check.mjs) makes Audit listen to Brief instead of Watch. Removing `events reported @digest#reported` then removes the outside reports, not the two internal Audit calls. The demo follows committed events until it runs out of work. It stops with an error after 100 events to bound loops. It doesn't specify ordering between independent handlers.
+
+## Where `from . use` looks
+
+[The three examples](../../../../examples/README.md) use the same file command. The Lab supplies a fixed set of Programs per example folder. `checks` in CI runs tests on a local commit. `checks` in Overnight verifies a sample proposal. Run either script from the other folder and its imports stay put. Renaming a script in place keeps its room. Moving it can change which Programs it can import.
+
+The Remind room supplies a sample start with `book: @mine` when no caller is given. An explicit start must provide the binding itself. Other loose scripts retain the previous sample room, with no implicit notebook. This is not automatic discovery of new Programs or parent directories.
+
+`sh lab/flow/fom/composition/run --examples` tries renamed and edited scripts from different working directories. The old Lab file paths link to the editable examples. The first comparison treated an unchanged recording as a separate control and stopped on a wrapped assertion. It now replays the original once and distinguishes a failed assertion from a crashed test.
 
 ## What's real
 

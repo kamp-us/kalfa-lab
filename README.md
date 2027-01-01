@@ -6,6 +6,18 @@ How can humans and agents build the software they intended to build, with increa
 
 To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and name a session or set of PRs. [First six reviews: what can we delegate?](lab/retros/first-six.md)
 
+## Try fabsh
+
+From the repository root with Node 26, pnpm 12, Git and `patch`:
+
+```sh
+./fabsh examples/ci/ci.fab
+./fabsh examples/overnight/overnight.fab
+./fabsh examples/remind/remind.fab
+```
+
+Start with CI. A passes, but the newer commit B fails and stays failed when the simulated PR reopens. [Try an edit in each example](examples/README.md) and see what changes.
+
 ## What you can replay
 
 [Which flow heard this Save?](lab/flow/fom/listeners/README.md) Run `sh packages/program/run --listeners` to compare a shared connection, an independent listener and a restart with one reply missing.
@@ -34,7 +46,7 @@ Run `sh check` from the repo root with Node 26 and pnpm 12. It runs the Program,
 
 [Start a local room and type commands](lab/flow/fom/prompt/README.md). Start Remind in one prompt, close it, then save a note in another. Neither prompt owns the running script.
 
-[Run a `.fab` file](lab/flow/fom/demo/README.md) with `./fabsh lab/flow/fom/overnight.fab`. Edit a call or switch to Remind without changing the runner. The Lab supplies a temporary room and sample inputs.
+[Run a `.fab` file](examples/overnight/README.md) with `./fabsh examples/overnight/overnight.fab`. Edit a call or switch to Remind without changing the runner. The Lab supplies a temporary room and sample inputs.
 
 [Which notebook gets a waiting Save?](lab/names/README.md) `sh packages/program/run --names` checks a shared name with two people and with a person and an agent. The first two replies match even if the requests reach the wrong notebooks.
 

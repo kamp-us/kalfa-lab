@@ -7,12 +7,15 @@ import { link } from '../engine.ts'
 import { createRepository } from './git.mjs'
 import { GitHub, Checks, pullRequest } from './pull-request.mjs'
 
-export const source = readFileSync(new URL('./ci.fab',import.meta.url),'utf8')
+export const declarations = {github:GitHub, checks:Checks}
+
+export async function run(steps, text=readFileSync(new URL('./ci.fab',import.meta.url),'utf8')) {
+  return execute(steps,link(readScript({path:'ci.fab',text}),declarations))
+}
 
 // The test host controls when Checks returns. It never supplies a verdict or
 // calls report on behalf of the script. The child process determines the exit.
-export async function run(steps, text=source) {
-  const plan = link(readScript({path:'ci.fab', text}),{github:GitHub,checks:Checks})
+export async function execute(steps, plan) {
   const repos = plan.starts.filter(start => start.program === GitHub)
   if (repos.length !== 1) throw Error('Expected one local GitHub stand-in')
   const [repo] = repos
