@@ -4,6 +4,7 @@ import { Program } from '@kalfa/program'
 import { Schema as S } from 'effect'
 
 const commit = S.String
+export const runInput = S.Struct({commit})
 export const result = S.Struct({commit,verdict:S.Literals(['passed','failed']),evidence:S.NonEmptyString})
 const pushed = S.Struct({sha:commit,author:S.String,key:S.String})
 export const GitHub = Program.make('GitHub', {
@@ -12,7 +13,7 @@ export const GitHub = Program.make('GitHub', {
 })
 export const Checks = Program.make('Checks', {
   args:{}, events:{}, outputs:{},
-  operations:{run:{input:S.Struct({commit}),success:result,error:S.Never}},
+  operations:{run:{input:runInput,success:result,error:S.Never}},
 })
 
 // Local stand-in for a single PR. Only a push changes the current commit.

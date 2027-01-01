@@ -1,11 +1,19 @@
 import { Schema } from 'effect'
 import { carry, make, type Location } from '@kalfa/diagnostics/Diagnostic'
 import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
-import { parse, type Field, type Path } from './parse.ts'
+import { parse, type parseOperation, type Field, type Path } from './parse.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
 
 const missingOperation = make('fabsh/missing-operation', {
   explain: 'A call must name an operation declared by its recipient.',
+})
+
+const wrongParameters = make('fabsh/operation-fields', {
+  explain: 'This operation passes its input directly to its first call.',
+})
+
+const wrongInput = make('fabsh/wrong-input', {
+  explain: 'A direct call must accept the schema supplied by the preceding step.',
 })
 
 export type Slot = { id: string, alias?: string }
@@ -23,7 +31,8 @@ export type Call = {
 export type Step = Mapping | Call
 export type Chain = { steps: readonly [...Step[], Call], handlers: readonly Handler[] }
 export type Handler = { source: { tag: string, sources: string[] }, input: Slot, chain: Chain, location?: Location }
-export type Definition = { when: Endpoint, input: Slot, chain: Chain }
+export type Body = { input: Slot, chain: Chain }
+export type Definition = Body & { when: Endpoint }
 
 type Shape = { direct: Schema.Top } | { mapped: Schema.Struct.Fields }
 type Value = { slot: Slot, shape: Shape }
@@ -45,9 +54,19 @@ function offersField(scope: Scope, field: string) {
   return false
 }
 
-function checkInput(value: Shape, expected: Schema.Top, target: Endpoint) {
+function checkInput(value: Shape, expected: Schema.Top, {target, offset}: Path['call'], file?: SourceFile) {
   if ('direct' in value) {
-    if (value.direct !== expected) throw new Error(`Wrong input schema for ${target.join(':')}`)
+    if (value.direct !== expected) {
+      const message = `Wrong input schema for ${target.join(':')}`
+      if (!file) throw Error(message)
+      const supplied = fieldsOf(value.direct), required = fieldsOf(expected)
+      const list = (fields: Schema.Struct.Fields) => `{ ${Object.keys(fields).join(', ')} }`
+      const hint = supplied && required && list(supplied) !== list(required)
+        ? `The previous step supplies ${list(supplied)}. @${target.join(':')} needs ${list(required)}.`
+        : `Check that the preceding step supplies the exact input schema declared by @${target.join(':')}.`
+      const diagnostic = carry(wrongInput, {message, hint, location:location(file, offset)})
+      throw Object.assign(Error(message), {diagnostic})
+    }
     return
   }
   const fields = fieldsOf(expected)
@@ -66,13 +85,49 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
 }
 
 export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalog, file?: SourceFile): Definition {
-  const { when, first, success, refusal } = parsed
-  const failure = refusal?.failure
+  const { when } = parsed
   const [binding, event] = when
   if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
     throw new Error(`Missing event ${binding}#${event}`)
   }
 
+  const { body } = compileBody(parsed, catalog[binding]!.events[event]!, catalog, file)
+  return { when, ...body }
+}
+
+function resolveCall(call: Path['call'], catalog: Catalog, file?: SourceFile) {
+  const [recipient, name] = call.target
+  const ops = catalog[recipient]?.operations
+  if (file && ops && !Object.hasOwn(ops, name)) {
+    const choices = Object.keys(ops).map(op => `@${recipient}:${op}`)
+    const message = `Missing operation @${recipient}:${name}`
+    const hint = choices.length ? `Available calls: ${choices.join(', ')}` : `@${recipient} has no operations.`
+    const diagnostic = carry(missingOperation, {message, hint, location:location(file, call.offset)})
+    throw Object.assign(Error(message), {diagnostic})
+  }
+  return operation(catalog, call.target)
+}
+
+export function compileOperation(parsed: ReturnType<typeof parseOperation>, catalog: Catalog, file: SourceFile) {
+  const { input } = resolveCall(parsed.first.call, catalog, file)
+  const fields = fieldsOf(input)
+  if (!fields || errorTag(input)) throw Error('Expected a struct input for the first call')
+  const expected = Object.keys(fields).map(name => `--${name}`)
+  const missing = new Set(expected)
+  const invalid = parsed.flags.find(({flag}) => !flag || !missing.delete(flag))
+  if (invalid || missing.size) {
+    const message = `Expected input flags: ${expected.join(' ') || '(none)'}`
+    const hint = `Use the fields required by @${parsed.first.call.target.join(':')} exactly once each.`
+    const diagnostic = carry(wrongParameters, {message, hint, location:location(file, invalid?.offset ?? parsed.offset)})
+    throw Object.assign(Error(message), {diagnostic})
+  }
+  const { body, reply } = compileBody(parsed, input, catalog, file)
+  return { body, declaration: { input, success: reply, error: Schema.Never } }
+}
+
+type Routes = { first: Path, success: Path[], refusal?: ReturnType<typeof parse>['refusal'] }
+function compileBody({ first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile) {
+  const failure = refusal?.failure
   let next = 0
   const id = () => String(next++)
   const direct = (schema: Schema.Top): Value => ({ slot: { id: id() }, shape: { direct: schema } })
@@ -138,8 +193,8 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
     const steps: Mapping[] = []
     for (const map of maps) {
       bind(scope, map.binding?.alias, current)
-      const fields: Record<string, Reference> = {}
-      const mapped: Record<string, Schema.Constraint> = {}
+      const fields: Record<string, Reference> = Object.create(null)
+      const mapped: Record<string, Schema.Constraint> = Object.create(null)
       for (const read of map.fields) {
         const { name, alias, field } = read
         if (Object.hasOwn(fields, name)) throw new Error(`Duplicate field ${name}`)
@@ -154,7 +209,9 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
           fields[name] = { binding, output: field }
           continue
         }
-        let from = current
+        // Compile $field to the invocation's input slot, not the latest
+        // reply. The header already matched every field of this schema.
+        let from = read.argument ? input : current
         if (alias) {
           const bound = scope.get(alias)
           if (!bound) throw missingName(route, current, scope, alias, read)
@@ -163,6 +220,11 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
         }
         const available = shapeFields(from.shape)
         if (!available || !Object.hasOwn(available, field)) {
+          if (read.argument && file) {
+            const names = Object.keys(available ?? {}).map(key => '$' + key)
+            throw new UnknownName({alias:field, location:location(file, read.offset),
+              hint:names.length ? `Operation arguments: ${names.join(', ')}` : 'This operation takes no arguments.'})
+          }
           throw new Error(`Unknown field ${alias ? '$' + alias : ''}.${field}`)
         }
         mapped[name] = available[field]!
@@ -172,17 +234,8 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
       steps.push({ kind: 'map', fields, output: current.slot })
     }
     bind(scope, call.binding?.alias, current)
-    const [recipient, name] = call.target
-    const ops = catalog[recipient]?.operations
-    if (file && ops && !Object.hasOwn(ops, name)) {
-      const choices = Object.keys(ops).map(op => `@${recipient}:${op}`)
-      const message = `Missing operation @${recipient}:${name}`
-      const hint = choices.length ? `Available calls: ${choices.join(', ')}` : `@${recipient} has no operations.`
-      const diagnostic = carry(missingOperation, {message, hint, location:location(file, call.offset)})
-      throw Object.assign(Error(message), {diagnostic})
-    }
-    const declaration = operation(catalog, call.target)
-    checkInput(current.shape, declaration.input, call.target)
+    const declaration = resolveCall(call, catalog, file)
+    checkInput(current.shape, declaration.input, call, file)
     const reply = direct(declaration.success)
     const site: Call = {
       kind: 'call', id: id(), operation: { binding: call.target[0], operation: call.target[1] },
@@ -190,13 +243,13 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
       ...(file && { location: location(file, call.offset) }),
     }
     if (errorTag(declaration.input)) site.directError = declaration.input
-    return { steps: [...steps, site] as const, site, reply, error: declaration.error }
+    return { steps: [...steps, site] as const, site, reply, declaration }
   }
 
-  const input = direct(catalog[binding]!.events[event]!)
+  const input = direct(schema)
   const scope: Scope = new Map()
   const start = path(first, input, scope)
-  if (refusal && errorTag(start.error) !== refusal.tag) {
+  if (refusal && errorTag(start.declaration.error) !== refusal.tag) {
     throw new Error(`Call must declare tagged error ${refusal.tag}`)
   }
   // Both continuations inherit only names bound at the call, not each other's replies.
@@ -204,9 +257,9 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
   const prefix: Step[] = []
   let last = start
   function requireHandled(call: ReturnType<typeof path>) {
-    if (call.error === Schema.Never) return
+    if (call.declaration.error === Schema.Never) return
     const { binding, operation } = call.site.operation
-    throw new Error(`Unhandled ${errorTag(call.error) ?? 'error'} from @${binding}:${operation}`)
+    throw new Error(`Unhandled ${errorTag(call.declaration.error) ?? 'error'} from @${binding}:${operation}`)
   }
   if (!refusal) requireHandled(start)
   for (const route of success) {
@@ -216,7 +269,7 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
   }
   const handlers: Handler[] = []
   if (refusal) {
-    const error = direct(start.error)
+    const error = direct(start.declaration.error)
     const handler = path(refusal.failure, error, new Map(scope))
     requireHandled(handler)
     handlers.push({
@@ -226,8 +279,6 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
     })
   }
   for (const slot of unused) throw new Error(`Unused name $${slot.alias}`)
-  return {
-    when, input: input.slot,
-    chain: { steps: [...prefix, ...last.steps], handlers },
-  }
+  const body: Body = { input: input.slot, chain: { steps: [...prefix, ...last.steps], handlers } }
+  return { body, reply: last.declaration.success }
 }

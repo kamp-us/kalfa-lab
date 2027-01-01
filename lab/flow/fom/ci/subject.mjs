@@ -1,56 +1,59 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Effect } from 'effect'
 import { readScript } from '../script.ts'
 import { link } from '../engine.ts'
 import { createRepository } from './git.mjs'
-import { GitHub, Checks, pullRequest } from './pull-request.mjs'
+import { GitHub, pullRequest } from './pull-request.mjs'
+import { native } from './checks.mjs'
 
-export const declarations = {github:GitHub, checks:Checks}
-
-export async function run(steps, text=readFileSync(new URL('./ci.fab',import.meta.url),'utf8')) {
-  return execute(steps,link(readScript({path:'ci.fab',text}),declarations))
+export async function run(steps, text=readFileSync(new URL('./ci.fab',import.meta.url),'utf8'), checks=native, observe) {
+  const plan = link(readScript({path:'ci.fab',text}),checks.declarations)
+  return execute(steps,plan,checks,observe)
 }
 
-// The test host controls when Checks returns. It never supplies a verdict or
-// calls report on behalf of the script. The child process determines the exit.
-export async function execute(steps, plan) {
-  const repos = plan.starts.filter(start => start.program === GitHub)
-  if (repos.length !== 1) throw Error('Expected one local GitHub stand-in')
-  const [repo] = repos
-  const dir = mkdtempSync(join(tmpdir(),'fabsh-ci-'))
-  try {
-    const git = createRepository(dir)
-    const pending = new Map(), progress = new Map(), runs = [], observations = []
-    const io = {
-      load:key => progress.get(key), save:(key,value) => progress.set(key,structuredClone(value)),
-      mapped() {}, readOutput() { throw Error('No CI output bindings') },
-    }
-    let pr = pullRequest(dir)
-    async function invoke(method,request) {
-      if (method !== 'send') throw Error('No uncertain deliveries in this local run')
-      const [alias,op] = request.target
-      const program = plan.starts.find(start => start.alias === alias)?.program
-      if (program === GitHub && op === 'report') return {kind:'success',value:pr.report(request.input)}
-      if (program !== Checks || op !== 'run') throw Error('Unexpected call')
-      const {commit} = request.input
-      const flight = pending.get(commit)
-      if (!flight || flight.started) throw Error(`Unexpected test request ${commit}`)
-      flight.started = true
-      const {tested,exit,evidence} = await git.check(commit)
-      runs.push({commit,tested,exit})
-      flight.ready.resolve()
-      await flight.release.promise
-      return {kind:'success',value:{commit,verdict:exit===0?'passed':'failed',evidence}}
-    }
-    const launch = () => Effect.runPromise(plan.launch(({alias}) =>
-      Effect.succeed({alias,notebook:alias,invoke})))
-    let job = await launch()
+// Hold the answer, not the test. Both implementations use the same caller,
+// push schedule and PR. Only the caller's report operation changes the PR.
+function connect(checks, services, pr, pending) {
+  return ({alias,program}) => {
+    if (program === GitHub) return Effect.succeed({alias,notebook:alias,
+      async invoke(method,request) {
+        if (method !== 'send' || request.target[1] !== 'report') throw Error('Unexpected PR call')
+        return {kind:'success',value:pr.report(request.input)}
+      },
+    })
+    if (program !== checks.declarations.checks) throw Error('Unexpected CI Program')
+    return checks.open(services,alias).pipe(Effect.map(check => ({alias,notebook:alias,
+      async invoke(method,request) {
+        if (method !== 'send' || !Object.hasOwn(program.operations, request.target[1])) throw Error('Unexpected test call')
+        const {commit} = request.input
+        const flight = pending.get(commit)
+        if (!flight || flight.started) throw Error(`Unexpected test request ${commit}`)
+        flight.started = true
+        const answer = await check(request)
+        flight.ready.resolve()
+        await flight.release.promise
+        return answer
+      },
+    })))
+  }
+}
+
+// A session ends only after all its answers have arrived. Release its native
+// Programs before opening another session on the same directory.
+function session(plan, checks, repo, services, steps, snapshot) {
+  const pr = pullRequest(services.dir)
+  const pending = new Map(), progress = new Map()
+  const io = {
+    load:key => progress.get(key), save:(key,value) => progress.set(key,structuredClone(value)),
+    mapped() {}, readOutput() { throw Error('No CI output bindings') },
+  }
+  async function play(job) {
     for (const step of steps) {
       switch (step.op) {
         case 'push': {
-          const event = git.push(step)
+          const event = services.git.push(step)
           pr.push(event)
           const flight = {key:step.key,ready:Promise.withResolvers(),release:Promise.withResolvers()}
           pending.set(event.sha,flight)
@@ -67,18 +70,34 @@ export async function execute(steps, plan) {
           pending.delete(sha)
           break
         }
-        case 'read': break
-        case 'reopen':
-          if (pending.size) throw Error('Finish outstanding calls before reopening')
-          pr = pullRequest(dir)
-          progress.clear()
-          job = await launch()
-          break
+        case 'read': case 'reopen': break
         default: throw Error('Unknown action')
       }
-      observations.push(structuredClone({...pr.view(),runs}))
+      snapshot(pr.view())
     }
-    if (pending.size) throw Error('Outstanding checks')
+    if (pending.size) throw Error('Finish outstanding calls before reopening')
+  }
+  const launch = plan.launch(connect(checks,services,pr,pending))
+  return Effect.runPromise(Effect.scoped(Effect.flatMap(launch, job => Effect.promise(() => play(job)))))
+}
+
+export async function execute(steps, plan, checks, observe = () => {}) {
+  const repos = plan.starts.filter(start => start.program === GitHub)
+  if (repos.length !== 1) throw Error('Expected one local GitHub stand-in')
+  const dir = mkdtempSync(join(tmpdir(),'fabsh-ci-'))
+  try {
+    const runs = [], observations = []
+    const services = {dir,git:createRepository(dir),observe,ran:row => runs.push(row)}
+    const snapshot = view => observations.push(structuredClone({...view,runs}))
+    let group = []
+    for (const step of steps) {
+      if (step.op === 'reopen') {
+        await session(plan,checks,repos[0],services,group,snapshot)
+        group = []
+      }
+      group.push(step)
+    }
+    await session(plan,checks,repos[0],services,group,snapshot)
     return observations
   } finally { rmSync(dir,{recursive:true,force:true}) }
 }

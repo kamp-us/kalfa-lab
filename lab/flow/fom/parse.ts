@@ -1,7 +1,10 @@
 import { read, type Reading } from '@kalfa/fabsh'
 import type { Endpoint } from '../flow.ts'
 
-export type Field = { name: string, alias?: string, outputBinding?: string, field: string, offset: number }
+export type Field = { name: string, field: string, offset: number } & (
+  | { argument: true, alias?: never, outputBinding?: never }
+  | { argument?: never, alias?: string, outputBinding?: string }
+)
 type Binding = { alias: string, offset: number }
 export type Path = {
   maps: { binding?: Binding, fields: Field[] }[]
@@ -9,6 +12,8 @@ export type Path = {
 }
 
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/
+// Match fabsh's start arguments and actor names, including hyphens.
+const argumentName = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/
 
 // Keep the original token ranges even in the second or later handler.
 export function reader(source: string | Reading['tokens']) {
@@ -32,26 +37,45 @@ export function reader(source: string | Reading['tokens']) {
     if (!raw.startsWith(prefix) || !identifier.test(id)) throw new Error(`Invalid name ${raw}`)
     return id
   }
-  function fields() {
+  function fields(allowArguments = false) {
     want('{')
     const result: Field[] = []
+    const fieldName = allowArguments ? argumentName : identifier
     for (;;) {
-      const key = name()
+      const key = take().raw
+      if (!fieldName.test(key)) throw Error(`Invalid name ${key}`)
       want(':')
       const { raw, range } = take()
       const parts = raw.split('.')
-      if (parts.length !== 2 || !identifier.test(parts[1]!)) throw new Error(`Invalid field read ${raw}`)
-      const origin = parts[0]?.startsWith('@')
-        ? { outputBinding: name(parts[0], '@') }
-        : { alias: parts[0] ? name(parts[0], '$') : undefined }
-      result.push({ name: key, ...origin, field: parts[1]!, offset: range.start })
+      if (allowArguments && parts.length === 1 && raw.startsWith('$')) {
+        const field = raw.slice(1)
+        if (!argumentName.test(field)) throw Error(`Invalid argument ${raw}`)
+        result.push({ name: key, argument: true, field, offset: range.start })
+      } else {
+        if (parts.length !== 2 || !fieldName.test(parts[1]!)) throw new Error(`Invalid field read ${raw}`)
+        const origin = parts[0]?.startsWith('@')
+          ? { outputBinding: name(parts[0], '@') }
+          : { alias: parts[0] ? name(parts[0], '$') : undefined }
+        result.push({ name: key, ...origin, field: parts[1]!, offset: range.start })
+      }
       if (peek() !== ',') break
       take()
     }
     want('}')
     return result
   }
-  return { peek, take, want, name, fields }
+  function call(): Path['call'] {
+    const target = take()
+    const colon = want(':')
+    const op = take()
+    if (target.range.end !== colon.range.start || colon.range.end !== op.range.start) {
+      throw new Error('Expected @binding:operation without spaces')
+    }
+    // A reference uses the same actor names as a fabsh start, including `node-2`.
+    if (!target.raw.startsWith('@') || !argumentName.test(target.raw.slice(1))) throw Error(`Invalid name ${target.raw}`)
+    return { target: [target.raw.slice(1), name(op.raw)], offset: target.range.start }
+  }
+  return { peek, take, want, name, fields, call }
 }
 
 function handler(cursor: ReturnType<typeof reader>) {
@@ -66,13 +90,7 @@ function handler(cursor: ReturnType<typeof reader>) {
         maps.push({ binding, fields: fields() })
         continue
       }
-      const target = take()
-      const colon = want(':')
-      const op = take()
-      if (target.range.end !== colon.range.start || colon.range.end !== op.range.start) {
-        throw new Error('Expected @binding:operation without spaces')
-      }
-      return { maps, call: { binding, target: [name(target.raw, '@'), name(op.raw)], offset: target.range.start } }
+      return { maps, call: { binding, ...cursor.call() } }
     }
   }
 
@@ -99,6 +117,36 @@ function handler(cursor: ReturnType<typeof reader>) {
   }
   want(')')
   return { when, first, success, refusal }
+}
+
+export function parseOperation(tokens: Reading['tokens']) {
+  const { peek, take, want, name, fields, call } = reader(tokens)
+  want('operations')
+  const operation = name()
+  const flags = []
+  while (peek() !== '(') {
+    const { raw, range } = take()
+    const flag = raw.startsWith('--') && argumentName.test(raw.slice(2)) ? raw : undefined
+    flags.push({ flag, offset: range.start })
+  }
+  const offset = want('(').range.start
+  // The first call supplies the input schema. Subsequent mappings can mix
+  // the original operation arguments with fields from the latest reply.
+  want('->')
+  const first: Path = { maps: [], call: call() }
+  const success: Path[] = []
+  while (peek() === '->') {
+    take()
+    const maps: Path['maps'] = []
+    while (peek() === '{') {
+      maps.push({ fields: fields(true) })
+      want('->')
+    }
+    success.push({ maps, call: call() })
+  }
+  want(')')
+  if (peek() !== undefined) throw Error(`Unexpected ${peek()} after operation`)
+  return { operation, flags, offset, first, success }
 }
 
 export function parse(source: string) {

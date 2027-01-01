@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Program } from '@kalfa/program'
+import { Effect, Schema as S, SchemaGetter } from 'effect'
+import { linkOperation } from './operation.ts'
+import { link } from './engine.ts'
+import { readScript } from './script.ts'
+
+const item = S.Struct({ title: S.String, copies: S.Int })
+const ticket = S.Struct({ reference: S.String })
+const op = (input, success, error = S.Never) => ({ input, success, error })
+const press = Program.make('Press', {
+  args: {}, events: { submitted: item }, outputs: {}, operations: {
+    prepare: op(item, ticket), print: op(ticket, S.String), proof: op(ticket, S.String),
+    risky: op(ticket, S.String, S.String), archive: op(S.String, S.Boolean),
+  },
+})
+const source = `from . use press
+press as desk
+press as east
+press as west
+operations publish --title --copies (
+  -> @desk:prepare
+  -> @east:print
+)`
+const build = (text = source, room = { press }) => linkOperation({ path: 'paper.fab', text }, room)
+const input = { title: 'Sky', copies: 3 }
+const request = { target: ['desk', 'publish'], notebook: 'outer', id: 'job', input }
+
+test('the named operation runs the selected instance and method, returning its own last reply', async () => {
+  for (const [name, alias, method] of [
+    ['publish','east','print'], ['publish','west','print'], ['publish','east','proof'], ['review','east','proof'],
+  ]) {
+    const job = build(source.replace('publish', name).replace('east:print', `${alias}:${method}`)
+      .replace('--title --copies', '--copies --title'))
+    assert.deepEqual(Object.keys(job.program.operations), [name])
+    const declaration = job.program.operations[name]
+    assert.equal(declaration.input, item)
+    assert.equal(declaration.success, S.String)
+    assert.equal(declaration.error, S.Never)
+    const calls = []
+    const client = await Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+      alias, notebook: `inner/${alias}`,
+      async invoke(action, { target, notebook, input }) {
+        calls.push([alias, action, target, notebook, input])
+        const value = alias === 'desk' ? { reference: input.title } : `${alias}/${target[1]}/${input.reference}`
+        return { kind: 'success', value }
+      },
+    })))
+    const send = { ...request, target: ['desk', name] }
+    assert.deepEqual(await client.invoke('send', send), { kind: 'success', value: `${alias}/${method}/Sky` })
+    assert.deepEqual(calls, [
+      ['desk', 'send', ['desk','prepare'], 'inner/desk', input],
+      [alias, 'send', [alias,method], `inner/${alias}`, { reference: 'Sky' }],
+    ])
+    await assert.rejects(client.invoke('send', { ...send, target: ['other', 'missing'] }), /Missing operation/)
+    await assert.rejects(client.invoke('send', { ...send, input: { title: 'Sky' } }), /Invalid input/)
+    assert.deepEqual(await client.invoke('lookup', send), { kind: 'unknown' })
+    assert.equal(calls.length, 2)
+  }
+})
+
+test('reject unsupported bodies, mismatched names, invalid starts and calls during linking', () => {
+  for (const fields of ['', '--title', '--title --title', '--name --copies', '--title --copies --cost',
+    '{ title, copies }', 'title copies', '--title 4 --copies', '--title, --copies', '--title --copies --title']) {
+    assert.throws(() => build(source.replace('--title --copies', fields)), /input flags/)
+  }
+  for (const text of [
+    source.replace('press as desk', 'press as west'), source.replace('press as west', 'other as west'),
+    source.replace('press as west', 'press --unknown "x" as west'), source.replace('@desk:', '@press:'),
+    source.replace('east:print', 'east:risky'), source.replace('desk:prepare', 'desk:missing'),
+    source.replace('desk:prepare', 'desk:print').replace('east:print', 'east:prepare'),
+    source.replace(/\([\s\S]+/, '()'), source.replace('-> @desk', '-> { title: .title } -> @desk'),
+    source.replace('-> @east', '$ticket -> @east'), source.replace('operations', 'use @book\noperations'),
+    source + '\non @desk#submitted ( -> @desk:prepare )', source + '\noperations x --title --copies ( -> @desk:prepare )',
+    source + ' extra', source.replace('operations', 'events submitted @desk#submitted\noperations'),
+  ]) assert.throws(() => build(text), text)
+  assert.throws(() => build(source, {}), /Missing native Program press/)
+})
+
+test('an argument survives calls and maps even when no reply contains its field', async () => {
+  const mapped = source.replace('  -> @east:print', `  -> @east:print
+  -> { reference: $title }
+  -> @west:proof`)
+  const calls = []
+  const client = await Effect.runPromise(build(mapped).launch(({alias}) => Effect.succeed({
+    alias, notebook:alias, async invoke(_, {input}) {
+      calls.push(input)
+      const value = alias === 'desk' ? {reference:'job-19'} : alias === 'east' ? 'printed' : input.reference
+      return {kind:'success', value}
+    },
+  })))
+  assert.deepEqual(await client.invoke('send',request), {kind:'success', value:'Sky'})
+  assert.deepEqual(calls,[input,{reference:'job-19'},{reference:'Sky'}])
+  assert.throws(() => build(mapped.replace('$title','.title')), /Unknown field .title/)
+  assert.throws(() => build(mapped.replace('$title','$copies')), /Wrong schema for field reference/)
+  assert.throws(() => build(mapped.replace('$title','$reference')), /Unknown name \$reference/)
+  assert.throws(() => build(mapped.replace('--copies (','--copies -> { book: .title } (')), /input flags/)
+})
+
+test('one original flag, two changing replies and a connector that reuses its input', async () => {
+  for (const field of ['commit','my-commit']) {
+    const rev = S.Struct({[field]:S.String})
+    const pair = S.Struct({requested:S.String, actual:S.String})
+    const tool = Program.make('Tool', {args:{}, events:{}, outputs:{}, operations:{
+      resolve:op(rev,rev), record:op(pair,pair),
+    }})
+    const job = build(`from . use tool
+tool as tree
+operations run --${field} (
+  -> @tree:resolve
+  -> @tree:resolve
+  -> { requested: $${field}, actual: .${field} }
+  -> @tree:record
+)`, {tool})
+    const seen = []
+    const client = await Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+      alias, notebook:alias, async invoke(_, {input,target}) {
+        seen.push(structuredClone(input))
+        if (target[1] === 'resolve') input[field] += '!'
+        return {kind:'success', value:input}
+      },
+    })))
+    const packet = {[field]:'a'}
+    const reply = client.invoke('send',{...request, target:['outer','run'],input:packet})
+    assert.equal(packet[field],'a')
+    packet[field] = 'later'
+    const value = {requested:'a',actual:'a!!'}
+    assert.deepEqual(await reply,{kind:'success', value})
+    assert.deepEqual(seen,[{[field]:'a'},{[field]:'a!'},value])
+  }
+})
+
+test('mapped optional arguments stay absent, including with asynchronous codecs', async () => {
+  const revision = S.String.pipe(S.decodeTo(S.String, {
+    decode: SchemaGetter.transformEffect(value => Effect.promise(async () => value)),
+    encode: SchemaGetter.passthrough(),
+  }))
+  const data = S.Struct({commit:S.optionalKey(revision)})
+  const tool = Program.make('Tool',{args:{},events:{},outputs:{},operations:{echo:op(data,data)}})
+  const job = build(`from . use tool
+  tool as tree
+  operations run --commit (
+    -> @tree:echo
+    -> { commit: $commit }
+    -> @tree:echo
+  )`, {tool})
+  const seen = []
+  const client = await Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+    alias, notebook:alias, async invoke(_, {input}) {
+      seen.push(structuredClone(input))
+      return {kind:'success', value:input}
+    },
+  })))
+  const send = input => client.invoke('send',{...request, target:['outer','run'],input})
+  for (const value of [{},{commit:'a'},{}]) {
+    assert.deepEqual(await send(value),{kind:'success',value})
+  }
+  assert.deepEqual(seen,[{},{},{commit:'a'},{commit:'a'},{},{}])
+  await assert.rejects(send({commit:undefined}),/Invalid input/)
+  assert.equal(seen.length,6)
+})
+
+test('missing call and wrong direct schema point at the offending @, even after moving it', () => {
+  for (const [indent, line, column] of [['  ', 7, 6], ['\n     ', 8, 9]]) {
+    for (const [operation, code] of [['absent','fabsh/missing-operation'], ['prepare','fabsh/wrong-input']]) {
+      const text = source.replace('  -> @east:print', `${indent}-> @east:${operation}`)
+      assert.throws(() => build(text), ({ diagnostic: { declared, fields } }) => {
+        assert.equal(declared.code, code)
+        assert.deepEqual(fields.location, { _tag: 'repo', path: 'paper.fab', line, column })
+        assert.match(fields.hint, /@east:/)
+        return true
+      })
+    }
+  }
+})
+
+test('the outer event sees the inferred final schema, not the original longer chain', () => {
+  const file = { path: 'caller.fab', text: `from . use press, paper
+press as east
+paper as desk
+on @east#submitted ( -> @desk:publish -> @east:archive )` }
+  const caller = paper => link(readScript(file), { press, paper })
+  caller(build().program)
+  const short = build(source.replace('  -> @east:print', ''))
+  assert.equal(short.program.operations.publish.success, ticket)
+  assert.throws(() => caller(short.program), error => {
+    assert.equal(error.message, 'Wrong input schema for east:archive')
+    assert.equal(error.diagnostic.declared.code, 'fabsh/wrong-input')
+    assert.equal(error.diagnostic.fields.location.column, file.text.split('\n')[3].indexOf('@east:archive') + 1)
+    return true
+  })
+})
+
+test('no continuation or fabricated success when the first reply is missing', async () => {
+  for (const kind of ['unknown', 'notAccepted']) {
+    const calls = []
+    const client = await Effect.runPromise(build().launch(({alias}) => Effect.succeed({
+      alias, notebook: alias, async invoke() { calls.push(alias); return { kind } },
+    })))
+    assert.deepEqual(await client.invoke('send', request), { kind: 'unknown' })
+    assert.deepEqual(calls, ['desk'])
+  }
+})

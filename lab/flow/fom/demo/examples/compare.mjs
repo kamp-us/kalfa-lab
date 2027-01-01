@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { compareSuites } from '../../prompt/comparison.mjs'
 import { check as builder } from './builder.mjs'
 import { check as blind } from './blind.mjs'
@@ -20,7 +21,13 @@ const suite = check => async historyRun => {
 
 function observation({status, stdout, stderr}) {
   const shas = new Map()
+  function identity(sha) {
+    if (!shas.has(sha)) shas.set(sha, shas.size)
+    return shas.get(sha)
+  }
   const lines = stdout.split('\n').map(line => {
+    const tool = /^\s*(@\S+:(?:checkout|test)) ([0-9a-f]{10})$/.exec(line)
+    if (tool) return {call:tool[1], commit:identity(tool[2])}
     const call = /^\s*([@#]\S+)\s+([\[{].*)$/.exec(line)
     if (call) {
       // Deep comparison ignores object key order but preserves arrays and types.
@@ -32,12 +39,16 @@ function observation({status, stdout, stderr}) {
     if (!/^(push |finish |reopen PR )/.test(line)) return line
     return line.split(/\b([0-9a-f]{10})\b/).map((part, index) => {
       if (index % 2 === 0) return part
-      if (!shas.has(part)) shas.set(part, shas.size)
-      return shas.get(part)
+      return identity(part)
     })
   })
   return {status, stdout:lines, stderr}
 }
+
+// A renamed SHA must agree between the receiver and the push, too.
+const trace = (test, push) => observation({stdout:`  @abcdef0123:test ${test}\npush A ${push}`})
+assert.deepEqual(trace('aaaaaaaaaa','aaaaaaaaaa'),trace('bbbbbbbbbb','bbbbbbbbbb'))
+assert.notDeepEqual(trace('aaaaaaaaaa','aaaaaaaaaa'),trace('bbbbbbbbbb','aaaaaaaaaa'))
 
 await compareSuites({
   builder:suite(builder), blind:suite(blind), run:history(run),

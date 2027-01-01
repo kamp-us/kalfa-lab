@@ -19,14 +19,14 @@ function mount(path, dir, legacyCI) {
     play:checked => run(checked,demos),
   })
   switch (folder) {
-    case 'examples/ci':
-    case 'lab/flow/fom/ci': return ciRoom
+    case 'examples/ci': return ciRoom(legacyCI ? undefined : root)
+    case 'lab/flow/fom/ci': return ciRoom()
     case 'examples/overnight': return local(['feedback','repair','checks'])
     case 'examples/remind': return {
       ...local(['watch','brief','audit']),
       sampleStart:'example with { book: @mine } as today',
     }
-    default: return legacyCI ? ciRoom : local(Object.keys(demos.declarations))
+    default: return legacyCI ? ciRoom() : local(Object.keys(demos.declarations))
   }
 }
 
@@ -45,7 +45,7 @@ try {
   await host.play(checked)
 } catch (error) {
   const report = error.diagnostic?.fields
-  const where = report?.location ? formatLocation(report.location) : path
+  const where = report?.location ? formatLocation(report.location) : error.sourcePath ?? path
   console.error(`${where}: ${report?.message ?? error.message}`)
   if (report?.hint) console.error(report.hint)
   process.exitCode = 1

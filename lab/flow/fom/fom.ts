@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { IO as FlowIO, Occurrence, Outcome, Request } from '../flow.ts'
-import type { Call, Chain, Definition, Step } from './compile.ts'
+import type { Body, Call, Chain, Definition, Step } from './compile.ts'
 
 export { compile } from './compile.ts'
 export type { Call, Chain, Definition, Handler, Slot, Step } from './compile.ts'
@@ -38,11 +38,17 @@ function restore(site: Call, request: Request): Request {
 }
 
 export function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values, outputs: Map<string, unknown>) {
-  return Object.fromEntries(Object.entries(step.fields).map(([key, read]) => {
-    if ('binding' in read) return [key, outputs.get(`${read.binding}.${read.output}`)]
+  const entries: [string, unknown][] = []
+  for (const [key, read] of Object.entries(step.fields)) {
+    if ('binding' in read) {
+      entries.push([key, outputs.get(`${read.binding}.${read.output}`)])
+      continue
+    }
     const record = values[read.source] as Record<string, unknown>
-    return [key, record[read.field]]
-  }))
+    // An omitted optional field must stay absent, not become an explicit undefined.
+    if (Object.hasOwn(record, read.field)) entries.push([key, record[read.field]])
+  }
+  return Object.fromEntries(entries)
 }
 
 async function invoke(io: IO, id: string, state: Invocation, mode: 'fresh' | SavedCall['kind']) {
@@ -63,10 +69,16 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
   if (source[0] !== definition.when[0] || source[1] !== definition.when[1]) return 'done'
   const saved = io.load(id) as Checkpoint | undefined
   if (saved?.kind === 'done') return 'done'
+  const result = await runBody(definition, id, data, io, saved)
+  return result.kind === 'success' ? 'done' : 'pending'
+}
+
+type BodyResult = Extract<Outcome, { kind: 'success' | 'unknown' }>
+export async function runBody(definition: Body, id: string, data: unknown, io: IO, saved?: SavedCall): Promise<BodyResult> {
   const values = saved?.values ?? { [definition.input.id]: data }
   const outputs = new Map<string, unknown>()
 
-  async function execute(chain: Chain, current: unknown, resume?: SavedCall): Promise<'done' | 'pending'> {
+  async function execute(chain: Chain, current: unknown, resume?: SavedCall): Promise<BodyResult> {
     for (const step of chain.steps) {
       if (resume && (step.kind !== 'call' || step.id !== resume.site)) continue
       if (step.kind === 'map') {
@@ -75,7 +87,7 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
           const key = `${read.binding}.${read.output}`
           if (outputs.has(key)) continue
           const value = await io.readOutput?.(read.binding, read.output)
-          if (value === undefined) return 'pending'
+          if (value === undefined) return { kind: 'unknown' }
           outputs.set(key, value)
         }
         current = evaluateMapping(step, values, outputs)
@@ -86,7 +98,7 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
       const request = resume ? restore(step, resume.request) : issue(step, current, io)
       const answer = await invoke(io, id, { site: step.id, request, values }, resume?.kind ?? 'fresh')
       resume = undefined
-      if (answer.kind === 'unknown' || answer.kind === 'notAccepted') return 'pending'
+      if (answer.kind === 'unknown' || answer.kind === 'notAccepted') return { kind: 'unknown' }
       if (answer.kind === 'failure') {
         const tag = (answer.error as { _tag: string })._tag
         const handler = chain.handlers.find(({ source }) => source.tag === tag && source.sources.includes(step.id))
@@ -99,7 +111,7 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
     }
     if (resume) throw new Error(`Missing saved call ${resume.site}`)
     io.save(id, { kind: 'done' })
-    return 'done'
+    return { kind: 'success', value: current }
   }
 
   if (saved) {

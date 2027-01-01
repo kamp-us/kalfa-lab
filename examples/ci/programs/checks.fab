@@ -1,0 +1,9 @@
+from . use git, node
+
+git as git
+node as node
+
+operations run --commit (
+  -> @git:checkout
+  -> @node:test
+)

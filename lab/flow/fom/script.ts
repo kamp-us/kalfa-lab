@@ -7,25 +7,25 @@ import type { SourceFile } from './name-error.ts'
 type Token = Reading['tokens'][number]
 type Start = Extract<Line, { _tag: 'start' }>
 
-// fabsh already understands imports, requirements, and starts. The Lab adds
-// a declaration for a forwarded event and grouped handlers on the same tokens.
-export function readScript(file: SourceFile) {
+// Keep the same fabsh imports, requirements and starts for either body grammar.
+export function readHeader(file: SourceFile) {
   const { tokens, nodes, faults } = read(file.text, 'script', { path: file.path })
   let lineStart = true
-  // A Program may itself be named `on` or `events` (`on as pr`).
-  const declarations = new Set(nodes.filter(n => n._tag === 'start').map(n => n.range.start))
+  // `operations as desk` starts a Program; `operations` alone can begin a
+  // declaration whose name is on the next line. Starts require an alias.
+  const declarations = new Set(nodes.filter(n => n._tag === 'start' && n.alias).map(n => n.range.start))
   const boundary = tokens.findIndex(token => {
     if (token.kind === 'break') { lineStart = true; return false }
     if (token.kind === 'gap' || token.kind === 'comment') return false
-    if (lineStart && !declarations.has(token.range.start) && (token.raw === 'events' || token.raw === 'on')) return true
+    if (lineStart && !declarations.has(token.range.start) && ['events', 'on', 'operations'].includes(token.raw)) return true
     lineStart = false
     return false
   })
-  if (boundary < 0) throw Error('Expected an on handler')
+  if (boundary < 0) throw Error('Expected an on handler or operation')
   const first = tokens[boundary]!
   const fault = faults.find(problem => problem.range.start < first.range.start)
   if (fault) throw Error(fault.explanation)
-  const imports = new Set<string>()
+  const imports = new Map<string, number>()
   const starts: Start[] = []
   const requirements: string[] = []
   for (const node of nodes) {
@@ -34,9 +34,9 @@ export function readScript(file: SourceFile) {
       case 'imports':
         if (starts.length) throw Error('Import from . before starting Programs')
         if (node.room.text !== '.') throw Error('Expected a local import')
-        for (const { text } of node.names) {
+        for (const { text, range } of node.names) {
           if (imports.has(text)) throw Error(`Duplicate import ${text}`)
-          imports.add(text)
+          imports.set(text, range.start)
         }
         break
       case 'requirement': requirements.push(node.actor.text); break
@@ -51,15 +51,20 @@ export function readScript(file: SourceFile) {
     if (names.has(start.alias.text)) throw Error(`Duplicate start ${start.alias.text}`)
     names.add(start.alias.text)
   }
-  let body = tokens.slice(boundary)
+  return { file, imports, starts, requirements, body: tokens.slice(boundary) }
+}
+
+export function readScript(file: SourceFile) {
+  const { body: tokens, ...header } = readHeader(file)
+  let body = tokens
   let forward: ReturnType<typeof forwarding> | undefined
-  if (first.raw === 'events') {
+  if (body[0]!.raw === 'events') {
     const end = body.findIndex(token => token.kind === 'break')
     if (end < 0) throw Error('Expected a handler after events')
     forward = forwarding(body.slice(0, end))
     body = body.slice(end + 1)
   }
-  return { file, imports, starts, requirements, forward, handlers: handlers(body) }
+  return { ...header, forward, handlers: handlers(body) }
 }
 
 function forwarding(line: readonly Token[]) {
