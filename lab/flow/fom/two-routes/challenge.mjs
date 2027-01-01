@@ -66,22 +66,38 @@ for(const cut of ['done','answered']) {
   console.log(cut,'same path, both orders, after second export:', JSON.stringify(normal.snapshots[2]))
 }
 const raw = readFileSync('runtime.mjs','utf8')
-async function mutate(from,to,expected,cut='answered') {
+async function mutate(from,to,cut='answered') {
   assert.equal(raw.split(from).length,2)
   const dir=mkdtempSync(join(import.meta.dirname,'../route-test-'))
   try {
     for(const name of ['subject.mjs','plan.mjs']) copyFileSync(name,join(dir,name))
     writeFileSync(join(dir,'runtime.mjs'),raw.replace(from,to))
     const subject=await import(pathToFileURL(join(dir,'subject.mjs')))
-    const result=await subject.record(request(text,cut))
-    if(expected) assert.throws(()=>verify(result,cut),e=>e.code==='ERR_ASSERTION'&&e.message.startsWith(expected))
-    else verify(result,cut)
-    console.log(expected?'caught '+expected:'accepted detached inputs')
+    return await subject.record(request(text,cut))
   } finally {rmSync(dir,{recursive:true,force:true})}
 }
+function rejects(result,cut,expected) {
+  assert.throws(()=>verify(result,cut),e=>e.code==='ERR_ASSERTION'&&e.message.startsWith(expected))
+  console.log('caught '+expected)
+}
+async function hiddenCompletion() {
+  // Without the second completion, the first restart sends a fresh request.
+  const result=await mutate('load: key => structuredClone(checkpoints.get(key))',
+    `load: key => alias===audit && occurrence.data.change==='aaG' && checkpoints.get(key)?.kind==='done' ? undefined : structuredClone(checkpoints.get(key))`,'done')
+  const [,,before,after]=result.snapshots
+  const original=events.slice(0,2), repeated=[...original,events[1]]
+  for (const field of ['auditSends','audit']) {
+    assert.deepEqual(before[field],original,field+' at cut')
+    assert.deepEqual(after[field],repeated,field+' after restart')
+  }
+  rejects(result,'done','Audit durable entries')
+  // Even if a cached reply hid the duplicate effect, reject the extra call.
+  const snapshots=result.snapshots.with(3,{...after,audit:original})
+  rejects({...result,snapshots},'done','Audit submissions')
+}
 // A shared wait blocks Audit only while Notes is offline. No crash is needed.
-await mutate('for (const definition of definitions) {','for (const definition of definitions) { if (!client) break','Audit durable entries',null)
-// Misfile only the second acknowledgement. A cached reply hides the extra attempt.
-await mutate('load: key => structuredClone(checkpoints.get(key))',`load: key => alias===audit && occurrence.data.change==='aaG' && checkpoints.get(key)?.kind==='done' ? undefined : structuredClone(checkpoints.get(key))`,'Audit submissions','done')
-await mutate('listener.operations.receive(event.data)',"listener.operations.receive({...event.data,text:'private'})",'published reports')
-await mutate('api.operations[operation](input)','api.operations[operation](structuredClone(input))')
+rejects(await mutate('for (const definition of definitions) {','for (const definition of definitions) { if (!client) break',null),null,'Audit durable entries')
+await hiddenCompletion()
+rejects(await mutate('listener.operations.receive(event.data)',"listener.operations.receive({...event.data,text:'private'})"),'answered','published reports')
+verify(await mutate('api.operations[operation](input)','api.operations[operation](structuredClone(input))'),'answered')
+console.log('accepted detached inputs')
