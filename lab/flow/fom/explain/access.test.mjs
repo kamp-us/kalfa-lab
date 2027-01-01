@@ -37,15 +37,21 @@ async function trace(recording, access) {
   mine = 'B'
   if (access !== 'restore') io.lookupOriginal = original
   const result = await next()
-  if (recording) assert.equal(inspect(event.id, { load: () => JSON.parse(saved) }).calls.length, result === 'done' ? 2 : 1)
-  return { result, log }
+  const issued = log.filter(([kind]) => kind === 'send').map(([, , id]) => id)
+  assert.equal(new Set(issued).size, issued.length)
+  if (recording) assert.deepEqual(inspect(event.id, { load: () => JSON.parse(saved) }).calls.map(c => c.id), issued)
+  // Compare the identity relationships, not the spelling of fresh IDs across separate runs.
+  return { result, issued, log: log.map(([kind, name, id]) => [kind, name, issued.indexOf(id)]) }
 }
 
 for (const access of ['restore', 'revoke', 'unchanged']) {
   test(`${access} original route during load: inspection must not change the next contact`, async () => {
     const plain = await trace(false, access)
-    assert.deepEqual(plain.log.map(([kind, name]) => [kind, name]), access === 'revoke'
-      ? [['send', 'A']] : [['send', 'A'], ['original', 'A'], ['send', 'E']])
-    assert.deepEqual(await trace(true, access), plain)
+    const observed = await trace(true, access)
+    assert.deepEqual(plain.log, access === 'revoke'
+      ? [['send', 'A', 0]] : [['send', 'A', 0], ['original', 'A', 0], ['send', 'E', 1]])
+    assert.deepEqual(observed.log, plain.log)
+    assert.equal(observed.result, plain.result)
+    assert.ok(observed.issued.every(id => !plain.issued.includes(id)))
   })
 }

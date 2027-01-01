@@ -1,0 +1,53 @@
+#!/bin/sh
+# Only the temporary consumer uses the new tea version and mapper exports.
+# Arguments replace the final suite command inside the disposable selectors dir.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/../../../.." && pwd -P)
+cd "$root"
+work=$(mktemp -d "$root/.selectors-build.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+export TMPDIR="$work"
+mkdir -p "$work/packages" "$work/lab/flow/fom/chains/demo"
+cp -R packages/program "$work/packages/"
+(cd "$work" && patch -p1 < "$root/lab/flow/fom/selectors/tea.patch")
+for name in fabsh diagnostics; do ln -s "$root/packages/$name" "$work/packages/$name"; done
+ln -s "$root/examples" "$work/examples"
+cp -R lab/flow/replay lab/flow/*.ts lab/flow/*.mjs lab/flow/comment.json lab/flow/overnight.fab lab/flow/run "$work/lab/flow/"
+cp lab/flow/fom/*.ts "$work/lab/flow/fom/"
+cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
+(cd "$work/packages/program" && patch -p1 < "$root/experiments/tea-candidate/program.patch")
+sh "$work/packages/program/run" --mix
+runtime="$work/lab/flow/fom/chains/demo/.runtime"
+cp -R lab/flow/fom/selectors "$runtime/lab/flow/fom/"
+cd "$runtime/lab/flow/fom"
+patch -p0 < selectors/adapter.patch
+cd selectors
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { run } from './subject.mjs'
+const tea = JSON.parse(readFileSync('../../../../node_modules/@kampus/tea/package.json'))
+assert.equal(tea.version, '0.45.0')
+console.log('Published tea', tea.version)
+const initial = { revision: 'a', verdict: 'open', evidence: { log: '', checks: [] } }
+for (const [prefix, line, column] of [['  ', 3, 16], ['\n    ', 4, 18]]) {
+  const source = `outputs review @pr.review\noutputs summary @pr.review\n${prefix}-> { status: .missing }`
+  const input = { source, initial, steps: [{ op: 'set', value: structuredClone(initial) }] }
+  await assert.rejects(run(input), ({ diagnostic, writes }) => {
+    assert.equal(writes, 0)
+    assert.equal(diagnostic.declared.code, 'selectors/unknown-field')
+    assert.deepEqual(diagnostic.fields.location, { _tag: 'repo', path: 'selectors.fab', line, column })
+    assert.match(diagnostic.fields.message, /\.missing/)
+    console.log(diagnostic.declared.code, diagnostic.fields)
+    return true
+  })
+  const good = await run({ ...input, source: source.replace('.missing', '.verdict') })
+  assert.equal(good[1].writes, 1)
+  assert.deepEqual(good[1].current.summary, {status: 'open'})
+}
+JS
+if [ "$#" -gt 0 ]; then "$@"; else
+  node compare.mjs
+  node probe.mjs
+  node challenge.mjs
+fi
