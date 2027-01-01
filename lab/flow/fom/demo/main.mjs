@@ -3,7 +3,8 @@ import { dirname, join, parse, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Effect } from 'effect'
 import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
-import { room, samples } from './room.mjs'
+import { room, samples, services } from './room.mjs'
+import { repairRoom } from '../repair/room.mjs'
 import { dispatcher, prepare } from './session.mjs'
 import { ciRoom } from '../ci/play.mjs'
 
@@ -21,7 +22,17 @@ function mount(path, dir, legacyCI) {
   switch (folder) {
     case 'examples/ci': return ciRoom(legacyCI ? undefined : root)
     case 'lab/flow/fom/ci': return ciRoom()
-    case 'examples/overnight': return local(['feedback','repair','checks'])
+    case 'examples/overnight': {
+      const path = 'examples/overnight/programs/repair.fab'
+      // Don't load Repair just because a Feedback-only script lives beside it.
+      let loaded
+      const overnight = () => loaded ??= repairRoom(dir,services,{path,text:readFileSync(join(root,path),'utf8')})
+      const {feedback,checks} = demos.declarations
+      return {
+        declarations:{feedback,checks,get repair() { return overnight().declarations.repair }},
+        play:checked => run(checked,loaded ? {...loaded,attach:demos.attach} : demos),
+      }
+    }
     case 'examples/remind': return {
       ...local(['watch','brief','audit']),
       sampleStart:'example with { book: @mine } as today',

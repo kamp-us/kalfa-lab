@@ -28,6 +28,9 @@ function rejected(room, text, reason, ...args) {
 try {
   for (const room of ['ci','overnight','remind','other']) mkdirSync(folder(room),{recursive:true})
   const ci = source('ci'), overnight = source('overnight'), remind = source('remind')
+  const repair = 'examples/overnight/programs/repair.fab'
+  mkdirSync(join(folder('overnight'),'programs'))
+  writeFileSync(join(root,repair),readFileSync(join(project,repair)))
   const dependency = 'examples/ci/programs/checks.fab'
   const path = join(root,dependency)
   const checks = readFileSync(join(project,dependency),'utf8')

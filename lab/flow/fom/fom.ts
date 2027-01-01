@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { IO as FlowIO, Occurrence, Outcome, Request } from '../flow.ts'
+import { errorTag, type IO as FlowIO, type Occurrence, type Outcome, type Request } from '../flow.ts'
 import type { Body, Call, Chain, Definition, Step } from './compile.ts'
 
 export { compile } from './compile.ts'
@@ -75,7 +75,19 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
   return result.kind === 'success' ? 'done' : 'pending'
 }
 
-type BodyResult = Extract<Outcome, { kind: 'success' | 'unknown' }>
+// A receipt lookup bypasses execution, so check the same boundary on both paths.
+export function checkFinalAnswer<A extends Outcome>(site: Call, answer: A): A {
+  if (answer.kind !== 'failure') return answer
+  const schema = site.forwardError
+  const error = answer.error
+  if (typeof schema !== 'function' || !(error instanceof Error) || Object.getPrototypeOf(error) !== schema.prototype ||
+      !('_tag' in error) || error._tag !== errorTag(schema)) {
+    throw Error(`Unexpected failure from @${site.operation.binding}:${site.operation.operation}`)
+  }
+  return answer
+}
+
+type BodyResult = Exclude<Outcome, { kind: 'notAccepted' }>
 export async function runBody(definition: Body, id: string, data: unknown, io: BodyIO, saved?: SavedCall): Promise<BodyResult> {
   const values = saved?.values ?? { [definition.input.id]: data }
   const outputs = new Map<string, unknown>()
@@ -102,6 +114,7 @@ export async function runBody(definition: Body, id: string, data: unknown, io: B
       resume = undefined
       if (answer.kind === 'unknown' || answer.kind === 'notAccepted') return { kind: 'unknown' }
       if (answer.kind === 'failure') {
+        if (step.forwardError) return checkFinalAnswer(step, answer)
         const tag = (answer.error as { _tag: string })._tag
         const handler = chain.handlers.find(({ source }) => source.tag === tag && source.sources.includes(step.id))
         if (!handler) throw new Error(`Unhandled ${tag} at ${step.id}`)

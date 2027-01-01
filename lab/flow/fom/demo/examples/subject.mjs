@@ -28,9 +28,12 @@ export async function run({room, name = room, cwd, start, edit}) {
       mkdirSync(join(root, folder), {recursive:true})
       writeFileSync(join(root, path), text)
     }
-    const checks = 'examples/ci/programs/checks.fab'
-    mkdirSync(join(root,'examples/ci/programs'))
-    writeFileSync(join(root,checks),readFileSync(join(process.env.FABSH_LAB_ROOT,checks)))
+    for (const [room, child] of [['ci','checks'],['overnight','repair']]) {
+      const folder = join('examples',room,'programs')
+      const path = join(folder,`${child}.fab`)
+      mkdirSync(join(root,folder))
+      writeFileSync(join(root,path),readFileSync(join(process.env.FABSH_LAB_ROOT,path)))
+    }
     let text = sources.get(room)
     if (edit !== undefined) {
       const [target, before, after] = edits[edit]
