@@ -231,7 +231,7 @@ for (const [label, source, name, programs] of [
   ['unused', change('$comment.id','.reason')],
   ['unused mapped name', change('-> @pr:flag','$unused -> @pr:flag')],
   ['duplicate', change('.reason','.reason, reason: $comment.id')],
-  ['empty', change('commentId: $comment.id, reason: .reason','')],
+  ['empty', change('commentId: $comment.id, reason: .reason',''), 'Invalid name }'],
   ['extra', change('.reason','.reason, plus: .reason')],
   ['missing', change(', reason: .reason','')],
   ['type', base, null, catalog(S.Struct({commentId:text,reason:S.String}))],
