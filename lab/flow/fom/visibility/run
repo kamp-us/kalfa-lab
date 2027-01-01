@@ -1,0 +1,59 @@
+#!/bin/sh
+# From the checkout root: sh lab/flow/fom/visibility/run
+# Optional arguments replace the final node command in the packed visibility dir.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname "$0")/../../../.." && pwd -P)
+cd "$root"
+work=$(mktemp -d "$root/.visibility-build.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+export TMPDIR="$work"
+# The published 0.45.0 requires recovery declarations. Reuse the existing
+# experimental adapter in a disposable copy only; no candidate tea tarball.
+mkdir -p "$work/packages" "$work/lab/flow/fom/chains/demo"
+cp -R packages/program "$work/packages/"
+(cd "$work" && patch -p1 < "$root/lab/flow/fom/visibility/tea.patch")
+for name in fabsh diagnostics; do ln -s "$root/packages/$name" "$work/packages/$name"; done
+ln -s "$root/examples" "$work/examples"
+cp -R lab/flow/replay lab/flow/*.ts lab/flow/*.mjs lab/flow/comment.json lab/flow/overnight.fab lab/flow/run "$work/lab/flow/"
+cp lab/flow/fom/*.ts "$work/lab/flow/fom/"
+cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
+(cd "$work/packages/program" && patch -p1 < "$root/experiments/tea-candidate/program.patch")
+sh "$work/packages/program/run" --mix
+runtime="$work/lab/flow/fom/chains/demo/.runtime"
+cp -R lab/flow/fom/visibility "$runtime/lab/flow/fom/"
+cd "$runtime/lab/flow/fom/visibility"
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { plan } from './subject.mjs'
+const tea = JSON.parse(readFileSync('../../../../node_modules/@kampus/tea/package.json'))
+assert.equal(tea.version, '0.45.0')
+console.log('Published tea', tea.version)
+for (const [prefix, line, column] of [['', 1, 17], ['\n  ', 2, 19]]) {
+  // Compilation alone, before opening any journal or Program.
+  const bad = `${prefix}events reported @report#missing\non @files#scanned ( -> { path: .path, change: .change, notes: @book.active } -> @report:review )`
+  assert.throws(() => plan(bad), ({ diagnostic }) => {
+    assert.equal(diagnostic.declared.code, 'mix/unknown-event')
+    assert.deepEqual(diagnostic.fields.location, { _tag: 'repo', path: 'mix.fab', line, column })
+    console.log(diagnostic.declared.code, diagnostic.fields)
+    return true
+  })
+  const good = bad.replace('#missing', '#reported')
+  assert.equal(plan(good).route.event, 'reported')
+  for (const [text, code, col] of [
+    [good.replace('@report#', '@book#'), 'mix/unknown-binding', column],
+    [good.replace('events reported', 'events other'), 'mix/unsupported-name', column-9],
+  ]) {
+    assert.throws(() => plan(text), ({ diagnostic }) => {
+      assert.equal(diagnostic.declared.code,code)
+      assert.deepEqual(diagnostic.fields.location,{ _tag:'repo', path:'mix.fab', line, column:col })
+      return true
+    })
+  }
+}
+JS
+if [ "$#" -gt 0 ]; then "$@"; else
+  node compare.mjs subject.mjs builder.mjs
+  node probe.mjs
+  node restart.mjs
+fi
