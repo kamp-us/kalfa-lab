@@ -2,23 +2,42 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, parse } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Effect } from 'effect'
+import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
 import { readScript } from '../script.ts'
 import { bindings, link } from '../engine.ts'
 import { room, samples, supplied } from './room.mjs'
 
 const [path, caller] = process.argv.slice(2)
-const name = parse(path).name
-const script = readScript({path, text:readFileSync(path,'utf8')})
-const choices = bindings(caller ?? `${name} as today`, name, script.requirements, supplied)
-const external = Object.fromEntries(Array.from(choices, ([key, target]) => [key,supplied[target]]))
 const dir = mkdtempSync(join(tmpdir(),'fabsh-'))
 try {
-  const {declarations, connect, attach} = room(dir)
+  const host = room(dir)
+  let checked
+  try {
+    checked = prepare(path,caller,host.declarations)
+  } catch (error) {
+    const report = error.diagnostic?.fields
+    const where = report?.location ? formatLocation(report.location) : path
+    console.error(`${where}: ${report?.message ?? error.message}`)
+    if (report?.hint) console.error(report.hint)
+    process.exitCode = 1
+  }
+  if (checked) await run(checked,host)
+} finally { rmSync(dir, {recursive:true, force:true}) }
+
+function prepare(path, caller, declarations) {
+  const name = parse(path).name
+  const script = readScript({path, text:readFileSync(path,'utf8')})
+  const choices = bindings(caller ?? `${name} as today`, name, script.requirements, supplied)
+  const external = Object.fromEntries(Array.from(choices, ([key, target]) => [key,supplied[target]]))
   const plan = link(script, declarations, external)
   const streams = [...plan.definitions.map(d => d.when[0]), plan.forward?.binding]
   for (const alias of streams) {
     if (choices.has(alias)) throw Error(`No event stream on supplied @${alias}`)
   }
+  return {choices, plan}
+}
+
+async function run({plan, choices}, {attach, connect}) {
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const client = yield* attach(choices)
     const job = yield* plan.launch(start => connect(start).pipe(Effect.map(host => ({
@@ -32,7 +51,7 @@ try {
     for (const [key, value] of choices) console.log(`@${key} = @${value}`)
     yield* Effect.promise(() => play(plan, job, client))
   })))
-} finally { rmSync(dir, {recursive:true, force:true}) }
+}
 
 async function play({starts, forward}, {hosts, handle}, client) {
   const progress = new Map(), seen = new Set()

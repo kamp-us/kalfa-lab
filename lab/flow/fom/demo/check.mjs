@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,6 +28,15 @@ try {
   const indirect = source.replace('on @inbox#scanned (\n  -> @journal:record',
     'on @digest#reported (\n  -> { path: .path, change: .change }\n  -> @journal:record')
   assert.notEqual(source,indirect)
+  for (const [indent,where] of [['','14:6'], ['\n    ','15:5']]) {
+    const file = join(dir,'desk.fab')
+    writeFileSync(file,source.replace('@journal:record',indent+'@journal:missing'))
+    const result = spawnSync(process.execPath,[join(import.meta.dirname,'main.mjs'),file,
+      'desk with { book: @can } as today'], {encoding:'utf8'})
+    assert.equal(result.status,1)
+    assert.equal(result.stdout,'')
+    assert.equal(result.stderr,`${file}:${where}: Missing operation @journal:missing\nAvailable calls: @journal:record\n`)
+  }
   const calls = play(source)
   const viaReport = play(indirect)
   assert.deepEqual(play(indirect.replace('events reported @digest#reported','')),viaReport)
