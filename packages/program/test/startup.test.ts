@@ -41,6 +41,46 @@ test('an empty declaration does not admit an undeclared configuration', async ()
   assert.deepEqual(seen,[{},{}])
 })
 
+test('optional keys stay optional at launch and inside setup, even with a decoded type', async () => {
+  const tool = Program.make('Options', {
+    args:{revision:S.optionalKey(S.NumberFromString)}, operations:{},outputs:{},events:{},
+  })
+  const seen: unknown[] = []
+  const live = tool.implement(({args}) => {
+    // @ts-expect-error a missing key cannot be used as a number
+    const required: number = args.revision
+    const revision: number | undefined = args.revision
+    seen.push([Object.hasOwn(args,'revision'),revision])
+    return Effect.succeed({operations:{},outputs:{}})
+  })
+  const journal = fresh()
+  await run(open(tool,live,journal))
+  await run(open(tool,live,journal,{}))
+  await assert.rejects(run(open(tool,live,journal,{revision:5})), /Startup arguments changed/)
+  await run(open(tool,live,fresh(),{revision:5}))
+  // @ts-expect-error callers supply the decoded type, not the stored string
+  await assert.rejects(run(open(tool,live,fresh(),{revision:'5'})))
+  assert.deepEqual(seen,[[false,undefined],[false,undefined],[true,5]])
+})
+
+test('an optional flag does not make the required flags optional', async () => {
+  const mixed = Program.make('Review', {
+    args:{repo:S.String, branch:S.optionalKey(S.String)}, operations:{},outputs:{},events:{},
+  })
+  const seen: string[] = []
+  const live = mixed.implement(({args}) => {
+    seen.push(`${args.repo}:${args.branch ?? 'default'}`)
+    return Effect.succeed({operations:{},outputs:{}})
+  })
+  // @ts-expect-error repo is required even when branch is omitted
+  await assert.rejects(run(open(mixed,live,fresh())))
+  // @ts-expect-error supplying only branch does not satisfy repo
+  await assert.rejects(run(open(mixed,live,fresh(),{branch:'main'})))
+  await run(open(mixed,live,fresh(),{repo:'studio'}))
+  await run(open(mixed,live,fresh(),{repo:'studio',branch:'main'}))
+  assert.deepEqual(seen,['studio:default','studio:main'])
+})
+
 test('removing or adding a required argument cannot repurpose an existing notebook', async () => {
   const one = fresh(), two = fresh()
   const repository = 'studio/ink'

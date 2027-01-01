@@ -37,7 +37,7 @@ type Methods<D extends Declaration, Call, View, Failure = never> = {
 export type Client<D extends Declaration> = Methods<D, never, never, HostFailure>
 export type Handlers<D extends Declaration> = Methods<D, Read | Write | Announce, Read>
 export type Setup<D extends Declaration, H extends Handlers<D> = Handlers<D>, T extends Construction = Location> = (env: {
-  readonly args: { readonly [K in keyof D["args"]]: D["args"][K]["Type"] }
+  readonly args: Schema.Struct.Type<D["args"]>
   readonly emit: <K extends keyof D["events"] & string>(name: K, data: D["events"][K]["Type"]) => Effect.Effect<void, never, Announce>
 }) => Effect.Effect<H, never, T>
 
