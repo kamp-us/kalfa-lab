@@ -22,7 +22,7 @@ if (!process.argv[2] && !process.argv[3]) {
   const calls = raw.brief.filter(row => row.msg?._tag === 'call').map(row => row.msg)
   assert.equal(sends.length, 3)
   assert.equal(new Set(sends.map(req => req.id)).size, 3)
-  assert.deepEqual(all('waiting').map(row => row.request), sends)
+  assert.deepEqual(all('waiting').map(row => row.value.request), sends)
   assert.deepEqual(all('lookup'), [sends[1]])
   assert.deepEqual(calls, sends.map(({id, input, target}) => ({_tag:'call', id, input, operation:target[1]})))
   for (const req of sends) assert.equal(req.notebook, raw.brief[0].state.notebook)

@@ -24,7 +24,9 @@ const audits = sends.filter(r => r.target[0] === audit)
 const reviews = sends.filter(r => r.target[0] === report)
 const scans = [first, second, third]
 const prepared = {name:'mine', notebook:raw.mine[0].state.notebook}
-assert.deepEqual(all('prepared'), [prepared])
+assert.deepEqual(all('prepared').map(({name,notebook}) => ({name,notebook})),
+  [prepared, {name:'can', notebook:raw.can[0].state.notebook}])
+assert.deepEqual(all('prepared')[0].events.map(event => event.data.text), notes)
 assert.deepEqual(all('open'), [prepared, prepared, prepared])
 assert.deepEqual(all('output'), last.inputs.map(({notes}) => ({...prepared, notes})))
 assert.deepEqual(all('mapped'), last.inputs)

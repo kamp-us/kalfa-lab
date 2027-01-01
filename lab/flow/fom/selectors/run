@@ -1,5 +1,5 @@
 #!/bin/sh
-# Only the temporary consumer uses the new tea version and mapper exports.
+# Only the temporary consumer uses the new tea version.
 # Arguments replace the final suite command inside the disposable selectors dir.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname "$0")/../../../.." && pwd -P)
@@ -20,7 +20,6 @@ sh "$work/packages/program/run" --mix
 runtime="$work/lab/flow/fom/chains/demo/.runtime"
 cp -R lab/flow/fom/selectors "$runtime/lab/flow/fom/"
 cd "$runtime/lab/flow/fom"
-patch -p0 < selectors/adapter.patch
 cd selectors
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'

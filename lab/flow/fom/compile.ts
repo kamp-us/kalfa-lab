@@ -58,7 +58,11 @@ function checkInput(value: Shape, expected: Schema.Top, target: Endpoint) {
 }
 
 export function compile(source: string, catalog: Catalog, file?: SourceFile): Definition {
-  const { when, first, success, refusal } = parse(source)
+  return compileHandler(parse(source), catalog, file)
+}
+
+export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalog, file?: SourceFile): Definition {
+  const { when, first, success, refusal } = parsed
   const failure = refusal?.failure
   const [binding, event] = when
   if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {

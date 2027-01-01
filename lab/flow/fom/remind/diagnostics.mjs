@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { plan } from './plan.mjs'
+import { plan } from '../composition/plan.mjs'
 import { run } from './subject.mjs'
 
 const source = readFileSync('remind.fab', 'utf8')
