@@ -1,0 +1,4 @@
+on @files#scanned (
+  -> { path: .path, change: .change, notes: @book.active }
+  -> @report:review
+)

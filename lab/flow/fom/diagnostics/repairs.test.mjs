@@ -9,7 +9,9 @@ import { check } from './report.ts'
 const attempt = name => readFileSync(new URL(`./attempts/${name}.fab`, import.meta.url), 'utf8')
 
 test('old message: inventing a binding and changing the good read both leave the broken read', () => {
-  assert.throws(() => check(attempt('bind')), /Expected ->, got as/)
+  assert.throws(() => check(attempt('bind')), /Unexpected as after a call.*\$name before the next -> on the success path/)
+  const later = attempt('bind').replace(' as $proposal', '').replace('@verifier:verify', '@verifier:verify as $proposal')
+  assert.throws(() => check(later), /Unexpected as after a call/)
   const mistaken = check(attempt('success'))
   assert.equal(mistaken.kind, 'invalid')
   assert.equal(mistaken.report.code, 'fabsh/unavailable-value')

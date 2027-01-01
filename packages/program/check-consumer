@@ -13,8 +13,8 @@ case "$#:${1:-}" in
   1:--inbox) exec sh "$(dirname "$0")/../../lab/inbox/run" "$1";;
   1:--history) exec sh "$(dirname "$0")/../../lab/history/run" "$1";;
   1:--names) exec sh "$(dirname "$0")/../../lab/names/run" "$1";;
-  1:--overnight|1:--fom|1:--diagnostics|1:--original|1:--explain|1:--listeners) exec sh "$(dirname "$0")/../../lab/flow/run" "$1";;
-  *) echo 'usage: sh packages/program/run [--replacement | --inbox | --history | --names | --overnight | --fom | --diagnostics | --original | --explain | --listeners]' >&2; exit 2;;
+  1:--overnight|1:--fom|1:--diagnostics|1:--original|1:--explain|1:--listeners|1:--mix) exec sh "$(dirname "$0")/../../lab/flow/run" "$1";;
+  *) echo 'usage: sh packages/program/run [--replacement | --inbox | --history | --names | --overnight | --fom | --diagnostics | --original | --explain | --listeners | --mix]' >&2; exit 2;;
 esac
 node save.ts
 node failures.ts

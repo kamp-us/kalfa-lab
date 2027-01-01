@@ -1,7 +1,7 @@
 import { read } from '@kalfa/fabsh'
 import type { Endpoint } from '../flow.ts'
 
-export type Field = { name: string, alias?: string, field: string, offset: number }
+export type Field = { name: string, alias?: string, outputBinding?: string, field: string, offset: number }
 type Binding = { alias: string, offset: number }
 export type Path = {
   maps: { binding?: Binding, fields: Field[] }[]
@@ -41,8 +41,10 @@ export function parse(source: string) {
       const { raw, range } = take()
       const parts = raw.split('.')
       if (parts.length !== 2 || !identifier.test(parts[1]!)) throw new Error(`Invalid field read ${raw}`)
-      const alias = parts[0] ? name(parts[0], '$') : undefined
-      result.push({ name: key, alias, field: parts[1]!, offset: range.start })
+      const origin = parts[0]?.startsWith('@')
+        ? { outputBinding: name(parts[0], '@') }
+        : { alias: parts[0] ? name(parts[0], '$') : undefined }
+      result.push({ name: key, ...origin, field: parts[1]!, offset: range.start })
       if (peek() !== ',') break
       take()
     }
@@ -75,14 +77,22 @@ export function parse(source: string) {
   const when: Endpoint = [name(event[0]!, '@'), name(event[1]!)]
   want('(')
   const first = path(true)
-  const success = path(true)
-  const errorHandler = want('on').range.start
-  const tag = name()
-  const grouped = peek() === '('
-  if (grouped) take()
-  const failure = path(grouped)
-  if (grouped) want(')')
+  const success: Path[] = []
+  while (peek() === '->' || peek()?.startsWith('$')) success.push(path(true))
+  if (peek() === 'as') {
+    throw new Error('Unexpected as after a call. To name its reply, put $name before the next -> on the success path.')
+  }
+  let refusal: { errorHandler: number, tag: string, failure: Path } | undefined
+  if (peek() === 'on') {
+    const errorHandler = take().range.start
+    const tag = name()
+    const grouped = peek() === '('
+    if (grouped) take()
+    const failure = path(grouped)
+    if (grouped) want(')')
+    refusal = { errorHandler, tag, failure }
+  }
   want(')')
   if (peek() !== undefined) throw new Error(`Unexpected ${peek()} after handler`)
-  return { when, first, success, tag, failure, errorHandler }
+  return { when, first, success, refusal }
 }

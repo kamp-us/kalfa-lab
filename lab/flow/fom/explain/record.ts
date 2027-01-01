@@ -51,6 +51,7 @@ export async function record({ path, text }: SourceFile, catalog: Catalog, event
   return run(definition, event, {
     identify: name => io.identify(name),
     mapped: value => io.mapped(value),
+    readOutput: async (binding, output) => io.readOutput?.(binding, output),
     send: request => io.send(request),
     lookup: request => io.lookup(request),
     // Access may change while loading the checkpoint. Ask only at lookup time.
