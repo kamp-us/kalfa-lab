@@ -39,7 +39,7 @@ two passing commits, checking the exact message as well as the verdict.
 
 The [example](../../../../examples/ci/README.md) uses a fixed room. The host mounts [programs/checks.fab](../../../../examples/ci/programs/checks.fab) under `checks` and supplies two native Programs inside it. `--ci` selects the old native implementation for comparison. Neither the language nor the loader scans a directory for arbitrary commands. The Git and Node Programs use the same isolated repository helper as the native version. They execute only the generated example, not a supplied path or command.
 
-The [operation linker](../operation.ts) checks one grouped operation. Its first call is direct. The author names every input once with `--field` flags, in any order. The first call supplies their types. Later calls can use mappings: `$commit` reads this invocation’s original input, `.commit` reads the current value. Mapping the header to resolve a name collision is not supported. The last call supplies the reply schema. Direct calls require the same schema object. The caller checks that inferred declaration before opening any Programs. No nested script loading, declared errors, public events or outputs on this operation. No recovery of an interrupted chain: the inner Programs have journals but the enclosing operation and the list of usable checkouts live in memory.
+The [operation linker](../operation.ts) checks one grouped operation. Its first call is direct. The author names every input once with `--field` flags, in any order. The first call supplies their types. Later calls can use mappings: `$commit` reads this invocation’s original input, `.commit` reads the current value. Mapping the header to resolve a name collision is not supported. The last call supplies the reply schema. Direct calls require the same schema object. The caller checks that inferred declaration before opening any Programs. No nested script loading, declared errors, public events or outputs on this operation. The ordinary demo starts fresh. The crash test below keeps the caller’s progress and the identity of the final call. Usable checkouts still live in memory.
 
 The [argument check](../arguments/subject.mjs) deliberately returns different values from a test connector. Two invocations reach checkout before either answer arrives. The second finishes first. Both the receiver and the final replies must distinguish the original inputs from the resolved commits, including when the script swaps the reads. A real Git checkout would hide the mistake because the commits match. `--swap` runs these checks too.
 
@@ -52,3 +52,15 @@ sh lab/flow/fom/composition/run --ci
 sh lab/flow/fom/composition/run --swap
 sh packages/program/run --fom
 ```
+
+## What if Node saved the verdict but the script never heard it?
+
+```sh
+sh lab/flow/fom/composition/run --lost-verdict
+```
+
+The [worker](recovery/worker.mjs) runs the same two scripts with a caller that saves its progress on disk. Before sending the last call, the script runtime records which request belongs to this invocation, including the original recipient and input. The last call supplies the whole reply. That lets the script ask Node for that answer without running Git or Node again.
+
+The [test](recovery/subject.mjs) stops the worker with SIGKILL after Node saved its answer, before the script received it. It checks Node’s journal and restarts the worker. It also interrupts a lookup, substitutes a different Node instance and restores the original, and restarts after reporting. Count sends and lookups as well as test processes. A repeated send could return the same answer without launching another test.
+
+If Node never received the call, the PR stays pending. This does not recover an interrupted checkout, an unsaved test result, or a report interrupted during delivery. The experiment uses one writer, fixed scripts and a temporary directory. It does not simulate power loss or provide a command to resume a previous demo.

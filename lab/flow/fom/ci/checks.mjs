@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import { Effect } from 'effect'
-import { connectNative } from '../../host.ts'
+import { Effect, Result } from 'effect'
+import { checkpoints, connectNative, guardScript } from '../../host.ts'
 import { linkOperation } from '../operation.ts'
 import { Checks, GitHub } from './pull-request.mjs'
 import { toolEntries, tools } from './tools.mjs'
@@ -25,16 +25,20 @@ export function scripted(file) {
     declarations: {github:GitHub, checks:child.program},
     open({dir,git,ran,observe}, outer) {
       const folder = join(dir, outer.replace(/[A-Z]/g, c => '~' + c.toLowerCase()))
+      const receipts = join(folder, 'receipts')
+      guardScript(receipts, JSON.stringify([file.path, file.text]))
       return child.launch(({alias,name}) => {
         const entries = toolEntries(git, call => observe({alias,...call}), ran)
         return connectNative(folder, alias, entries[name]).pipe(Effect.map(host => ({
           alias, notebook:host.notebook,
           async invoke(method, {id,target,input}) {
-            const value = await Effect.runPromise(host.call(method,id,target[1],input))
-            return {kind:'success',value}
+            const result = await Effect.runPromise(Effect.result(host.call(method,id,target[1],input)))
+            if (Result.isSuccess(result)) return {kind:'success',value:result.success}
+            if (method === 'lookup' && result.failure._tag === 'OutcomeUnknown') return {kind:'unknown'}
+            throw result.failure
           },
         })))
-      }).pipe(Effect.map(instance => request => instance.invoke('send',request)))
+      }, checkpoints(receipts)).pipe(Effect.map(instance => (request, method = 'send') => instance.invoke(method, request)))
     },
   }
 }
