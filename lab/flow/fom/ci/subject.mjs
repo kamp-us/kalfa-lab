@@ -26,7 +26,7 @@ function connect(checks, services, pr, pending) {
     if (program !== checks.declarations.checks) throw Error('Unexpected CI Program')
     return checks.open(services,alias).pipe(Effect.map(check => ({alias,notebook:alias,
       async invoke(method,request) {
-        if (method !== 'send' || request.target[1] !== 'run') throw Error('Unexpected test call')
+        if (method !== 'send' || !Object.hasOwn(program.operations, request.target[1])) throw Error('Unexpected test call')
         const {commit} = request.input
         const flight = pending.get(commit)
         if (!flight || flight.started) throw Error(`Unexpected test request ${commit}`)

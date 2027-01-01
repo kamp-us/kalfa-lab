@@ -11,8 +11,9 @@ type Start = Extract<Line, { _tag: 'start' }>
 export function readHeader(file: SourceFile) {
   const { tokens, nodes, faults } = read(file.text, 'script', { path: file.path })
   let lineStart = true
-  // A Program may itself be named `on` or `events` (`on as pr`).
-  const declarations = new Set(nodes.filter(n => n._tag === 'start').map(n => n.range.start))
+  // `operations as desk` starts a Program; `operations` alone can begin a
+  // declaration whose name is on the next line. Starts require an alias.
+  const declarations = new Set(nodes.filter(n => n._tag === 'start' && n.alias).map(n => n.range.start))
   const boundary = tokens.findIndex(token => {
     if (token.kind === 'break') { lineStart = true; return false }
     if (token.kind === 'gap' || token.kind === 'comment') return false
@@ -24,7 +25,7 @@ export function readHeader(file: SourceFile) {
   const first = tokens[boundary]!
   const fault = faults.find(problem => problem.range.start < first.range.start)
   if (fault) throw Error(fault.explanation)
-  const imports = new Set<string>()
+  const imports = new Map<string, number>()
   const starts: Start[] = []
   const requirements: string[] = []
   for (const node of nodes) {
@@ -33,9 +34,9 @@ export function readHeader(file: SourceFile) {
       case 'imports':
         if (starts.length) throw Error('Import from . before starting Programs')
         if (node.room.text !== '.') throw Error('Expected a local import')
-        for (const { text } of node.names) {
+        for (const { text, range } of node.names) {
           if (imports.has(text)) throw Error(`Duplicate import ${text}`)
-          imports.add(text)
+          imports.set(text, range.start)
         }
         break
       case 'requirement': requirements.push(node.actor.text); break

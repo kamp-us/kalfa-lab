@@ -27,9 +27,42 @@ function rejected(room, text, reason, ...args) {
 }
 try {
   for (const room of ['ci','overnight','remind','other']) mkdirSync(folder(room),{recursive:true})
-  const checks = readFileSync(join(project,'examples/ci/checks.fab'),'utf8')
-  writeFileSync(join(folder('ci'),'checks.fab'),checks)
   const ci = source('ci'), overnight = source('overnight'), remind = source('remind')
+  const path = join(folder('ci'),'programs','checks.fab')
+  const checks = readFileSync(join(project,'examples/ci/programs/checks.fab'),'utf8')
+  mkdirSync(join(folder('ci'),'programs'))
+  // A caller can itself be named checks.fab. Its errors must not be confused
+  // with those of the operation it imports from this example room.
+  for (const padding of ['', '\n']) {
+    writeFileSync(path,padding + checks.replace('git, node','git, missing'))
+    const result = play('ci',ci,[],'checks.fab')
+    assert.equal(result.status,1)
+    assert.equal(result.stdout,'')
+    assert.ok(result.stderr.startsWith(`${path}:${padding ? 2 : 1}:17: Missing native Program missing`),result.stderr)
+    assert.ok(result.stderr.includes(`Looked in the room of ${path}`))
+  }
+  for (const padding of ['', '\n']) {
+    writeFileSync(path,padding + checks.replace('{ commit }','{ sha }'))
+    const result = play('ci',ci)
+    assert.equal(result.status,1)
+    assert.equal(result.stdout,'')
+    assert.ok(result.stderr.startsWith(`${path}:${padding ? 7 : 6}:16: Expected input fields: commit`),result.stderr)
+    assert.match(result.stderr,/@git:checkout/)
+  }
+  writeFileSync(path,checks.replace('  -> @node:test\n',''))
+  rejected('ci',ci,/supplies \{ commit, directory \}.*needs \{ commit, verdict, evidence \}/)
+  // With no report consumer, a checkout alone is allowed. Don't invent a test.
+  const onlyGit = play('ci',ci.replace('  -> @repo:report\n',''))
+  assert.equal(onlyGit.status,0,onlyGit.stderr)
+  assert.equal(onlyGit.stdout.match(/; no test/g)?.length,2)
+  assert.doesNotMatch(onlyGit.stdout,/@node:test|; tested /)
+  assert.match(onlyGit.stdout,/reopen PR from disk .* pending/)
+  writeFileSync(path,checks.replace('as node','as runner').replace('@node:test','@runner:test'))
+  const swapped = play('ci',ci,[],'checks.fab')
+  assert.equal(swapped.status,0,swapped.stderr)
+  assert.equal(swapped.stdout.match(/@runner:test /g)?.length,2)
+  assert.doesNotMatch(swapped.stdout,/@node:test /)
+  writeFileSync(path,checks)
   // Identical text and filename in a different room must not silently find
   // the missing import in a sibling or fall back to the caller's Programs.
   rejected('overnight',ci,/Missing native Program github/)

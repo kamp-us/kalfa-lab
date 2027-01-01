@@ -45,7 +45,7 @@ try {
   await host.play(checked)
 } catch (error) {
   const report = error.diagnostic?.fields
-  const where = report?.location ? formatLocation(report.location) : path
+  const where = report?.location ? formatLocation(report.location) : error.sourcePath ?? path
   console.error(`${where}: ${report?.message ?? error.message}`)
   if (report?.hint) console.error(report.hint)
   process.exitCode = 1

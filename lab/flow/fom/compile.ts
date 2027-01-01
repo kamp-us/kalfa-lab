@@ -8,6 +8,10 @@ const missingOperation = make('fabsh/missing-operation', {
   explain: 'A call must name an operation declared by its recipient.',
 })
 
+const wrongParameters = make('fabsh/operation-fields', {
+  explain: 'This operation passes its input directly to its first call.',
+})
+
 const wrongInput = make('fabsh/wrong-input', {
   explain: 'A direct call must accept the schema supplied by the preceding step.',
 })
@@ -55,7 +59,11 @@ function checkInput(value: Shape, expected: Schema.Top, {target, offset}: Path['
     if (value.direct !== expected) {
       const message = `Wrong input schema for ${target.join(':')}`
       if (!file) throw Error(message)
-      const hint = `Check that the preceding step supplies the exact input schema declared by @${target.join(':')}.`
+      const supplied = fieldsOf(value.direct), required = fieldsOf(expected)
+      const list = (fields: Schema.Struct.Fields) => `{ ${Object.keys(fields).join(', ')} }`
+      const hint = supplied && required && list(supplied) !== list(required)
+        ? `The previous step supplies ${list(supplied)}. @${target.join(':')} needs ${list(required)}.`
+        : `Check that the preceding step supplies the exact input schema declared by @${target.join(':')}.`
       const diagnostic = carry(wrongInput, {message, hint, location:location(file, offset)})
       throw Object.assign(Error(message), {diagnostic})
     }
@@ -107,7 +115,10 @@ export function compileOperation(parsed: ReturnType<typeof parseOperation>, cata
   const names = new Set(parsed.fields)
   if (names.size !== parsed.fields.length || names.size !== Object.keys(fields).length ||
       parsed.fields.some(name => !Object.hasOwn(fields, name))) {
-    throw Error(`Expected input fields: ${Object.keys(fields).join(', ')}`)
+    const message = `Expected input fields: ${Object.keys(fields).join(', ')}`
+    const hint = `Use the fields required by @${parsed.first.call.target.join(':')} exactly once each.`
+    const diagnostic = carry(wrongParameters, {message, hint, location:location(file, parsed.offset)})
+    throw Object.assign(Error(message), {diagnostic})
   }
   const { body, reply } = compileBody(parsed, input, catalog, file)
   return { body, declaration: { input, success: reply, error: Schema.Never } }

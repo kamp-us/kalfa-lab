@@ -1,4 +1,6 @@
 import { read } from '@kalfa/fabsh'
+import { carry, make } from '@kalfa/diagnostics/Diagnostic'
+import { location } from './name-error.ts'
 import { Effect, Schema } from 'effect'
 import { checkHandlers, readScript } from './script.ts'
 import { run, type Catalog, type Definition, type IO, type Occurrence, type Outcome, type Request } from './fom.ts'
@@ -44,16 +46,24 @@ export function bindings(text: string, name: string, required: readonly string[]
   return choices
 }
 
+const missingImport = make('fabsh/missing-import', {
+  explain: 'Local imports are resolved in the room of the importing script.',
+})
+
 // Bind declarations only. Even the last handler must check before a host can
 // open the first Program. Supplied dependencies are not local starts.
-export function linkStarts(script: Pick<Script, 'requirements' | 'imports' | 'starts'>, programs: Catalog, supplied: Catalog = {}) {
+export function linkStarts(script: Pick<Script, 'file' | 'requirements' | 'imports' | 'starts'>, programs: Catalog, supplied: Catalog = {}) {
   const catalog: Record<string, Catalog[string]> = Object.create(null)
   for (const name of script.requirements) {
     if (!Object.hasOwn(supplied, name)) throw Error(`Missing requirement @${name}`)
     catalog[name] = supplied[name]!
   }
-  for (const name of script.imports) {
-    if (!Object.hasOwn(programs, name)) throw Error(`Missing native Program ${name}`)
+  for (const [name, offset] of script.imports) {
+    if (Object.hasOwn(programs, name)) continue
+    const message = `Missing native Program ${name}`
+    const hint = `Looked in the room of ${script.file.path}. Check the name in its local imports.`
+    const diagnostic = carry(missingImport, {message, hint, location:location(script.file, offset)})
+    throw Object.assign(Error(message), {diagnostic})
   }
   const starts = script.starts.map(node => {
     if (!node.alias || node.program._tag !== 'program' || node.bindings) throw Error('Expected a literal local start with an alias')

@@ -7,7 +7,7 @@ import { run } from '../subject.mjs'
 
 const source = name => readFileSync(join(process.env.FABSH_LAB_ROOT,'examples/ci',name),'utf8')
 const caller = source('ci.fab')
-export const child = source('checks.fab')
+export const child = source('programs/checks.fab')
 const edits = {
   script: child,
   aliases: child.replace('as git','as tree').replace('@git:', '@tree:')

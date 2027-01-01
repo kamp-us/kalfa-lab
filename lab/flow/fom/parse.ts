@@ -58,7 +58,9 @@ export function reader(source: string | Reading['tokens']) {
     if (target.range.end !== colon.range.start || colon.range.end !== op.range.start) {
       throw new Error('Expected @binding:operation without spaces')
     }
-    return { target: [name(target.raw, '@'), name(op.raw)], offset: target.range.start }
+    // A reference uses the same actor names as a fabsh start, including `node-2`.
+    if (!/^@[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(target.raw)) throw Error(`Invalid name ${target.raw}`)
+    return { target: [target.raw.slice(1), name(op.raw)], offset: target.range.start }
   }
   return { peek, take, want, name, fields, call }
 }
@@ -108,7 +110,7 @@ export function parseOperation(tokens: Reading['tokens']) {
   const { peek, want, name, call } = reader(tokens)
   want('operations')
   const operation = name()
-  want('{')
+  const offset = want('{').range.start
   const fields: string[] = []
   if (peek() !== '}') {
     fields.push(name())
@@ -125,7 +127,7 @@ export function parseOperation(tokens: Reading['tokens']) {
   while (peek() === '->') success.push(direct())
   want(')')
   if (peek() !== undefined) throw Error(`Unexpected ${peek()} after operation`)
-  return { operation, fields, first, success }
+  return { operation, fields, offset, first, success }
 }
 
 export function parse(source: string) {
