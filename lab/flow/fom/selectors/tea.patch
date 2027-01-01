@@ -1,0 +1,44 @@
+--- baseline/packages/program/package.json	2026-12-31 17:47:15
++++ trial/packages/program/package.json	2026-12-31 19:40:34
+@@ -9,7 +9,7 @@
+     "./lab": { "types": "./dist/lab.d.ts", "default": "./dist/lab.js" }
+   },
+   "scripts": { "build": "tsc -p tsconfig.json" },
+-  "dependencies": { "@kampus/tea": "0.44.0" },
++  "dependencies": { "@kampus/tea": "0.45.0" },
+   "peerDependencies": { "effect": "4.2.2" },
+   "devDependencies": { "@types/node": "26.6.12", "effect": "4.2.2", "typescript": "7.1.2" }
+ }
+--- baseline/packages/program/pnpm-lock.yaml	2026-12-31 17:47:15
++++ trial/packages/program/pnpm-lock.yaml	2026-12-31 19:40:38
+@@ -9,8 +9,8 @@
+   .:
+     dependencies:
+       '@kampus/tea':
+-        specifier: 0.44.0
+-        version: 0.44.0(effect@4.2.2)
++        specifier: 0.45.0
++        version: 0.45.0(effect@4.2.2)
+     devDependencies:
+       '@types/node':
+         specifier: 26.6.12
+@@ -24,8 +24,8 @@
+ 
+ packages:
+ 
+-  '@kampus/tea@0.44.0':
+-    resolution: {integrity: sha512-SclrkEPkO2rLaeuKLdVeAkD4Pa+slcz7+McI0aEorIyZR9XQKhDMkRKuvFl8rP75bFZ0yUoe07tXiVoDvSFvAA==}
++  '@kampus/tea@0.45.0':
++    resolution: {integrity: sha512-i+1luBP56N0foN3wEi7vTS4/yEhX2KQBWI0RNUvsqzcoMQKDM+2jK2uuTC9+oayGjENYAj3URI8XuMUSMDT/BQ==}
+     peerDependencies:
+       '@opentelemetry/api': ^1.9.0
+       effect: ^4.2.0
+@@ -198,7 +198,7 @@
+ 
+ snapshots:
+ 
+-  '@kampus/tea@0.44.0(effect@4.2.2)':
++  '@kampus/tea@0.45.0(effect@4.2.2)':
+     dependencies:
+       '@standard-schema/spec': 1.1.0
+       fossil-delta: 2.0.0

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Inside the packed Program consumer. No access to Program internals.
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+mkdir -p lab/inbox lab/history lab/diagnostics
+cp "$here"/*.mjs lab/inbox/
+cp "$here/../history/facts.mjs" "$here/../history/history.ts" lab/history/
+cp "$here/../diagnostics/score.mjs" lab/diagnostics/
+cd lab/inbox
+node --test ./*.test.mjs
+if [ "${1:-}" = --inbox ]; then node compare.mjs; fi
