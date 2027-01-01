@@ -66,6 +66,10 @@ The [file tests](disk.test.mjs) compare a rejected input with a lost acknowledge
 
 [Chief 2's earlier caller](https://github.com/kamp-us/tea-fabrika/blob/20f45b88b692faf6b653f5b1ea95b8d918cddb50/lab/findings/v1/x/answers/answers.test.ts#L24-L54) checked for a saved answer and used a new ID when it found none (read, not rerun). The [Lab host](../../packages/program/test/failures.ts) distinguishes a rejected input from an unknown answer. This experiment uses that distinction to retry the **same ID**, without treating an absent answer as a rejection.
 
+## What if another Checks takes the name?
+
+[Two notebooks, one name](recipient.md): a fresh proposal reaches the replacement while a saved proposal waits for the original. The two verification results look alike, so the test also reads each notebook's accepted calls and actual handler inputs.
+
 ## Where this stops
 
 One writer, one fixed route, trusted local inputs and short file journals. The adapter reads recipient IDs and applied events from the current journal layout. It treats a comment ID as immutable; comment edits and moving PR heads are outside the replay. It doesn't authenticate a source, fetch code, or run arbitrary patches from feedback.
