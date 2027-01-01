@@ -4,9 +4,8 @@ set -eu
 suite=composition
 case ${1-} in
   --remind|--two-routes|--prompt) suite=${1#--}; shift ;;
-  --ci)
-    [ "$#" -eq 1 ] || { echo "usage: sh $0 --ci" >&2; exit 2; }
-    suite=ci; shift ;;
+  --ci) suite=ci; shift ;;
+  --answers) suite=prompt/answers; shift ;;
   play)
     if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ -z "$2" ]; then
       echo "usage: sh $0 play FILE [START]" >&2
@@ -37,14 +36,15 @@ cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
 sh "$work/packages/program/run" --mix
 packed="$work/lab/flow/fom/chains/demo/.runtime/lab/flow/fom"
 cp lab/flow/host.ts lab/flow/compile.ts lab/flow/overnight.ts "$packed/../"
-for name in composition remind two-routes ci demo prompt; do
+for name in composition remind two-routes ci demo prompt prompt/answers; do
   mkdir "$packed/$name"
   for file in lab/flow/fom/"$name"/*.mjs lab/flow/fom/"$name"/*.fab; do
     if [ -f "$file" ]; then cp "$file" "$packed/$name/"; fi
   done
 done
-cd "$packed/$suite"
-node -e 'if(require("../../../../node_modules/@kampus/tea/package.json").version!=="0.45.0") throw Error("Unexpected tea version")'
+cd "$packed"
+node -e 'if(require("../../../node_modules/@kampus/tea/package.json").version!=="0.45.0") throw Error("Unexpected tea version")'
+cd "$suite"
 if [ "${1-}" = --serve ]; then
   shift
   node ../prompt/serve.mjs "$@" &
@@ -53,7 +53,7 @@ if [ "${1-}" = --serve ]; then
   wait "$pid"
 elif [ "$#" -gt 0 ]; then
   "$@"
-elif [ "$suite" = ci ]; then
+elif [ "$suite" = ci ] || [ "$suite" = prompt/answers ]; then
   node check.mjs
   node compare.mjs
 elif [ "$suite" = prompt ]; then

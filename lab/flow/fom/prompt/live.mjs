@@ -4,7 +4,7 @@ import { join, parse } from 'node:path'
 import { read } from '@kalfa/fabsh'
 import { Effect, Result, Scope } from 'effect'
 import { open } from '@kalfa/program/lab'
-import { InvalidNote } from '../../../../examples/notes/whole/Notes.ts'
+import { saves } from './saves.mjs'
 import { room, supplied } from '../demo/room.mjs'
 import { prepare, dispatcher } from '../demo/session.mjs'
 import { journal, Listener, liveListener, notebook } from '../composition/programs.mjs'
@@ -26,7 +26,8 @@ export function live(dir, path) {
     const run = effect => Effect.runPromise(effect.pipe(Effect.provideService(Scope.Scope,scope)))
     const {connect, declarations} = room(dir)
     const books = new Map()
-    for (const name of Object.keys(supplied)) books.set(name,(yield* notebook(dir,name)).client())
+    for (const name of Object.keys(supplied)) books.set(name,yield* notebook(dir,name))
+    const historyOfSaves = saves(dir,books)
     const definition = join(dir,'job.json'), history = join(dir,'progress.json')
     const reports = []
     let job
@@ -42,7 +43,7 @@ export function live(dir, path) {
       const states = new Map(existsSync(history) ? load(history) : [])
       const opened = await run(plan.launch(connect))
       const listener = (await run(open(Listener, liveListener(dir), journal(dir,'listener')))).client()
-      const dispatch = dispatcher(plan,opened,alias => books.get(choices.get(alias)),{
+      const dispatch = dispatcher(plan,opened,alias => books.get(choices.get(alias))?.client(),{
         progress:{load:key => structuredClone(states.get(key)), save(key, state) {
           states.set(key, structuredClone(state))
           store(history,[...states])
@@ -72,17 +73,15 @@ export function live(dir, path) {
     }
 
     async function call({actor,input,args}) {
-      const book = actor.text, client = books.get(book)
-      if (!client) return error(`Unknown notebook @${book}`, actor.range.start)
+      const book = actor.text, host = books.get(book)
+      if (!host) return error(`Unknown notebook @${book}`, actor.range.start)
       const [arg] = args
       if (!['save','search'].includes(input.text) || args.length !== 1 || arg.name.text !== 'text' ||
           !['word','quoted'].includes(arg.value._tag)) return error(`Use @${book}:save or @${book}:search with --text`,input.range.start)
-      const result = await Effect.runPromise(Effect.result(client.operations[input.text]({text:arg.value.text})))
-      if (Result.isFailure(result)) {
-        if (result.failure instanceof InvalidNote) return {kind:'refused',error:'InvalidNote'}
-        return error(`No confirmed answer: ${result.failure._tag}. This room does not retry the command.`)
-      }
-      return input.text === 'save' ? {kind:'saved',book,...result.success} : {kind:'found',book,notes:result.success}
+      if (input.text === 'save') return historyOfSaves.submit(book,arg.value.text)
+      const result = await Effect.runPromise(Effect.result(host.client().operations.search({text:arg.value.text})))
+      if (Result.isFailure(result)) return error(`No confirmed answer: ${result.failure._tag}. This room does not retry the command.`)
+      return {kind:'found',book,notes:result.success}
     }
 
     async function scan(path) {
@@ -99,6 +98,7 @@ export function live(dir, path) {
     }
 
     return async request => {
+      if (request?.op === 'answers') return historyOfSaves.check()
       if (request?.op === 'scan' && typeof request.path === 'string') return scan(request.path)
       if (request?.op !== 'line' || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
       const {text} = request
