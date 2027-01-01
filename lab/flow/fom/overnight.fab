@@ -1,15 +1,1 @@
-from . use feedback, repair, checks
-
-feedback as pr
-repair as repair
-checks as verifier
-
-on @pr#commented (
-  $comment -> @repair:propose
-           -> @verifier:verify
-
-  on NeedsDecision (
-    -> { commentId: $comment.id, reason: .reason }
-    -> @pr:flag
-  )
-)
+../../../examples/overnight/overnight.fab

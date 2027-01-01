@@ -49,6 +49,11 @@ if [ "${1:-}" = --mix ]; then
   mv "$build" "$demo/.runtime"
   exit 0
 fi
+# The old fixture paths link to the editable examples in the repo.
+for name in ci overnight remind; do
+  mkdir -p "examples/$name"
+  cp "$here/../../examples/$name/$name.fab" "examples/$name/"
+done
 cp -R "$here/fom" lab/flow/
 cp "$diagnostics/test/command.ts" lab/flow/fom/diagnostics/
 node_modules/.bin/tsc --ignoreConfig --strict --noUncheckedIndexedAccess --module nodenext --target esnext \
