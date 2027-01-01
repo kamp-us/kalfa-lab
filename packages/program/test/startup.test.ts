@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Effect, Schema as S } from 'effect'
 import { memoryJournal } from '@kampus/tea/mem'
 import { Program } from '@kalfa/program'
-import { open } from '@kalfa/program/lab'
+import { open, type Startup } from '@kalfa/program/lab'
 
 const bare = Program.make('Tool', {args:{},operations:{},outputs:{},events:{}})
 const configured = Program.make('Tool', {
@@ -36,8 +36,9 @@ test('an empty declaration does not admit an undeclared configuration', async ()
   const log = await journal.read(JSON.stringify(['Tool','log']),0)
   assert.equal(log._tag,'read')
   assert.deepEqual(log.entries,[])
-  await run(open(bare,live,journal))
-  await run(open(bare,live,journal,{}))
+  const reopen = (...args: Startup<typeof bare>) => run(open(bare,live,journal,...args))
+  await reopen()
+  await reopen({})
   assert.deepEqual(seen,[{},{}])
 })
 
@@ -54,8 +55,9 @@ test('optional keys stay optional at launch and inside setup, even with a decode
     return Effect.succeed({operations:{},outputs:{}})
   })
   const journal = fresh()
-  await run(open(tool,live,journal))
-  await run(open(tool,live,journal,{}))
+  const reopen = (...args: Startup<typeof tool>) => run(open(tool,live,journal,...args))
+  await reopen()
+  await reopen({})
   await assert.rejects(run(open(tool,live,journal,{revision:5})), /Startup arguments changed/)
   await run(open(tool,live,fresh(),{revision:5}))
   // @ts-expect-error callers supply the decoded type, not the stored string
@@ -74,6 +76,8 @@ test('an optional flag does not make the required flags optional', async () => {
   })
   // @ts-expect-error repo is required even when branch is omitted
   await assert.rejects(run(open(mixed,live,fresh())))
+  // @ts-expect-error explicitly passing undefined must not erase required fields
+  await assert.rejects(run(open(mixed,live,fresh(),undefined)))
   // @ts-expect-error supplying only branch does not satisfy repo
   await assert.rejects(run(open(mixed,live,fresh(),{branch:'main'})))
   await run(open(mixed,live,fresh(),{repo:'studio'}))

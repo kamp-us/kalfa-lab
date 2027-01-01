@@ -42,8 +42,10 @@ function checked(program: Declaration, { operations, outputs }: Handlers<Declara
 }
 
 type Args<D extends Declaration> = Parameters<Setup<D>>[0]["args"]
-export type Startup<D extends Declaration> = keyof D["args"] extends never ? [args?: Record<string, never>]
-  : {} extends Args<D> ? [args?: Args<D>] : [args: Args<D>]
+// Spreading an optional tuple may explicitly pass undefined for the whole record.
+// This does not make required fields or even one field of a supplied record nullable.
+export type Startup<D extends Declaration> = keyof D["args"] extends never ? [args?: Record<string, never> | undefined]
+  : {} extends Args<D> ? [args?: Args<D> | undefined] : [args: Args<D>]
 
 export function open<D extends Declaration & { readonly name: string }, T extends Construction>(
   program: D, setup: Setup<NoInfer<D>, Handlers<NoInfer<D>>, T>, journal: FencedJournal,
