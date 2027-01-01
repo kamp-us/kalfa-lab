@@ -23,6 +23,14 @@ for (const [prefix, line, column] of [['',1,21], ['\n  ',2,23]]) {
   await rejected(source, prefix + start.replace('@mine','@absent'), 'remind/missing-notebook', 'start.fab', line, column)
 }
 await rejected(source, 'remind as today', 'remind/missing-notebook', 'start.fab', 1, 1)
+for (const [name, line] of [['watch', 4], ['brief', 5]]) {
+  const text = source.replace(`\n${name} `, `\n$${name} `)
+  await rejected(text, start, 'remind/program-reference', 'remind.fab', line, 1)
+  const moved = text.replace(`\n$${name}`, `\n\n  $${name}`)
+  await rejected(moved, start, 'remind/program-reference', 'remind.fab', line + 1, 3)
+}
+await rejected(source, '$' + start, 'remind/program-reference', 'start.fab', 1, 1)
+await rejected(source, '\n  $' + start, 'remind/program-reference', 'start.fab', 2, 3)
 const bad = source.replace('@book.active', '@book.archive')
 assert.equal(bad.split('\n')[9].indexOf('@book.archive') + 1, 45)
 await rejected(bad, start, 'remind/unknown-output', 'remind.fab', 10, 45)
