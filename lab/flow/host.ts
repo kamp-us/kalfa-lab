@@ -143,7 +143,7 @@ export function guardScript(directory: string, scriptKey: string) {
   mkdirSync(directory, { recursive: true })
   const marker = join(directory, '.script')
   if (existsSync(marker)) {
-    if (readFileSync(marker, 'utf8') !== scriptKey) throw new Error('Overnight script changed. Restore the original file and path or use a fresh job directory.')
+    if (readFileSync(marker, 'utf8') !== scriptKey) throw new Error('The script changed. Restore the original file and path or use a fresh job directory.')
   } else {
     const entries = readdirSync(directory, { withFileTypes: true })
     if (entries.some(entry => entry.name !== '.script.next' || !entry.isFile())) {

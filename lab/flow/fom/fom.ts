@@ -51,7 +51,9 @@ export function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Va
   return Object.fromEntries(entries)
 }
 
-async function invoke(io: IO, id: string, state: Invocation, mode: 'fresh' | SavedCall['kind']) {
+type BodyIO = Omit<IO, 'send'> & { send(request: Request, site: string): Promise<Outcome> }
+
+async function invoke(io: BodyIO, id: string, state: Invocation, mode: 'fresh' | SavedCall['kind']) {
   const { request } = state
   if (mode === 'waiting') return checkAnswer(io, request)
   if (mode === 'retry' && io.identify(request.target[0]) !== request.notebook) {
@@ -59,7 +61,7 @@ async function invoke(io: IO, id: string, state: Invocation, mode: 'fresh' | Sav
   }
   // Consume any resend permission before sending. Silence is lookup-only.
   io.save(id, { ...state, kind: 'waiting' })
-  const answer = await io.send(request)
+  const answer = await io.send(request, state.site)
   if (answer.kind === 'notAccepted') io.save(id, { ...state, kind: 'retry' })
   return answer
 }
@@ -74,7 +76,7 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
 }
 
 type BodyResult = Extract<Outcome, { kind: 'success' | 'unknown' }>
-export async function runBody(definition: Body, id: string, data: unknown, io: IO, saved?: SavedCall): Promise<BodyResult> {
+export async function runBody(definition: Body, id: string, data: unknown, io: BodyIO, saved?: SavedCall): Promise<BodyResult> {
   const values = saved?.values ?? { [definition.input.id]: data }
   const outputs = new Map<string, unknown>()
 
