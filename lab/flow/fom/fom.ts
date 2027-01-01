@@ -37,7 +37,7 @@ function restore(site: Call, request: Request): Request {
   return { ...request, input: site.directError.make(request.input) }
 }
 
-function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values, outputs: Map<string, unknown>) {
+export function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values, outputs: Map<string, unknown>) {
   return Object.fromEntries(Object.entries(step.fields).map(([key, read]) => {
     if ('binding' in read) return [key, outputs.get(`${read.binding}.${read.output}`)]
     const record = values[read.source] as Record<string, unknown>

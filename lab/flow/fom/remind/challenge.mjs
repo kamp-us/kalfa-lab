@@ -1,8 +1,7 @@
 // Follow-ups to the frozen suites. Use a separate copy for each live fault.
 import assert from 'node:assert/strict'
-import {copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
-import {join} from 'node:path'
-import {pathToFileURL} from 'node:url'
+import {readFileSync} from 'node:fs'
+import {withMutation} from '../composition/mutate.mjs'
 import {record} from './subject.mjs'
 
 const source = readFileSync('remind.fab','utf8')
@@ -24,11 +23,12 @@ function verify({snapshots,raw},book) {
   const notebook=raw[book][0].state.notebook
   for(const open of all('open')) assert.deepEqual(open,{name:book,notebook},'wrong book')
   assert.deepEqual(all('output'),last.reads.map(({notes})=>({name:book,notebook,notes})),'actual reads')
+  const brief=raw.brief[0].state.notebook
   const requests=raw.trace.filter(t=>['lookup','send'].includes(t.kind))
   assert.deepEqual(all('invoked'),requests.map(({kind,value:{id,input}})=>({
-    id,input,method:kind==='lookup'?'recover':'client',
+    notebook:brief,operation:'review',id,input,method:kind==='lookup'?'recover':'client',
   })),'actual Brief method')
-  assert.deepEqual(all('waiting').map(x=>x.request),all('send'))
+  assert.deepEqual(all('waiting').map(x=>x.value.request),all('send'))
   assert.equal(new Set(all('send').map(req=>req.id)).size,last.saved.length)
   for(const lookup of all('lookup')) assert.deepEqual(lookup,all('send').find(s=>s.id===lookup.id))
   const reviews=committed(raw.brief)
@@ -39,16 +39,18 @@ function verify({snapshots,raw},book) {
   const received=committed(raw.listener)
   assert.deepEqual(received.map(row=>row.cmd.input),last.public,'committed listener calls')
   assert.deepEqual(received.at(-1)?.value.writes['["inbox"]']??[],last.public,'durable inbox')
-  assert.ok(all('attach').every(a=>a.receiver===raw.brief[0].state.notebook))
+  assert.ok(all('attach').every(a=>a.brief===brief))
   assert.equal(new Set(all('attach').map(a=>a.pid)).size,all('attach').length)
 }
 const packets=(texts,ids)=>ids.map(id=>({id,text:texts[id-7]}))
 async function interrupted(subject,book,cut) {
   const scenario=job(book,[inspect,scan('c1',cut),archive(book,7),restart,restart,scan('c2'),restart])
   const result=await subject(scenario)
-  verify(result,book)
   const {snapshots:rows}=result
   const [,crash,,reopen,again,,last]=rows
+  // Both trace and snapshot now count every output tap, including extra reads.
+  assert.equal(last.reads.length,cut==='answered'?2:3,'actual reads')
+  verify(result,book)
   assert.equal(crash.exit,cut==='mapped'?71:72)
   assert.deepEqual(crash.pending,['c1'])
   assert.deepEqual(crash.public,[])
@@ -60,7 +62,6 @@ async function interrupted(subject,book,cut) {
   assert.deepEqual(last.public,[{path,change:'c1',ids},{path,change:'c2',ids:[9]}])
   assert.deepEqual(last.inputs[0].notes,packets(books[book],cut==='answered'?[7,8,9]:[8,9]))
   assert.deepEqual(last.inputs[1].notes,packets(books[book],[8,9]))
-  assert.equal(last.reads.length,cut==='answered'?2:3)
   assert.equal(last.sends.length,2)
   assert.equal(last.lookups.length,cut==='answered'?1:0)
   return {book,cut,reads:last.reads.length,sends:last.sends.length,lookups:last.lookups.length,reports:last.public.map(e=>e.ids)}
@@ -96,22 +97,16 @@ assert.deepEqual(distinct.snapshots.at(-1).public.map(e=>e.change),keys)
 console.log('Two pending scans after a prior success, same IDs in different books, case and long IDs passed')
 
 async function mutate(from,to,test,expected) {
-  const runtime=readFileSync('runtime.mjs','utf8')
-  assert.equal(runtime.split(from).length,2)
-  const copy=mkdtempSync(join(import.meta.dirname,'../remind-test-'))
-  try {
-    for(const name of ['subject.mjs','plan.mjs']) copyFileSync(name,join(copy,name))
-    writeFileSync(join(copy,'runtime.mjs'),runtime.replace(from,to))
-    const {record:alternative}=await import(pathToFileURL(join(copy,'subject.mjs')))
+  await withMutation(import.meta.dirname,from,to,async ({record:alternative})=>{
     if(expected) await assert.rejects(test(alternative),e=>e.code==='ERR_ASSERTION' && e.message.startsWith(expected))
     else await test(alternative)
     console.log(expected?'caught: '+expected:'accepted: detached request')
-  } finally {rmSync(copy,{recursive:true,force:true})}
+  })
 }
 const recovery=subject=>interrupted(subject,'can','answered')
-await mutate("brief.recover({_tag:'OutcomeUnknown', notebook, id})",'brief.client(id)',recovery,'actual Brief method')
+await mutate("target.recover({_tag:'OutcomeUnknown', notebook, id})",'target.client(id)',recovery,'actual Brief method')
 await mutate('yield* inbox.update(all => [...all, event])','yield* inbox.update(all => all)',recovery,'durable inbox')
-await mutate('const notes = await Effect.runPromise(client.outputs[name])','await Effect.runPromise(client.outputs[name]); const notes = await Effect.runPromise(client.outputs[name])',recovery,'actual reads')
-await mutate('if (!client) return undefined',"if (!client) return records(dir).filter(x=>x.kind==='read').at(-1)?.value.notes",offline,'waiting scans')
+await mutate('return Effect.runPromise(client.outputs[name])','await Effect.runPromise(client.outputs[name]); return Effect.runPromise(client.outputs[name])',recovery,'actual reads')
+await mutate('if (!client) return undefined',"if (!client) return records(dir).filter(x=>x.kind==='output').at(-1)?.value.notes",offline,'waiting scans')
 await mutate('notebook(dir, selected).pipe',"notebook(dir, 'mine').pipe",recovery,'wrong book')
-await mutate('recipient.operations[operation](input)','recipient.operations[operation](structuredClone(input))',recovery)
+await mutate('api.operations[operation](input)','api.operations[operation](structuredClone(input))',recovery)

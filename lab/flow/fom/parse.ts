@@ -1,4 +1,4 @@
-import { read } from '@kalfa/fabsh'
+import { read, type Reading } from '@kalfa/fabsh'
 import type { Endpoint } from '../flow.ts'
 
 export type Field = { name: string, alias?: string, outputBinding?: string, field: string, offset: number }
@@ -10,10 +10,10 @@ export type Path = {
 
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/
 
-export function parse(source: string) {
-  // The script reader's line grammar isn't the handler grammar. Consume its
-  // raw tokens so a quoted word or operator can't pass as handler syntax.
-  const tokens = read(source, 'script').tokens.filter(({ kind }) =>
+// Keep the original token ranges even in the second or later handler.
+export function reader(source: string | Reading['tokens']) {
+  const raw = typeof source === 'string' ? read(source, 'script').tokens : source
+  const tokens = raw.filter(({ kind }) =>
     kind !== 'gap' && kind !== 'break' && kind !== 'comment')
   let index = 0
   const peek = () => tokens[index]?.raw
@@ -51,6 +51,11 @@ export function parse(source: string) {
     want('}')
     return result
   }
+  return { peek, take, want, name, fields }
+}
+
+function handler(cursor: ReturnType<typeof reader>) {
+  const { peek, take, want, name, fields } = cursor
   function path(allowMaps: boolean): Path {
     const maps: Path['maps'] = []
     for (;;) {
@@ -93,6 +98,22 @@ export function parse(source: string) {
     refusal = { errorHandler, tag, failure }
   }
   want(')')
-  if (peek() !== undefined) throw new Error(`Unexpected ${peek()} after handler`)
   return { when, first, success, refusal }
+}
+
+export function parse(source: string) {
+  const cursor = reader(source)
+  const result = handler(cursor)
+  if (cursor.peek() !== undefined) throw new Error(`Unexpected ${cursor.peek()} after handler`)
+  return result
+}
+
+// A nested `on Error` belongs to its handler, not to the script. Let the
+// handler grammar consume it before looking for the next subscription.
+export function handlers(tokens: Reading['tokens']) {
+  const cursor = reader(tokens)
+  const result = []
+  while (cursor.peek() !== undefined) result.push(handler(cursor))
+  if (!result.length) throw new Error('Expected an on handler')
+  return result
 }

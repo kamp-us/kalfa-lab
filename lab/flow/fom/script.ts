@@ -1,0 +1,78 @@
+import { read, type Line, type Reading } from '@kalfa/fabsh'
+import { handlers } from './parse.ts'
+import { compileHandler } from './compile.ts'
+import type { Catalog, Endpoint } from '../flow.ts'
+import type { SourceFile } from './name-error.ts'
+
+type Token = Reading['tokens'][number]
+type Start = Extract<Line, { _tag: 'start' }>
+
+// fabsh already understands imports, requirements, and starts. The Lab adds
+// a declaration for a forwarded event and grouped handlers on the same tokens.
+export function readScript(file: SourceFile) {
+  const { tokens, nodes, faults } = read(file.text, 'script', { path: file.path })
+  let lineStart = true
+  const boundary = tokens.findIndex(token => {
+    if (token.kind === 'break') { lineStart = true; return false }
+    if (token.kind === 'gap' || token.kind === 'comment') return false
+    if (lineStart && (token.raw === 'events' || token.raw === 'on')) return true
+    lineStart = false
+    return false
+  })
+  if (boundary < 0) throw Error('Expected an on handler')
+  const first = tokens[boundary]!
+  const fault = faults.find(problem => problem.range.start < first.range.start)
+  if (fault) throw Error(fault.explanation)
+  const imports = new Set<string>()
+  const starts: Start[] = []
+  const requirements: string[] = []
+  for (const node of nodes) {
+    if (node.range.start >= first.range.start) break
+    switch (node._tag) {
+      case 'imports':
+        if (starts.length) throw Error('Import from . before starting Programs')
+        if (node.room.text !== '.') throw Error('Expected a local import')
+        for (const { text } of node.names) {
+          if (imports.has(text)) throw Error(`Duplicate import ${text}`)
+          imports.add(text)
+        }
+        break
+      case 'requirement': requirements.push(node.actor.text); break
+      case 'start': starts.push(node); break
+      default: throw Error(`Unexpected ${node._tag} in script header`)
+    }
+  }
+  const names = new Set(requirements)
+  if (names.size !== requirements.length) throw Error('Duplicate requirement')
+  for (const start of starts) {
+    if (!start.alias) throw Error(`Expected an alias for ${start.program.text}`)
+    if (names.has(start.alias.text)) throw Error(`Duplicate start ${start.alias.text}`)
+    names.add(start.alias.text)
+  }
+  let body = tokens.slice(boundary)
+  let forward: Endpoint | undefined
+  if (first.raw === 'events') {
+    const end = body.findIndex(token => token.kind === 'break')
+    if (end < 0) throw Error('Expected a handler after events')
+    forward = forwarding(body.slice(0, end))
+    body = body.slice(end + 1)
+  }
+  return { file, imports, starts, requirements, forward, handlers: handlers(body) }
+}
+
+function forwarding(line: readonly Token[]): Endpoint {
+  const words = line.filter(t => t.kind !== 'gap' && t.kind !== 'comment')
+  const match = /^@([A-Za-z][A-Za-z0-9_]*)#([A-Za-z][A-Za-z0-9_]*)$/.exec(words[2]?.raw ?? '')
+  if (words.length !== 3 || !match || words[1]?.raw !== match[2]) throw Error('Expected events name @source#name')
+  return [match[1]!, match[2]!]
+}
+
+export function checkHandlers(script: ReturnType<typeof readScript>, catalog: Catalog) {
+  if (script.forward) {
+    const [binding, event] = script.forward
+    if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
+      throw Error(`Missing event ${binding}#${event}`)
+    }
+  }
+  return script.handlers.map(handler => compileHandler(handler, catalog, script.file))
+}

@@ -20,8 +20,7 @@ const unknownField = Diagnostic.make('selectors/unknown-field', {
   explain: 'A selection can only read fields of the declared source output.',
 })
 
-// Only the declaration wrapper and single-slot lowering are local. The temporary
-// adapter exposes FOM's fabsh token reader, field grammar and map evaluator.
+// Only the declaration wrapper and single-slot lowering are local.
 function compile(text) {
   const { want, name, fields, peek } = reader(text)
   function declaration() {
