@@ -105,6 +105,12 @@ export async function run(steps) {
           await server.close()
           server = await start()
           break
+        case 'answers': {
+          const inspector = launch('client.mjs', '--answers')
+          reply = JSON.parse(await inspector.line())
+          await inspector.close()
+          break
+        }
         case 'scan': {
           assert.ok(started)
           const scanner = launch('client.mjs', '--scan', step.path)
