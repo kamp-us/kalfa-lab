@@ -53,6 +53,21 @@ Press Ctrl-C in the room terminal. Run the same `--serve` command and wait for `
 
 Search returns 7. Saving the same text is a new command, so the next scan reports 7 and 8. Blank text returns `InvalidNote` without taking an ID. `@mine: save` has an extra space at column 7. Use `@mine:save`. Piped commands write one JSON reply per line to stdout. The interactive prompt renders the same replies for a person.
 
+## Check Save answers after a disconnect
+
+With the room running, use the ordinary shell, not `fabsh>`:
+
+```sh
+./fabsh --answers "$HOME/fabsh-test"
+./fabsh --answers "$HOME/fabsh-test" | cat
+```
+
+The terminal shows a numbered list. After the two Saves above, the same text appears twice, with `Saved note 7` and `Saved note 8`. Piping or redirecting stdout gives one JSON array of `{book, text, request, reply}` records.
+
+`./fabsh --answers DIR` checks every direct Save submitted from any prompt in this one-user room, in submission order, not just lost answers. It looks up each original request in its original notebook without resending it. A refusal shows `InvalidNote`; an unconfirmed answer doesn't tell you whether to retry. This is a Lab inspection switch, not new script syntax.
+
+If an older server is running, stop it cleanly with Ctrl-C first, then start the updated `--serve` command and wait for `ready`. Saves made before this feature have no records here.
+
 ## Boundaries
 
 - The foreground room accepts one running script. `--serve DIR [FILE]` offers [Remind](../remind/remind.fab) by default. The first successful start saves the script text and caller's binding. A second start cannot replace it. Reopening uses the saved copy. Pick a fresh room for another file or binding. The live room requires a handler for a Watch scan and forwards `reported` events. A Watch declaration by itself is not enough. An invalid start leaves the slot open for a corrected file. It is not a general interactive loader for every file.
@@ -61,5 +76,9 @@ Search returns 7. Saving the same text is a new command, so the next scan report
 - [The same launcher](../engine.ts) checks the file before starting its local Programs. Existing notebooks are not created by the script. The one-shot `./fabsh FILE` still runs in a disposable room with sample inputs. Both use the same dispatcher. The published tea 0.45.0 build and Program recovery patch live only in the temporary consumer.
 
 ## Replay
+
+`sh lab/flow/fom/composition/run --answers` checks Save recovery. Review found two gaps. The original blind check rejected reversed lookup scheduling at step 7 even though the user saw the correct history. Both checks now accept reversed reads within an inspection, but still reject a duplicate read replacing another or reversed display order. The [controls](answers/compare.mjs) alter recordings, not the server.
+
+The other gap was a missing receipt in an available notebook. The [journal fault](answers/observe.mjs) refuses the first input write. [One check](answers/check.mjs) inspects before any other Save; another waits until a fresh Save with identical text succeeds in that notebook. The first answer must remain unknown, the second note 7. A scratch implementation that resent only on `OutcomeUnknown` failed both checks: an extra send in the first, a journal write during inspection in the second.
 
 `sh lab/flow/fom/composition/run --prompt` stops a room during startup and after it is ready, refuses a second writer, then reopens the same directory. It also starts separate clients, checks two journals after each action, and compares two independent checks against altered recordings. The original checks missed an implementation that reopened the edited file, refused notebook calls before startup and always searched `@mine`. A separate check now changes the Watch path after launch, calls both notebooks before launch and searches them after restart. `sh packages/fabsh/run` checks the packed reader, including moved whitespace errors and existing edges. `sh lab/flow/fom/composition/run` checks the original mixed example and both Remind files. `sh check` runs the broad baseline separately.

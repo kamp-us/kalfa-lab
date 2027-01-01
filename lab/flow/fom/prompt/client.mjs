@@ -15,10 +15,19 @@ try {
   async function submit(command) {
     socket.write(JSON.stringify(command)+'\n')
     const reply = await replies.next()
-    if (reply.done) throw Error('Lost the room before receiving an answer. Check the notebook before repeating the call.')
+    if (reply.done) throw Error('Lost the room before receiving an answer. For a Save, check ./fabsh --answers DIR before repeating it.')
     return JSON.parse(reply.value)
   }
-  if (mode === '--scan') {
+  if (mode === '--answers') {
+    const rows = await submit({op:'answers'})
+    if (!Array.isArray(rows)) throw Error(rows.message ?? 'Could not check the room’s Save history')
+    if (!process.stdout.isTTY) console.log(JSON.stringify(rows))
+    else if (!rows.length) console.log('No recorded Saves in this room.')
+    else rows.forEach(({book,text,reply},index) => {
+      const outcome = reply.kind === 'saved' ? `Saved note ${reply.id}` : render(reply)
+      console.log(`${index+1}. @${book}:save --text ${JSON.stringify(text)} → ${outcome}`)
+    })
+  } else if (mode === '--scan') {
     const reply = await submit({op:'scan',path})
     console.log(JSON.stringify(reply))
     if (reply.kind === 'error') process.exitCode = 1
@@ -48,6 +57,7 @@ function render(reply) {
     case 'saved': return `Saved note ${reply.id} in @${reply.book}`
     case 'found': return reply.notes.map(({id,text}) => `${id}: ${JSON.stringify(text)}`).join('\n') || 'No matches'
     case 'refused': return reply.error
+    case 'unknown': return `Unconfirmed (${reply.reason}). No retry sent.`
     default: return (reply.column ? `Column ${reply.column}: ` : '') + reply.message
   }
 }

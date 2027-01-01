@@ -32,8 +32,8 @@ export const notebook = (dir, name) => Effect.gen(function* () {
     Effect.provideService(CanRead, () => true), Effect.provideService(Load, () => 'dark'))
   const [birth] = yield* Effect.promise(() => journalRows(store, Notes))
   const identity = {name, notebook: birth.state.notebook}
-  return {identity, client() {
-    const client = host.client()
+  return {identity, recover:host.recover, client(request) {
+    const client = host.client(request)
     return {operations:client.operations, outputs:{...client.outputs,
       active: Effect.tap(client.outputs.active, notes => Effect.sync(() => trace(dir,'output',{...identity,notes}))),
     }}
