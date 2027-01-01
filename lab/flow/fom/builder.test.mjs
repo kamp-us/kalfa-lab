@@ -169,6 +169,8 @@ test('every map runs in order, then recover the saved terminal request without r
     delivered(sends[1], last, passed ? ['checks', 'log'] : target)
     const expected = passed ? [input, last] : [input, { text: 'help', key: 'a' }, { commentId: 'a', reason: 'help' }, last]
     assert.deepEqual(mapped, expected)
+    // Cut once. Any new send is a failure even if it gets a different request ID.
+    io.send = () => assert.fail('recovery must check the terminal answer, not send again')
     assert.equal(await run(compile(stages, catalog), e, io), 'done')
     assert.deepEqual(mapped, expected)
     assert.deepEqual(reads.at(-1), sends[1])

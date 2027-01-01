@@ -1,0 +1,9 @@
+# Which flow heard this Save?
+
+A repeat at one shared prompt should find the original author and keep the starting place. A conflicting field mapping should change nothing. A second flow listening to the same source should make its own request to the same recipient. A resumed flow should look up its original request. Stopping one should leave the other alone.
+
+[Product room precedent](https://github.com/kamp-us/tea-fabrika/blob/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/os/src/Connections.test.ts#L110-L210) and [several scripts](https://github.com/kamp-us/tea-fabrika/blob/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/os/src/BorrowedLines.test.ts#L227-L275) are separate cases. [Chief 2](https://github.com/kamp-us/tea-fabrika/blob/20f45b88b692faf6b653f5b1ea95b8d918cddb50/lab/findings/v1/test/identity.test.ts#L74-L107) showed that reusing a place can make an old operation hit new work. The closest Lab miss: two independent Draft executions given one source event with separate checkpoints both reported done but produced one Save. The old interpreter uses only the event and written call as request identity.
+
+Prediction: putting progress in separate stores alone will still collapse two notifications into one. Minting a new request on recovery will lose the old answer. Compare sender attempts and checks, handler entries and the independent receiver journal at the interruption and on two fresh opens. One valid alternative copies the records. Missing evidence is inconclusive. No comparison of exact ID spelling.
+
+Budget: two independent four-test suites (95 lines each), a separate author of five faults and a valid alternative, eight tools per role. Then a parent disk test and separate review. Freeze the first submissions before comparison. No live services. Trusted local files, one writer, unchanged declarations, complete source history. No scheduling, general parser, concurrent admission, permission or power-loss claims.
