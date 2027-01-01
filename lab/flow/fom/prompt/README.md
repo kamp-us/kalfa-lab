@@ -1,0 +1,65 @@
+# Keep Remind running after you close the prompt
+
+Use Node 26, pnpm 12, `patch` and a Unix machine. Run these commands from the checkout root. Choose a new directory you own, outside the checkout. One room process stays in the foreground. The prompts below are separate processes, not tabs sharing an input buffer.
+
+## Start the room
+
+```sh
+./fabsh --serve "$HOME/fabsh-test"
+```
+
+Wait for `ready`. The room builds the packed Lab packages in a temporary directory. It starts with two empty Notes instances, `@mine` and `@can`. They're local examples, not two authenticated people. The notebook data stays in `$HOME/fabsh-test`.
+
+## Terminal 1
+
+```sh
+./fabsh --room "$HOME/fabsh-test"
+```
+
+At `fabsh>` enter:
+
+```fab
+remind with { book: @mine } as today
+```
+
+Press Ctrl-D on a blank line. You can close the terminal. Leave the room process running.
+
+## Terminal 2
+
+```sh
+./fabsh --room "$HOME/fabsh-test"
+```
+
+```fab
+@mine:save --text "./exports/mix.wav: lower the kick"
+```
+
+On a fresh notebook this saves note 7. No report yet. Press Ctrl-D. From the ordinary shell, simulate an export:
+
+```sh
+./fabsh --scan "$HOME/fabsh-test" ./exports/mix.wav
+```
+
+One report contains `ids:[7]`. The scan command prints only new forwarded events, not the private note text. Both prompts can be closed. There's no file watcher.
+
+## Restart without starting Remind again
+
+Press Ctrl-C in the room terminal. Run the same `--serve` command and wait for `ready`. Open another `--room` prompt. Try:
+
+```fab
+@mine:search --text "kick"
+@mine:save --text "./exports/mix.wav: lower the kick"
+```
+
+Search returns 7. Saving the same text is a new command, so the next scan reports 7 and 8. Blank text returns `InvalidNote` without taking an ID. `@mine: save` has an extra space at column 7. Use `@mine:save`. Piped commands write one JSON reply per line to stdout. The interactive prompt renders the same replies for a person.
+
+## Boundaries
+
+- The foreground room accepts one running script. `--serve DIR [FILE]` offers [Remind](../remind/remind.fab) by default. The first successful start saves the script text and caller's binding. A second start cannot replace it. Reopening uses the saved copy. Pick a fresh room for another file or binding. The live room supplies Watch scans and forwards `reported` events. It is not a general interactive loader for every file.
+- This is a trusted single-user Lab exercise. A private directory and local Unix socket, one writer, one line at a time. No shared account policy or remote server. Store sample data only. Private journals and diagnostic traces include text. Don't reuse an unrelated directory.
+- Shut the room down cleanly. Closing a client does not cancel a submitted line. A lost answer is not permission to retry. Clean reopen is tested, not recovery from a killed room, a stale writer lock or a crash during delivery.
+- [The same launcher](../engine.ts) checks the file before starting its local Programs. Existing notebooks are not created by the script. The one-shot `./fabsh FILE` still runs in a disposable room with sample inputs. Both use the same dispatcher. The published tea 0.45.0 build and Program recovery patch live only in the temporary consumer.
+
+## Replay
+
+`sh lab/flow/fom/composition/run --prompt` starts room and client processes, checks the two journals after each action, and compares two independent checks against altered recordings. `sh packages/fabsh/run` checks the packed reader, including moved whitespace errors and existing edges. `sh lab/flow/fom/composition/run` checks the original mixed example and both Remind files. `sh check` runs the broad baseline separately.

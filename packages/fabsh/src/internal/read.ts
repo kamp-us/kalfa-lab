@@ -417,17 +417,37 @@ function cap(cursor: Cursor, entry: Entry, start: Range): Cap {
 
 function addressed(cursor: Cursor, entry: Entry): Line {
   const actor = cursor.name("@", { expected: "actor" });
-  if (!cursor.at(":")) {
-    const input = cursor.name("", { expected: "input", actor: actor.text });
-    return {
-      _tag: "input",
-      actor,
-      input,
-      args: argumentsOf(cursor, "input"),
-      range: cursor.span(actor.range),
-    };
+  if (cursor.at(":")) {
+    // Only a flag or line end distinguishes a call from the shared @actor:name prefix.
+    const colon = cursor.peek().range;
+    const name = cursor.peek(1);
+    const after = cursor.peek(2).kind;
+    if (
+      entry === "script" ||
+      name.kind !== "word" ||
+      !isName(name.text) ||
+      !(cursor.flag(2) || after === "end" || after === "break")
+    ) return edge(cursor, entry, actor);
+
+    const left = actor.range.end !== colon.start;
+    if (left || colon.end !== name.range.start) {
+      // Without flags this is still an unfinished edge. Keep its event hint and missing arrow.
+      if (!cursor.flag(2)) return edge(cursor, entry, actor);
+      const gap = left
+        ? cursor.range(actor.range.end, colon.start)
+        : cursor.range(colon.end, name.range.start);
+      throw new Refused(fault("gap", "Write @actor:input without spaces around the colon.", gap));
+    }
+    cursor.want(":");
   }
-  return edge(cursor, entry, actor);
+  const input = cursor.name("", { expected: "input", actor: actor.text });
+  return {
+    _tag: "input",
+    actor,
+    input,
+    args: argumentsOf(cursor, "input"),
+    range: cursor.span(actor.range),
+  };
 }
 
 function edge(cursor: Cursor, entry: Entry, actor: Text): Extract<Line, { _tag: "edge" }> {
