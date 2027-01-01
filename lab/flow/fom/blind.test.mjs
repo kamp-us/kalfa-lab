@@ -244,7 +244,7 @@ for (const [label, source, name, programs] of [
   ['wrong binding', change('@verifier','@missing')],
   ['wrong event', change('#commented','#absent')],
   ['chained read', change('.reason','.reason.id')],
-  ['missing failure handler', base.slice(0, base.indexOf('on NeedsDecision')) + ')'],
+  ['missing failure handler', base.slice(0, base.indexOf('on NeedsDecision')) + ')', 'Unhandled'],
   ['trailing map', change('-> @pr:flag','-> @pr:flag\n    -> { id: $comment.id }')],
   ['call after handler', base.slice(0,-1) + '  -> @verifier:verify\n)']
 ]) test(`reject ${label}`, () => {
