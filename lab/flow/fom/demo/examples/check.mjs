@@ -27,6 +27,8 @@ function rejected(room, text, reason, ...args) {
 }
 try {
   for (const room of ['ci','overnight','remind','other']) mkdirSync(folder(room),{recursive:true})
+  const checks = readFileSync(join(project,'examples/ci/checks.fab'),'utf8')
+  writeFileSync(join(folder('ci'),'checks.fab'),checks)
   const ci = source('ci'), overnight = source('overnight'), remind = source('remind')
   // Identical text and filename in a different room must not silently find
   // the missing import in a sibling or fall back to the caller's Programs.

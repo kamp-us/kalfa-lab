@@ -40,13 +40,30 @@ test('check ${key}', () => {
     return { key, author, sha }
   }
 
-  async function check(sha) {
+  // A snapshot is a one-use receipt for a checkout made by this repository.
+  // Never accept a caller's choice of working directory, even for a known SHA.
+  const snapshots = new Map()
+  function checkout(sha) {
     assert(commits.has(sha), 'not an example commit')
     const cwd = mkdtempSync(join(root, 'snapshot-'))
     try {
       git(root, 'clone', '--local', '--no-hardlinks', '--no-checkout', '--template=', repo, cwd)
       git(cwd, 'checkout', '--detach', sha)
+      snapshots.set(cwd, sha)
+      return { commit: sha, directory: cwd }
+    } catch (error) {
+      rmSync(cwd, { recursive: true, force: true })
+      throw error
+    }
+  }
+
+  async function test({ commit, directory: cwd }) {
+    assert(snapshots.has(cwd) && snapshots.get(cwd) === commit, 'not an issued snapshot')
+    snapshots.delete(cwd)
+    try {
       const tested = git(cwd, 'rev-parse', 'HEAD')
+      assert.equal(tested, commit, 'checkout changed')
+      git(cwd, 'diff', '--quiet', 'HEAD', '--', 'subtotal.mjs', 'subtotal.test.mjs')
       const args = ['--test', '--test-reporter=tap', 'subtotal.test.mjs']
       let result
       try {
@@ -68,5 +85,9 @@ test('check ${key}', () => {
     }
   }
 
-  return { push, check }
+  async function check(sha) {
+    return test(checkout(sha))
+  }
+
+  return { push, check, checkout, test }
 }

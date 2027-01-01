@@ -35,8 +35,18 @@ suites also missed an old green result overwriting a newer failure when B
 reported first. A separate check now reverses delivery and repeats it with
 two passing commits, checking the exact message as well as the verdict.
 
+## Keep the caller, change Checks
+
+The [example](../../../../examples/ci/README.md) uses a fixed room. The host mounts `checks.fab` under `checks` and supplies two native Programs inside it. `--ci` selects the old native implementation for comparison. Neither the language nor the loader scans a directory for arbitrary commands. The Git and Node Programs use the same isolated repository helper as the native version. They execute only the generated example, not a supplied path or command.
+
+The [operation linker](../operation.ts) checks one grouped operation with a nonempty chain of direct calls. The first call supplies the input schema, whose field names the header must match. The last supplies the reply schema. Direct calls require the same schema object. The caller checks that inferred declaration before opening any Programs. No nested script loading, declared errors, public events or outputs on this operation. No recovery of an interrupted chain: the inner Programs have journals but the enclosing operation and the list of usable checkouts live in memory.
+
+The [swap checks](swap/check.mjs) switch between two Node instances, check replies before the PR can strip fields, and submit another push after a clean reopen. The [tool checks](tools.test.mjs) test a checkout after HEAD moves and combine two independent promises: right commit and truthful verdict. The two separate suites each observe eight jobs. The comparison edits recordings, not live implementations. Child process exits are observed independently of reported verdicts.
+
 Run the checks and comparisons in the same packed environment:
 
 ```sh
 sh lab/flow/fom/composition/run --ci
+sh lab/flow/fom/composition/run --swap
+sh packages/program/run --fom
 ```

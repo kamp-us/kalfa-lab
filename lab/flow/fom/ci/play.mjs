@@ -1,8 +1,15 @@
-import { declarations, execute } from './subject.mjs'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { execute } from './subject.mjs'
+import { native, scripted } from './checks.mjs'
 
-export const ciRoom = {declarations, play}
+export function ciRoom(folder) {
+  const path = folder && join(folder,'checks.fab')
+  const checks = path ? scripted({path,text:readFileSync(path,'utf8')}) : native
+  return {declarations:checks.declarations, play:({plan}) => play(plan,checks)}
+}
 
-async function play({plan}) {
+async function play(plan, checks) {
   const steps = [
     { op: 'push', key: 'A', author: 'human', verdict: 'passed' },
     { op: 'push', key: 'B', author: 'agent', verdict: 'failed' },
@@ -10,7 +17,10 @@ async function play({plan}) {
     { op: 'finish', key: 'B' },
     { op: 'reopen' },
   ]
-  const rows = await execute(steps, plan)
+  const calls = []
+  const rows = await execute(steps, plan, checks, call => calls.push(call))
+  console.log(checks === native ? 'checks: native' : 'checks: checks.fab')
+  for (const {alias,operation,commit} of calls) console.log(`  @${alias}:${operation} ${commit.slice(0,10)}`)
   console.log('Local Git + node --test, simulated GitHub PR. Tests run in sequence; A’s answer waits for push B.')
   for (const [i, { pushes, runs, reports, current }] of rows.entries()) {
     const { op, key } = steps[i]

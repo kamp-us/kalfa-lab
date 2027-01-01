@@ -51,7 +51,16 @@ export function reader(source: string | Reading['tokens']) {
     want('}')
     return result
   }
-  return { peek, take, want, name, fields }
+  function call(): Path['call'] {
+    const target = take()
+    const colon = want(':')
+    const op = take()
+    if (target.range.end !== colon.range.start || colon.range.end !== op.range.start) {
+      throw new Error('Expected @binding:operation without spaces')
+    }
+    return { target: [name(target.raw, '@'), name(op.raw)], offset: target.range.start }
+  }
+  return { peek, take, want, name, fields, call }
 }
 
 function handler(cursor: ReturnType<typeof reader>) {
@@ -66,13 +75,7 @@ function handler(cursor: ReturnType<typeof reader>) {
         maps.push({ binding, fields: fields() })
         continue
       }
-      const target = take()
-      const colon = want(':')
-      const op = take()
-      if (target.range.end !== colon.range.start || colon.range.end !== op.range.start) {
-        throw new Error('Expected @binding:operation without spaces')
-      }
-      return { maps, call: { binding, target: [name(target.raw, '@'), name(op.raw)], offset: target.range.start } }
+      return { maps, call: { binding, ...cursor.call() } }
     }
   }
 
@@ -99,6 +102,30 @@ function handler(cursor: ReturnType<typeof reader>) {
   }
   want(')')
   return { when, first, success, refusal }
+}
+
+export function parseOperation(tokens: Reading['tokens']) {
+  const { peek, want, name, call } = reader(tokens)
+  want('operations')
+  const operation = name()
+  want('{')
+  const fields: string[] = []
+  if (peek() !== '}') {
+    fields.push(name())
+    while (peek() === ',') { want(','); fields.push(name()) }
+  }
+  want('}')
+  want('(')
+  function direct(): Path {
+    want('->')
+    return { maps: [], call: call() }
+  }
+  const first = direct()
+  const success: Path[] = []
+  while (peek() === '->') success.push(direct())
+  want(')')
+  if (peek() !== undefined) throw Error(`Unexpected ${peek()} after operation`)
+  return { operation, fields, first, success }
 }
 
 export function parse(source: string) {

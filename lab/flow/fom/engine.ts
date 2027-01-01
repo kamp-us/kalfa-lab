@@ -46,7 +46,7 @@ export function bindings(text: string, name: string, required: readonly string[]
 
 // Bind declarations only. Even the last handler must check before a host can
 // open the first Program. Supplied dependencies are not local starts.
-export function link(script: Script, programs: Catalog, supplied: Catalog = {}) {
+export function linkStarts(script: Pick<Script, 'requirements' | 'imports' | 'starts'>, programs: Catalog, supplied: Catalog = {}) {
   const catalog: Record<string, Catalog[string]> = Object.create(null)
   for (const name of script.requirements) {
     if (!Object.hasOwn(supplied, name)) throw Error(`Missing requirement @${name}`)
@@ -75,6 +75,38 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}) 
     catalog[alias] = program
     return {name, alias, program, args}
   })
+  return { catalog, starts }
+}
+
+export function openStarts<C extends Connection, E, R>(starts: readonly Start[], connect: (start: Start) => Effect.Effect<C, E, R>) {
+  return Effect.gen(function* () {
+    const hosts = new Map<string,C>()
+    for (const start of starts) {
+      const connection = yield* connect(start)
+      if (connection.alias !== start.alias) throw Error(`Opened @${connection.alias} instead of @${start.alias}`)
+      hosts.set(connection.alias, connection)
+    }
+    function host(alias: string) {
+      const target = hosts.get(alias)
+      if (!target) throw Error(`No connected recipient @${alias}`)
+      return target
+    }
+    function invoke(method: 'send' | 'lookup', request: Request) {
+      const target = host(request.target[0])
+      if (target.notebook !== request.notebook) throw Error('Recipient changed')
+      return target.invoke(method, request)
+    }
+    const calls = {
+      identify: (alias: string) => host(alias).notebook,
+      send: (request: Request) => invoke('send', request),
+      lookup: (request: Request) => invoke('lookup', request),
+    }
+    return { hosts, calls }
+  })
+}
+
+export function link(script: Script, programs: Catalog, supplied: Catalog = {}) {
+  const { catalog, starts } = linkStarts(script, programs, supplied)
   // In this host an external binding supplies reads, not a local operation
   // client. Don't wait for a matching event to discover a missing connection.
   const definitions = checkHandlers(script, catalog)
@@ -91,22 +123,7 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}) 
 
   function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>) {
     return Effect.gen(function* () {
-      const hosts = new Map<string,C>()
-      for (const start of starts) {
-        const connection = yield* connect(start)
-        if (connection.alias !== start.alias) throw Error(`Opened @${connection.alias} instead of @${start.alias}`)
-        hosts.set(connection.alias, connection)
-      }
-      function host(alias: string) {
-        const target = hosts.get(alias)
-        if (!target) throw Error(`No connected recipient @${alias}`)
-        return target
-      }
-      function invoke(method: 'send' | 'lookup', request: Request) {
-        const target = host(request.target[0])
-        if (target.notebook !== request.notebook) throw Error('Recipient changed')
-        return target.invoke(method, request)
-      }
+      const { hosts, calls } = yield* openStarts(starts, connect)
       // One event may have independent listeners. A waiting listener must not
       // block the others. Only the store owns progress between openings.
       async function handle(event: Occurrence, io: Progress): Promise<'pending' | 'done'> {
@@ -114,10 +131,7 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}) 
         for (const [index, definition] of definitions.entries()) {
           if (definition.when[0] !== event.source[0] || definition.when[1] !== event.source[1]) continue
           const id = io.key?.(event, definition) ?? JSON.stringify([event.id,index])
-          const result = await run(definition, {...event,id}, {
-            ...io, identify: alias => host(alias).notebook,
-            send: request => invoke('send', request), lookup: request => invoke('lookup', request),
-          })
+          const result = await run(definition, {...event,id}, { ...io, ...calls })
           if (result !== 'done') status = 'pending'
         }
         return status
