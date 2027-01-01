@@ -18,7 +18,7 @@ async function control(from, to, failure) {
     }
   })
 }
-await control('of definitions)', 'of definitions.toReversed())')
+await control('const job = yield* engine.launch', 'engine.definitions.reverse(); const job = yield* engine.launch')
 await control("target.recover({_tag:'OutcomeUnknown', notebook, id})", 'target.client(id)', 'auditSends')
 await control('scans.update(all => [...all, scan])', 'scans.update(all => all)', 'audit')
 await control('return Effect.runPromise(client.outputs[name])',

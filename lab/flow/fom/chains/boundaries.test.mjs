@@ -12,7 +12,7 @@ test('only Overnight requires its verification step', () => {
   const text = readFileSync(new URL('../overnight.fab', import.meta.url), 'utf8')
   const { plan } = checkScript(text, {})
   const without = source => source.replace('-> @verifier:verify', '')
-  assert.doesNotThrow(() => compile(without(plan.handler), plan.catalog))
+  assert.doesNotThrow(() => checkHandlers(readScript({path:'overnight.fab', text:without(text)}), plan.catalog))
   assert.throws(() => checkScript(without(text), {}), /Overnight needs commented, propose, verify and flag/)
 })
 
