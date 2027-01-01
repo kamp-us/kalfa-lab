@@ -24,7 +24,7 @@ function mount(path, dir, legacyCI) {
     case 'examples/overnight': return local(['feedback','repair','checks'])
     case 'examples/remind': return {
       ...local(['watch','brief','audit']),
-      sampleStart:name => `${name} with { book: @mine } as today`,
+      sampleStart:'example with { book: @mine } as today',
     }
     default: return legacyCI ? ciRoom : local(Object.keys(demos.declarations))
   }
@@ -37,8 +37,10 @@ const [path, caller] = args
 const dir = mkdtempSync(join(tmpdir(),'fabsh-'))
 try {
   const host = mount(path,dir,legacyCI)
-  const name = parse(path).name
-  const start = caller ?? host.sampleStart?.(name) ?? `${name} as today`
+  // A filename isn't necessarily a language identifier (from.fab, ci.v1.fab).
+  // Only an explicit caller needs to name the file it is starting.
+  const name = caller === undefined ? 'example' : parse(path).name
+  const start = caller ?? host.sampleStart ?? 'example as today'
   const checked = prepare({path, text:readFileSync(path,'utf8')},name,start,host.declarations)
   await host.play(checked)
 } catch (error) {

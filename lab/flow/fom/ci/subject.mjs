@@ -9,7 +9,7 @@ import { GitHub, Checks, pullRequest } from './pull-request.mjs'
 
 export const declarations = {github:GitHub, checks:Checks}
 
-export function run(steps, text=readFileSync(new URL('./ci.fab',import.meta.url),'utf8')) {
+export async function run(steps, text=readFileSync(new URL('./ci.fab',import.meta.url),'utf8')) {
   return execute(steps,link(readScript({path:'ci.fab',text}),declarations))
 }
 

@@ -18,7 +18,7 @@ audit as history
 on @drops#scanned ( -> @history:record )
 ```
 
-Expect two calls to `@history:record` under `./renders`. Replace `record` with `missing`. No Program should open. The name of the file only identifies the caller's start, not which Programs open.
+Expect two calls to `@history:record` under `./renders`. Replace `record` with `missing`. No Program should open. An explicit caller names the file it starts. Without one, the runner does not parse the filename as a command.
 
 To try [all six Programs together](mixed.fab), run:
 
