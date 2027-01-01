@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Program } from '@kalfa/program'
-import { Effect, Schema as S } from 'effect'
+import { Effect, Schema as S, SchemaGetter } from 'effect'
 import { linkOperation } from './operation.ts'
 import { link } from './engine.ts'
 import { readScript } from './script.ts'
@@ -129,6 +129,36 @@ operations run --${field} (
     assert.deepEqual(await reply,{kind:'success', value})
     assert.deepEqual(seen,[{[field]:'a'},{[field]:'a!'},value])
   }
+})
+
+test('mapped optional arguments stay absent, including with asynchronous codecs', async () => {
+  const revision = S.String.pipe(S.decodeTo(S.String, {
+    decode: SchemaGetter.transformEffect(value => Effect.promise(async () => value)),
+    encode: SchemaGetter.passthrough(),
+  }))
+  const data = S.Struct({commit:S.optionalKey(revision)})
+  const tool = Program.make('Tool',{args:{},events:{},outputs:{},operations:{echo:op(data,data)}})
+  const job = build(`from . use tool
+  tool as tree
+  operations run --commit (
+    -> @tree:echo
+    -> { commit: $commit }
+    -> @tree:echo
+  )`, {tool})
+  const seen = []
+  const client = await Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+    alias, notebook:alias, async invoke(_, {input}) {
+      seen.push(structuredClone(input))
+      return {kind:'success', value:input}
+    },
+  })))
+  const send = input => client.invoke('send',{...request, target:['outer','run'],input})
+  for (const value of [{},{commit:'a'},{}]) {
+    assert.deepEqual(await send(value),{kind:'success',value})
+  }
+  assert.deepEqual(seen,[{},{},{commit:'a'},{commit:'a'},{},{}])
+  await assert.rejects(send({commit:undefined}),/Invalid input/)
+  assert.equal(seen.length,6)
 })
 
 test('missing call and wrong direct schema point at the offending @, even after moving it', () => {

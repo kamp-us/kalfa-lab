@@ -12,8 +12,9 @@ import { readHeader } from './script.ts'
 // decoded object. This preserves typed values while detaching nested data.
 function snapshot(schema: Schema.Codec<unknown, unknown>, input: unknown) {
   const codec = Schema.toCodecJson(schema)
-  const encoded = Schema.encodeUnknownSync(codec, { onExcessProperty: 'error' })(input)
-  return Schema.decodeUnknownSync(codec)(structuredClone(encoded))
+  return Effect.runPromise(Schema.encodeUnknownEffect(codec, { onExcessProperty: 'error' })(input).pipe(
+    Effect.flatMap(encoded => Schema.decodeUnknownEffect(codec)(structuredClone(encoded))),
+  ))
 }
 
 // The loader supplies only native declarations for this private room.
@@ -35,15 +36,15 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
         // No journal here: never turn an answer lookup into another send.
         if (method !== 'send') return { kind: 'unknown' }
         let original
-        try { original = snapshot(declaration.input, request.input) }
+        try { original = await snapshot(declaration.input, request.input) }
         catch (cause) { throw Error(`Invalid input for ${parsed.operation}`, {cause}) }
         return runBody(body, request.id, original, {
           ...calls, load: () => undefined, save() {}, mapped() {},
-          send(step) {
+          async send(step) {
             // A connector may reuse its input object for its own reply. It
             // must not be able to change a later $argument read in this call.
             const {input} = operation(catalog, step.target)
-            return calls.send({...step, input:snapshot(input, step.input)})
+            return calls.send({...step, input:await snapshot(input, step.input)})
           },
         })
       }

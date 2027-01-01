@@ -38,11 +38,17 @@ function restore(site: Call, request: Request): Request {
 }
 
 export function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values, outputs: Map<string, unknown>) {
-  return Object.fromEntries(Object.entries(step.fields).map(([key, read]) => {
-    if ('binding' in read) return [key, outputs.get(`${read.binding}.${read.output}`)]
+  const entries: [string, unknown][] = []
+  for (const [key, read] of Object.entries(step.fields)) {
+    if ('binding' in read) {
+      entries.push([key, outputs.get(`${read.binding}.${read.output}`)])
+      continue
+    }
     const record = values[read.source] as Record<string, unknown>
-    return [key, record[read.field]]
-  }))
+    // An omitted optional field must stay absent, not become an explicit undefined.
+    if (Object.hasOwn(record, read.field)) entries.push([key, record[read.field]])
+  }
+  return Object.fromEntries(entries)
 }
 
 async function invoke(io: IO, id: string, state: Invocation, mode: 'fresh' | SavedCall['kind']) {
