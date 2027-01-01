@@ -54,6 +54,29 @@ try {
     assert.deepEqual(reopened, done)
   }
 
+  // Both original suites missed a late pass overwriting an already failed B.
+  // Equal verdicts can hide the same bug if we don't check whose evidence won.
+  for (const verdict of ['failed','passed']) {
+    exits.length = 0
+    const [first, second, done, late, reopened] = await run([
+      a, {...b,verdict}, finish('B'), finish('A'), {op:'reopen'},
+    ])
+    const A = first.pushes[0].sha, B = second.pushes[1].sha
+    const evidence = verdict === 'passed' ? 'check B passed' : 'check B failed: expected 375 cents, got 128'
+    assert.deepEqual(exits,[0,verdict === 'passed' ? 0 : 1])
+    assert.deepEqual(done.current,{commit:B,verdict,evidence})
+    assert.deepEqual(late.current,done.current)
+    assert.deepEqual(late.reports,[done.current,{commit:A,verdict:'passed',evidence:'check A passed'}])
+    assert.deepEqual(reopened,late)
+  }
+
+  // Delete just the report from the file. Running the test still works, but
+  // nothing should paint a PR green behind the author's back.
+  const [, unreported] = await run([a,finish('A')],source.replace('  -> @repo:report',''))
+  assert.equal(unreported.runs.length,1)
+  assert.equal(unreported.current.verdict,'pending')
+  assert.deepEqual(unreported.reports,[])
+
   // The host starts each test before the next push. Separately force HEAD
   // ahead of the requested snapshot before starting the first test.
   exits.length = 0

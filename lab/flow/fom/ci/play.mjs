@@ -1,12 +1,24 @@
 import { readFileSync } from 'node:fs'
-import { run, source } from './subject.mjs'
+import { run } from './subject.mjs'
+import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
 
 const [file, ...extra] = process.argv.slice(2)
 const text = file && readFileSync(file, 'utf8')
-if (extra.length || text !== source) {
-  console.error('--ci expects the unchanged lab/flow/fom/ci/ci.fab example')
+if (extra.length || !text) {
+  console.error('usage: ./fabsh --ci FILE')
   process.exitCode = 2
 } else {
+  try { await play(text) }
+  catch (error) {
+    const report = error.diagnostic?.fields
+    const where = report?.location ? formatLocation({...report.location,path:file}) : file
+    console.error(`${where}: ${report?.message ?? error.message}`)
+    if (report?.hint) console.error(report.hint)
+    process.exitCode = 1
+  }
+}
+
+async function play(text) {
   const steps = [
     { op: 'push', key: 'A', author: 'human', verdict: 'passed' },
     { op: 'push', key: 'B', author: 'agent', verdict: 'failed' },
@@ -26,6 +38,7 @@ if (extra.length || text !== source) {
       const incoming = reports.slice(rows[i - 1].reports.length).map(result)
       action = `finish ${key}; report: ${incoming.join(', ') || 'none'}`
     }
-    console.log(`${action} | current: ${result(current)}`)
+    const status = op === 'reopen' ? result(current) : `${label(current.commit)} ${current.verdict}`
+    console.log(`${action} | current: ${status}`)
   }
 }
