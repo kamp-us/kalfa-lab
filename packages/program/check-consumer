@@ -9,17 +9,19 @@ node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --target esnext 
   --skipLibCheck --types node --declaration --emitDeclarationOnly --outDir types ./*.ts
 case "$#:${1:-}" in
   0:) ;;
+  1:--startup) exec sh "$(dirname "$0")/../../lab/startup/run";;
   1:--replacement) node replacement.ts; exit 0;;
   1:--inbox) exec sh "$(dirname "$0")/../../lab/inbox/run" "$1";;
   1:--history) exec sh "$(dirname "$0")/../../lab/history/run" "$1";;
   1:--names) exec sh "$(dirname "$0")/../../lab/names/run" "$1";;
   1:--overnight|1:--fom|1:--diagnostics|1:--original|1:--explain|1:--listeners|1:--mix) exec sh "$(dirname "$0")/../../lab/flow/run" "$1";;
-  *) echo 'usage: sh packages/program/run [--replacement | --inbox | --history | --names | --overnight | --fom | --diagnostics | --original | --explain | --listeners | --mix]' >&2; exit 2;;
+  *) echo 'usage: sh packages/program/run [--startup | --replacement | --inbox | --history | --names | --overnight | --fom | --diagnostics | --original | --explain | --listeners | --mix]' >&2; exit 2;;
 esac
 node save.ts
 node failures.ts
 node contract.ts
 node --test ./*.test.ts
+sh "$(dirname "$0")/../../lab/startup/run"
 sh "$(dirname "$0")/../../lab/whole/run"
 sh "$(dirname "$0")/../../lab/history/run"
 sh "$(dirname "$0")/../../lab/names/run"

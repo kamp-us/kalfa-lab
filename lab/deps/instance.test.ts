@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { Cause, Deferred, Effect, Exit, Fiber } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
 import { Program } from "@kalfa/program"
 import { memoryJournal } from "@kampus/tea/mem"
 import { open } from "@kalfa/program/lab"
@@ -12,15 +12,7 @@ const listed = (...links: string[]) => ({ _tag: "listed", links })
 const denied = { _tag: "denied" }, missing = { _tag: "missing" }
 const changes = ["same", "different", "renamed", "output", "local", "deny original", "deny successor", "forget original"] as const
 
-// The packed host can't pass args. Supply them explicitly in a test-only setup.
-const adapt = (process: Ref, read: (ref: Ref) => Effect.Effect<Facts>) => {
-  const setup = inspectAt(read)
-  return Deps.implement(({ emit }) => setup({ args: { process }, emit }))
-}
-
 function typeCheck(read: (ref: Ref) => Effect.Effect<Facts>) {
-  // @ts-expect-error a display name is not a selected instance
-  adapt("today", read)
   const setup = inspectAt(read)
   const args: Parameters<typeof setup>[0]["args"] = {
     // @ts-expect-error the author's inferred args also reject a bare name
@@ -29,22 +21,34 @@ function typeCheck(read: (ref: Ref) => Effect.Effect<Facts>) {
   return args
 }
 
-test("a typed argument isn't a working Lab launch", () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-  let calls = 0
-  const setup = inspectAt(() => { calls++; return Effect.succeed({ kind: "missing" }) })
-  const result = yield* Effect.exit(open(DepsAt, setup, store()))
-  assert(Exit.isFailure(result))
-  const error = Cause.squash(result.cause)
-  assert(error instanceof Error)
-  assert.equal(error.message, "Only argument-free programs in this lab")
-  assert.equal(calls, 0)
+test("DepsAt requires a launch reference before setup can run", () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const calls: Ref[] = []
+  const setup = inspectAt(ref => { calls.push(ref); return Effect.succeed({ kind: "missing" }) })
+  for (const launch of [
+    // @ts-expect-error DepsAt requires startup arguments
+    open(DepsAt, setup, store()),
+    // @ts-expect-error a display name is not a selected instance
+    open(DepsAt, setup, store(), { process: "today" }),
+  ]) {
+    const result = yield* Effect.exit(launch)
+    assert(Exit.isFailure(result))
+    const error = Cause.squash(result.cause)
+    assert(Schema.isSchemaError(error))
+    assert.match(error.message, /process/)
+    assert.deepEqual(calls, [])
+  }
+  const process = Ref.make(crypto.randomUUID())
+  const deps = yield* open(DepsAt, setup, store(), { process })
+  assert.deepEqual(calls, [process])
+  assert.deepEqual(yield* deps.client().outputs.current, missing)
 }))))
 
 type Route = "argument" | "read"
 type Target = { ref: Ref, read: Effect.Effect<Facts> }
-const supply = (route: Route, selected: Target, lookup: (ref: Ref) => Effect.Effect<Facts>, pause = Effect.void) => {
-  if (route === "read") return inspect(Effect.andThen(pause, selected.read))
-  return adapt(selected.ref, ref => Effect.andThen(pause, Effect.suspend(() => lookup(ref))))
+const openDeps = (route: Route, selected: Target, lookup: (ref: Ref) => Effect.Effect<Facts>, pause = Effect.void) => {
+  if (route === "read") return open(Deps, inspect(Effect.andThen(pause, selected.read)), store())
+  const read = (ref: Ref) => Effect.andThen(pause, Effect.suspend(() => lookup(ref)))
+  return open(DepsAt, inspectAt(read), store(), { process: selected.ref })
 }
 
 for (const route of ["argument", "read"] as const) {
@@ -55,8 +59,7 @@ for (const route of ["argument", "read"] as const) {
       { role: "book", from: { actor: "mine", output: "active" } },
     ] })
     const target = { ref: Ref.make(crypto.randomUUID()), read }
-    const setup = supply(route, target, ref => { assert.equal(ref, target.ref); return read })
-    const deps = yield* open(Deps, setup, store())
+    const deps = yield* openDeps(route, target, ref => { assert.equal(ref, target.ref); return read })
     assert.deepEqual(yield* deps.client().outputs.current, listed("source ← @mine.visible", "book ← @mine.active"))
   }))))
 
@@ -68,12 +71,11 @@ for (const route of ["argument", "read"] as const) {
       trace.push("facts Quiet")
       return { kind: "found", inputs: [] }
     }) }
-    const setup = supply(route, target, ref => {
+    const deps = yield* openDeps(route, target, ref => {
       assert.equal(ref, target.ref)
       trace.push("lookup Quiet")
       return target.read
     })
-    const deps = yield* open(Deps, setup, store())
     assert.deepEqual(target.host.client(), { operations: {}, outputs: {} })
     assert.deepEqual(trace, [])
     assert.deepEqual(yield* deps.client().outputs.current, listed())
@@ -121,11 +123,11 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
       lookups.push(ref)
       return launches.get(ref) ?? Effect.succeed<Facts>({ kind: "missing" })
     }
-    const select = (pause: Effect.Effect<void>) => supply(keep, resolve(), lookup, pause)
+    const select = (pause: Effect.Effect<void>) => openDeps(keep, resolve(), lookup, pause)
     const check = (...expected: string[]) => assert.deepEqual(trace.splice(0), expected)
     const waiting = yield* Deferred.make<void>(), release = yield* Deferred.make<void>()
     const pause = Effect.andThen(Deferred.succeed(waiting, undefined), Deferred.await(release))
-    const held = (yield* open(Deps, select(pause), store())).client().outputs.current
+    const held = (yield* select(pause)).client().outputs.current
     const pending = yield* Effect.forkChild(held, { startImmediately: true })
     yield* Deferred.await(waiting)
     check("resolve today")
@@ -142,7 +144,7 @@ for (const keep of ["argument", "read"] as const) for (const first of ["A", "B"]
     assert.deepEqual(yield* Fiber.join(pending), expected)
     check(...visits(first, change === "deny original"))
 
-    const fresh = (yield* open(Deps, select(Effect.void), store())).client().outputs.current
+    const fresh = (yield* select(Effect.void)).client().outputs.current
     check("resolve today")
     const nextLinks = change === "different" ? listed("book ← @other.active")
       : change === "renamed" ? listed("source ← @mine.active")

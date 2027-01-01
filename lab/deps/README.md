@@ -25,7 +25,9 @@ deps --process @today
 deps with { process: @today }
 ```
 
-Like a file handed to `grep`, the job might be the subject, not a provider. Can the author inspect a job that supplies no operations or outputs? Prediction: the declared argument will type-check but the packed Lab host will reject a nonempty `args` map. Try a test-only caller that supplies the typed argument to setup. Compare it with supplying just the chosen read. Neither path should need cooperation from the target. Change access or lose facts after a successful read too. If both paths work, that doesn't decide which belongs in the language.
+Like a file handed to `grep`, the job might be the subject, not a provider. Can the author inspect a job that supplies no operations or outputs? Neither path should need cooperation from the target. Change access or lose facts after a successful read too. If both paths work, that doesn't decide which belongs in the language.
+
+**Original result:** As predicted, the argument declaration type-checked but the packed Lab host rejected it with `Only argument-free programs in this lab`. The first comparison supplied the typed argument directly to setup inside an argument-free Program. That tested the author's code, not a launch with arguments.
 
 ## What the author writes
 
@@ -38,7 +40,14 @@ DepsAt.implement(({ args }) => handlers(read(args.process)))
 
 The first read already knows its target. The second takes an argument and needs a separate function able to read a selected target. The author gets neither a Brief client nor an answer prepared for `deps`. Deps turns the launch inputs into its own list, leaving out local inputs. `Quiet`, a Program with no operations or outputs, needed no changes. The fixture held a record for it; there was no `Quiet.inspect` call.
 
-**Only the first definition opens directly.** A plain name fails both the adapter's type check and the author's inferred `args.process` type (`TS2345` and `TS2322` without the expected-error comments). A test UUID with a TypeScript brand, a label distinguishing its type from ordinary strings, works in setup. But [the packed host](../../packages/program/src/lab.ts) refuses the actual argument declaration with `Only argument-free programs in this lab`. The [test adapter](instance.test.ts) explicitly supplies the argument to that setup inside the argument-free definition. Nothing changed in the package's public API or runtime. Neither spelling above runs in a Lab shell.
+**Both definitions now open directly.** The [instance tests](instance.test.ts) use the [Lab host](../../packages/program/src/lab.ts) for every selection, including the held and fresh reads:
+
+```ts
+open(Deps, inspect(selected.read), store())
+open(DepsAt, inspectAt(lookup), store(), { process: selected.ref })
+```
+
+The fixture resolves `today` once per selection. It passes a branded launch UUID, not the display name. TypeScript rejects both omitting the fourth argument to `open(DepsAt, …)` and passing `{ process: "today" }`. The author's inferred `args.process` also rejects a bare name. Running the two invalid calls despite those errors produces schema errors at `process` before setup requests a read. With a valid reference, setup receives that selection and the output reports `missing` when the reader has no facts. Neither spelling above runs in a Lab shell.
 
 ## What happened while the read waited
 

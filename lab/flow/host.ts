@@ -4,7 +4,7 @@ import { join, posix } from 'node:path'
 import { read } from '@kalfa/fabsh'
 import { fileJournal } from '@kampus/tea/node'
 import type { FencedJournal } from '@kampus/tea/persistence'
-import { open, type Host } from '@kalfa/program/lab'
+import { open, type Host, type Startup } from '@kalfa/program/lab'
 import type { Program } from '@kalfa/program'
 import { Effect, Predicate, Result, Schema } from 'effect'
 import { compile } from './compile.ts'
@@ -73,11 +73,11 @@ export class Native<D extends Program.Declaration & { name: string }> {
     return value instanceof Native && #setup in value
   }
 
-  connect(alias: string, journal: FencedJournal) {
+  connect(alias: string, journal: FencedJournal, ...start: Startup<D>) {
     const program = this.program
     const setup = this.#setup
     return Effect.gen(function* () {
-      const host = yield* open(program, setup, journal)
+      const host = yield* open(program, setup, journal, ...start)
       const log = stream(journal, alias, program.name)
       const { notebook } = yield* log
       return { alias, ...bind(notebook, program, host), log, outputs: host.client().outputs }

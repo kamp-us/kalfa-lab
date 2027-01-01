@@ -109,7 +109,7 @@ index 98c7b83..9cbb7d6 100644
 --- a/src/lab.ts
 +++ b/src/lab.ts
 @@ -50,3 +50,3 @@ export function open<D extends Declaration & { readonly name: string }, T extend
-       args: {} as D["args"],
+       args: decoded as Args<D>,
 -      emit: (name, data) => Effect.map(Announce, send => send(name, data)),
 +      emit: (name, data) => Effect.flatMap(Announce, send => send(name, data)),
      }))

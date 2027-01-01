@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run inside the same source-free consumer as the other Program checks.
+set -eu
+mkdir -p lab/startup
+cp "$(dirname "$0")/"*.mjs lab/startup/
+node lab/startup/compare.mjs
+node lab/startup/restart.mjs
