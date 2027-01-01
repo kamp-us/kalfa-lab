@@ -19,7 +19,7 @@ function mount(path, dir, legacyCI) {
     play:checked => run(checked,demos),
   })
   switch (folder) {
-    case 'examples/ci': return ciRoom(legacyCI ? undefined : dirname(path))
+    case 'examples/ci': return ciRoom(legacyCI ? undefined : root)
     case 'lab/flow/fom/ci': return ciRoom()
     case 'examples/overnight': return local(['feedback','repair','checks'])
     case 'examples/remind': return {

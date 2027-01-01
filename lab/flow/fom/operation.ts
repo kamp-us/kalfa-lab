@@ -1,5 +1,6 @@
 import { Program } from '@kalfa/program'
 import { Effect, Schema } from 'effect'
+import { operation } from '../flow.ts'
 import { compileOperation } from './compile.ts'
 import { linkStarts, openStarts, type Connection, type Start } from './engine.ts'
 import { runBody, type Catalog } from './fom.ts'
@@ -7,8 +8,15 @@ import type { SourceFile } from './name-error.ts'
 import { parseOperation } from './parse.ts'
 import { readHeader } from './script.ts'
 
-// The loader supplies only native declarations for this private room.
+// As in Program's native message boundary, copy the wire value, not the
+// decoded object. This preserves typed values while detaching nested data.
+function snapshot(schema: Schema.Codec<unknown, unknown>, input: unknown) {
+  const codec = Schema.toCodecJson(schema)
+  const encoded = Schema.encodeUnknownSync(codec, { onExcessProperty: 'error' })(input)
+  return Schema.decodeUnknownSync(codec)(structuredClone(encoded))
+}
 
+// The loader supplies only native declarations for this private room.
 export function linkOperation(file: SourceFile, programs: Catalog) {
   const header = readHeader(file)
   if (header.requirements.length) throw Error('Script operations do not accept supplied instances')
@@ -26,9 +34,17 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
         if (request.target[1] !== parsed.operation) throw Error(`Missing operation ${request.target[1]}`)
         // No journal here: never turn an answer lookup into another send.
         if (method !== 'send') return { kind: 'unknown' }
-        if (!Schema.is(declaration.input)(request.input)) throw Error(`Invalid input for ${parsed.operation}`)
-        return runBody(body, request.id, request.input, {
+        let original
+        try { original = snapshot(declaration.input, request.input) }
+        catch (cause) { throw Error(`Invalid input for ${parsed.operation}`, {cause}) }
+        return runBody(body, request.id, original, {
           ...calls, load: () => undefined, save() {}, mapped() {},
+          send(step) {
+            // A connector may reuse its input object for its own reply. It
+            // must not be able to change a later $argument read in this call.
+            const {input} = operation(catalog, step.target)
+            return calls.send({...step, input:snapshot(input, step.input)})
+          },
         })
       }
       return { invoke }

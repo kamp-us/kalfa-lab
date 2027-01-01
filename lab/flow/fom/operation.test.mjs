@@ -19,7 +19,7 @@ const source = `from . use press
 press as desk
 press as east
 press as west
-operations publish { title, copies } (
+operations publish --title --copies (
   -> @desk:prepare
   -> @east:print
 )`
@@ -32,7 +32,7 @@ test('the named operation runs the selected instance and method, returning its o
     ['publish','east','print'], ['publish','west','print'], ['publish','east','proof'], ['review','east','proof'],
   ]) {
     const job = build(source.replace('publish', name).replace('east:print', `${alias}:${method}`)
-      .replace('title, copies', 'copies, title'))
+      .replace('--title --copies', '--copies --title'))
     assert.deepEqual(Object.keys(job.program.operations), [name])
     const declaration = job.program.operations[name]
     assert.equal(declaration.input, item)
@@ -61,8 +61,9 @@ test('the named operation runs the selected instance and method, returning its o
 })
 
 test('reject unsupported bodies, mismatched names, invalid starts and calls during linking', () => {
-  for (const fields of ['', 'title', 'title, title', 'name, copies', 'title, copies, cost']) {
-    assert.throws(() => build(source.replace('title, copies', fields)), /input fields/)
+  for (const fields of ['', '--title', '--title --title', '--name --copies', '--title --copies --cost',
+    '{ title, copies }', 'title copies', '--title 4 --copies', '--title, --copies', '--title --copies --title']) {
+    assert.throws(() => build(source.replace('--title --copies', fields)), /input flags/)
   }
   for (const text of [
     source.replace('press as desk', 'press as west'), source.replace('press as west', 'other as west'),
@@ -71,10 +72,63 @@ test('reject unsupported bodies, mismatched names, invalid starts and calls duri
     source.replace('desk:prepare', 'desk:print').replace('east:print', 'east:prepare'),
     source.replace(/\([\s\S]+/, '()'), source.replace('-> @desk', '-> { title: .title } -> @desk'),
     source.replace('-> @east', '$ticket -> @east'), source.replace('operations', 'use @book\noperations'),
-    source + '\non @desk#submitted ( -> @desk:prepare )', source + '\noperations x {} ( -> @desk:prepare )',
+    source + '\non @desk#submitted ( -> @desk:prepare )', source + '\noperations x --title --copies ( -> @desk:prepare )',
     source + ' extra', source.replace('operations', 'events submitted @desk#submitted\noperations'),
   ]) assert.throws(() => build(text), text)
   assert.throws(() => build(source, {}), /Missing native Program press/)
+})
+
+test('an argument survives calls and maps even when no reply contains its field', async () => {
+  const mapped = source.replace('  -> @east:print', `  -> @east:print
+  -> { reference: $title }
+  -> @west:proof`)
+  const calls = []
+  const client = await Effect.runPromise(build(mapped).launch(({alias}) => Effect.succeed({
+    alias, notebook:alias, async invoke(_, {input}) {
+      calls.push(input)
+      const value = alias === 'desk' ? {reference:'job-19'} : alias === 'east' ? 'printed' : input.reference
+      return {kind:'success', value}
+    },
+  })))
+  assert.deepEqual(await client.invoke('send',request), {kind:'success', value:'Sky'})
+  assert.deepEqual(calls,[input,{reference:'job-19'},{reference:'Sky'}])
+  assert.throws(() => build(mapped.replace('$title','.title')), /Unknown field .title/)
+  assert.throws(() => build(mapped.replace('$title','$copies')), /Wrong schema for field reference/)
+  assert.throws(() => build(mapped.replace('$title','$reference')), /Unknown name \$reference/)
+  assert.throws(() => build(mapped.replace('--copies (','--copies -> { book: .title } (')), /input flags/)
+})
+
+test('one original flag, two changing replies and a connector that reuses its input', async () => {
+  for (const field of ['commit','my-commit']) {
+    const rev = S.Struct({[field]:S.String})
+    const pair = S.Struct({requested:S.String, actual:S.String})
+    const tool = Program.make('Tool', {args:{}, events:{}, outputs:{}, operations:{
+      resolve:op(rev,rev), record:op(pair,pair),
+    }})
+    const job = build(`from . use tool
+tool as tree
+operations run --${field} (
+  -> @tree:resolve
+  -> @tree:resolve
+  -> { requested: $${field}, actual: .${field} }
+  -> @tree:record
+)`, {tool})
+    const seen = []
+    const client = await Effect.runPromise(job.launch(({alias}) => Effect.succeed({
+      alias, notebook:alias, async invoke(_, {input,target}) {
+        seen.push(structuredClone(input))
+        if (target[1] === 'resolve') input[field] += '!'
+        return {kind:'success', value:input}
+      },
+    })))
+    const packet = {[field]:'a'}
+    const reply = client.invoke('send',{...request, target:['outer','run'],input:packet})
+    assert.equal(packet[field],'a')
+    packet[field] = 'later'
+    const value = {requested:'a',actual:'a!!'}
+    assert.deepEqual(await reply,{kind:'success', value})
+    assert.deepEqual(seen,[{[field]:'a'},{[field]:'a!'},value])
+  }
 })
 
 test('missing call and wrong direct schema point at the offending @, even after moving it', () => {

@@ -112,12 +112,13 @@ export function compileOperation(parsed: ReturnType<typeof parseOperation>, cata
   const { input } = resolveCall(parsed.first.call, catalog, file)
   const fields = fieldsOf(input)
   if (!fields || errorTag(input)) throw Error('Expected a struct input for the first call')
-  const names = new Set(parsed.fields)
-  if (names.size !== parsed.fields.length || names.size !== Object.keys(fields).length ||
-      parsed.fields.some(name => !Object.hasOwn(fields, name))) {
-    const message = `Expected input fields: ${Object.keys(fields).join(', ')}`
+  const expected = Object.keys(fields).map(name => `--${name}`)
+  const missing = new Set(expected)
+  const invalid = parsed.flags.find(({flag}) => !flag || !missing.delete(flag))
+  if (invalid || missing.size) {
+    const message = `Expected input flags: ${expected.join(' ') || '(none)'}`
     const hint = `Use the fields required by @${parsed.first.call.target.join(':')} exactly once each.`
-    const diagnostic = carry(wrongParameters, {message, hint, location:location(file, parsed.offset)})
+    const diagnostic = carry(wrongParameters, {message, hint, location:location(file, invalid?.offset ?? parsed.offset)})
     throw Object.assign(Error(message), {diagnostic})
   }
   const { body, reply } = compileBody(parsed, input, catalog, file)
@@ -192,8 +193,8 @@ function compileBody({ first, success, refusal }: Routes, schema: Schema.Top, ca
     const steps: Mapping[] = []
     for (const map of maps) {
       bind(scope, map.binding?.alias, current)
-      const fields: Record<string, Reference> = {}
-      const mapped: Record<string, Schema.Constraint> = {}
+      const fields: Record<string, Reference> = Object.create(null)
+      const mapped: Record<string, Schema.Constraint> = Object.create(null)
       for (const read of map.fields) {
         const { name, alias, field } = read
         if (Object.hasOwn(fields, name)) throw new Error(`Duplicate field ${name}`)
@@ -208,7 +209,9 @@ function compileBody({ first, success, refusal }: Routes, schema: Schema.Top, ca
           fields[name] = { binding, output: field }
           continue
         }
-        let from = current
+        // Compile $field to the invocation's input slot, not the latest
+        // reply. The header already matched every field of this schema.
+        let from = read.argument ? input : current
         if (alias) {
           const bound = scope.get(alias)
           if (!bound) throw missingName(route, current, scope, alias, read)
@@ -217,6 +220,11 @@ function compileBody({ first, success, refusal }: Routes, schema: Schema.Top, ca
         }
         const available = shapeFields(from.shape)
         if (!available || !Object.hasOwn(available, field)) {
+          if (read.argument && file) {
+            const names = Object.keys(available ?? {}).map(key => '$' + key)
+            throw new UnknownName({alias:field, location:location(file, read.offset),
+              hint:names.length ? `Operation arguments: ${names.join(', ')}` : 'This operation takes no arguments.'})
+          }
           throw new Error(`Unknown field ${alias ? '$' + alias : ''}.${field}`)
         }
         mapped[name] = available[field]!

@@ -3,11 +3,13 @@ import { join } from 'node:path'
 import { execute } from './subject.mjs'
 import { native, scripted } from './checks.mjs'
 
-export function ciRoom(folder) {
-  const path = folder && join(folder,'programs','checks.fab')
+export function ciRoom(root) {
   let checks = native
-  if (path) {
-    try { checks = scripted({path,text:readFileSync(path,'utf8')}) }
+  if (root) {
+    // The mounted file has one repo-relative diagnostic location, regardless
+    // of how the caller spelled its own path or where the command was run.
+    const path = 'examples/ci/programs/checks.fab'
+    try { checks = scripted({path,text:readFileSync(join(root,path),'utf8')}) }
     catch (error) {
       // Never blame the caller for a syntax error in its dependency.
       if (!error.diagnostic) throw Object.assign(error, {sourcePath:path})
