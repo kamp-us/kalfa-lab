@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { IO as FlowIO, Occurrence, Outcome, Request } from '../flow.ts'
 import type { Call, Chain, Definition, Step } from './compile.ts'
 
@@ -19,6 +20,13 @@ type Values = Record<string, unknown>
 type Invocation = { site: string, request: Request, values: Values }
 type SavedCall = Invocation & { kind: 'waiting' | 'retry' }
 export type Checkpoint = SavedCall | { kind: 'done' }
+
+// Two independent runs can reach the same site for the same event.
+// Only a fresh call gets an identity. All recovery paths use the saved request.
+function issue(site: Call, input: unknown, io: Pick<IO, 'identify'>): Request {
+  const { binding, operation } = site.operation
+  return { id: randomUUID(), target: [binding, operation], notebook: io.identify(binding), input }
+}
 
 function restore(site: Call, request: Request): Request {
   // The saved fields have already been decoded. Restore the error class, not its wire format.
@@ -62,11 +70,7 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
         values[step.output.id] = current
         continue
       }
-      const { binding, operation } = step.operation
-      const request: Request = resume ? restore(step, resume.request) : {
-        target: [binding, operation], notebook: io.identify(binding),
-        id: JSON.stringify([id, step.id]), input: current,
-      }
+      const request = resume ? restore(step, resume.request) : issue(step, current, io)
       const answer = await invoke(io, id, { site: step.id, request, values }, resume?.kind ?? 'fresh')
       resume = undefined
       if (answer.kind === 'unknown' || answer.kind === 'notAccepted') return 'pending'

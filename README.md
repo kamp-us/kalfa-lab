@@ -8,6 +8,8 @@ To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and na
 
 ## What you can replay
 
+[Which flow heard this Save?](lab/flow/fom/listeners/README.md) Run `sh packages/program/run --listeners` to compare a shared connection, an independent listener and a restart with one reply missing.
+
 [Which reply is missing?](lab/flow/fom/explain/README.md) Run `sh packages/program/run --explain` to see the same draft wait on Notes and then its editor. The replay prints source lines and structured evidence from the caller's saved state.
 
 [Check a Save after `@mine` moves](lab/flow/fom/original/README.md). Run `sh packages/program/run --original` to restart a prompt, an agent caller and a draft script without resending the original Save.
