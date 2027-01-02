@@ -4,8 +4,9 @@ import { Effect, Schema as S } from 'effect'
 import { Program } from '@kalfa/program'
 import { memoryJournal } from '@kampus/tea/mem'
 import { Native, nativeCaller } from '../host.ts'
-import { link } from './engine.ts'
-import { readScript } from './script.ts'
+import { handlerProgram, link } from './engine.ts'
+import { linkOperation } from './operation.ts'
+import { readJob, readScript } from './script.ts'
 
 const order = S.Struct({count:S.Int, product:S.String})
 class SoldOut extends S.TaggedError()('SoldOut', {remaining:S.Int}) {}
@@ -73,6 +74,46 @@ test('real native refusal and original answer survive a lookup through the publi
   await check('send')
   await check('lookup')
   assert.deepEqual(work,[{product:'ink',count:3},{product:'ink',count:1}])
+})
+
+test('a grouped parent gets the forwarding child’s false answer or typed refusal, also on lookup',async () => {
+  const stock = readJob({path:'stock.fab',text})
+  assert.equal(stock.kind,'handlers')
+  const child = handlerProgram(stock,{warehouse,audit})
+  const order = readJob({path:'shop.fab',text:`from . use stock
+stock as inventory
+operations buy --count --product (
+  -> @inventory:order
+)`})
+  assert.equal(order.kind,'operation')
+  const shop = linkOperation(order.file,{stock:child.program},order)
+  assert.equal(shop.program.operations.buy.error,SoldOut)
+  const saved = new Map(), work = []
+  const ledger = memoryJournal({fenced:true})
+  const entry = new Native(warehouse,warehouse.implement(() => Effect.succeed({outputs:{},operations:{
+    reserve: Effect.fn(function* (input) {
+      work.push(input.count)
+      if (input.count > 2) return yield* new SoldOut({remaining:2})
+      return false
+    }),
+  }})))
+  for (const method of ['send','lookup']) await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const root = yield* shop.launch(start => Effect.gen(function* () {
+      const job = yield* child.configure(start.args,start.alias).launch(({alias}) => {
+        if (alias !== 'west-2') return Effect.succeed({alias,notebook:alias,invoke:assert.fail})
+        return Effect.map(entry.connect(alias,ledger),host => ({...host,invoke:nativeCaller(host,{observe(){}})}))
+      })
+      return job.public
+    }),{load:id => saved.get(id),save:(id,value) => saved.set(id,structuredClone(value))})
+    const buy = count => Effect.promise(() => root.invoke(method,{target:['store','buy'],notebook:'store',
+      id:`cart-${count}`,input:{count,product:'ink'}}))
+    const failed = yield* buy(4)
+    assert.equal(failed.kind,'failure')
+    assert.ok(failed.error instanceof SoldOut)
+    assert.equal(failed.error.remaining,2)
+    assert.deepEqual(yield* buy(1),{kind:'success',value:false})
+  })))
+  assert.deepEqual(work,[4,1])
 })
 
 test('reject a bad public operation at its own target before any setup',() => {

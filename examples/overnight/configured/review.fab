@@ -1,0 +1,8 @@
+from . use overnight
+
+overnight --repository ink --intent fix --scope src as night
+overnight --repository ink --intent fix --scope docs as day
+
+operations submit --id --url --revision --body (
+  -> @night:receive
+)

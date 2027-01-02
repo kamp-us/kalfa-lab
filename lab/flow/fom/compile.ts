@@ -5,6 +5,9 @@ import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
 import { parse, type parseOperation, type Field, type Path } from './parse.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
 
+const missingRecipient = make('fabsh/missing-recipient', {
+  explain: 'A call can only address a Program visible in this script.',
+})
 const missingOperation = make('fabsh/missing-operation', {
   explain: 'A call must name an operation declared by its recipient.',
 })
@@ -112,6 +115,13 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
 
 export function resolveCall(call: Path['call'], catalog: Catalog, file?: SourceFile) {
   const [recipient, name] = call.target
+  if (file && !Object.hasOwn(catalog,recipient)) {
+    const message = `Missing Program ${recipient}`
+    const names = Object.keys(catalog).map(alias => `@${alias}`)
+    const hint = names.length ? `Available here: ${names.join(', ')}` : 'Start a Program before calling it.'
+    const diagnostic = carry(missingRecipient,{message,hint,location:location(file,call.offset)})
+    throw Object.assign(Error(message),{diagnostic})
+  }
   const ops = catalog[recipient]?.operations
   if (file && ops && !Object.hasOwn(ops, name)) {
     const choices = Object.keys(ops).map(op => `@${recipient}:${op}`)

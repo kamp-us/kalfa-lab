@@ -23,7 +23,7 @@ async function fixture(root, target) {
   return script
 }
 
-async function limit(work, label, ms = 15000) {
+export async function limit(work, label, ms = 15000) {
   let timer
   try {
     return await Promise.race([work, new Promise((resolve, reject) => {
@@ -32,8 +32,8 @@ async function limit(work, label, ms = 15000) {
   } finally { clearTimeout(timer) }
 }
 
-function launch(root, dir, script, trace) {
-  const child = spawn(process.execPath, ['--import', new URL('./observe.mjs', import.meta.url).href,
+export function launch(root, dir, script, trace, observer = new URL('./observe.mjs', import.meta.url)) {
+  const child = spawn(process.execPath, ['--import', observer.href,
     '../prompt/serve.mjs', dir, script], {cwd:import.meta.dirname,
     env:{...process.env, FABSH_LAB_ROOT:root}, stdio:['ignore','pipe','pipe','ipc']})
   const closed = once(child, 'close')

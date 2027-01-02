@@ -43,6 +43,20 @@ test('one inferred value reaches startup and the handler, independently of a sam
     ['send',{label:'Top floor',amount:23}],['send',{label:'Top floor',amount:23}]])
 })
 
+test('running the same launch Effect again gives the connector fresh start values', () => {
+  const observed = []
+  const launch = plan().launch(({alias,args}) => {
+    if (alias === 'sensor') {
+      observed.push(args.threshold)
+      args.threshold = 999
+    }
+    return Effect.succeed({alias,notebook:alias,invoke:assert.fail})
+  })
+  Effect.runSync(launch)
+  Effect.runSync(launch)
+  assert.deepEqual(observed,[23,23])
+})
+
 test('check the whole script and caller before opening; errors follow the offending token', () => {
   const openings = []
   const reject = (text,start,pattern,where) => assert.throws(() => Effect.runSync(plan(text,start).launch(entry => {

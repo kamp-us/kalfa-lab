@@ -60,8 +60,21 @@ export function readHeader(file: SourceFile) {
   return { file, imports, starts, requirements, parameters: parameters ?? [], body: tokens.slice(boundary) }
 }
 
-export function readScript(file: SourceFile) {
-  const { body: tokens, ...header } = readHeader(file)
+// A forwarded operation names an existing @recipient. A grouped operation
+// starts with flags or `(` instead. Don't reinterpret a failed parse.
+export function readJob(file: SourceFile) {
+  const header = readHeader(file)
+  if (header.body[0]?.raw === 'operations') {
+    const cursor = reader(header.body)
+    cursor.want('operations')
+    cursor.name()
+    if (!cursor.peek()?.startsWith('@')) return {kind:'operation' as const, ...header}
+  }
+  return {kind:'handlers' as const, ...readScript(file,header)}
+}
+
+export function readScript(file: SourceFile, parsed = readHeader(file)) {
+  const { body: tokens, ...header } = parsed
   let body = tokens
   let forward: ReturnType<typeof forwarding> | undefined
   let exposure: ReturnType<typeof publicOperation> | undefined
