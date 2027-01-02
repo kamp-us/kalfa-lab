@@ -1,7 +1,7 @@
 import { read } from '@kalfa/fabsh'
 import { carry, make } from '@kalfa/diagnostics/Diagnostic'
 import { location } from './name-error.ts'
-import { Effect, Result, Schema, SchemaIssue } from 'effect'
+import { Effect, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { checkHandlers, readScript } from './script.ts'
 import { run, type Catalog, type Definition, type IO, type Occurrence, type Outcome, type Request } from './fom.ts'
 
@@ -72,17 +72,34 @@ function localStart(script: Pick<Script, 'file' | 'imports'>, node: Script['star
     })
     throw Object.assign(Error(message), {diagnostic})
   }
-  const literals: Record<string, string> = Object.create(null)
-  for (const {name: field, value} of node.args) {
+  const args = literalArguments(Schema.Struct(program.args), node.args, name, reject,
+    key => reject('Missing', key, node.alias!.range.start, `Supply --${key} before as ${alias}.`))
+  return {name, alias, program, args}
+}
+
+const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+// Prompt operations and literal starts share the same flag reader and codec.
+// Input fields are decoded together: never guess types from the flag name.
+export function literalArguments(
+  schema: Schema.Struct<Catalog[string]['args']>, flags: Script['starts'][number]['args'], name: string,
+  reject: (kind: 'Invalid', key: string, offset: number, hint: string) => never, missing: (key: string) => never,
+) {
+  const literals: Record<string, string | number> = Object.create(null)
+  for (const {name: field, value} of flags) {
     const key = field.text
-    if (!Object.hasOwn(program.args, key)) reject('Invalid', key, field.range.start, `No such argument on ${name}.`)
+    if (!Object.hasOwn(schema.fields, key)) reject('Invalid', key, field.range.start, `No such argument on ${name}.`)
     if (Object.hasOwn(literals, key)) reject('Invalid', key, field.range.start, `Supply --${key} only once.`)
     if (value._tag !== 'word' && value._tag !== 'quoted') {
       return reject('Invalid', key, value.range.start, 'Use a literal word or quoted string.')
     }
-    literals[key] = value.text
+    // A quote means text. An unquoted decimal can denote a number when
+    // the field accepts one on the wire. Leave explicit text codecs alone.
+    const number = Number(value.text)
+    const encoded = Schema.toEncoded(schema.fields[key]!)
+    literals[key] = value._tag === 'word' && decimal.test(value.text) && Number.isFinite(number) &&
+      (SchemaAST.isNumber(encoded.ast) || Schema.is(encoded)(number)) ? number : value.text
   }
-  const schema = Schema.Struct(program.args)
   const decoded = Schema.decodeUnknownResult(schema)(literals)
   // Like native open, check both directions of the storage codec. A value
   // can decode from literal text but fail to encode back to valid JSON.
@@ -92,11 +109,11 @@ function localStart(script: Pick<Script, 'file' | 'imports'>, node: Script['star
     Result.flatMap(Schema.decodeUnknownResult(storage, strict)),
     Result.map(() => args),
   ))
-  if (Result.isSuccess(checked)) return {name, alias, program, args:checked.success}
+  if (Result.isSuccess(checked)) return checked.success
   const issue = formatIssue(checked.failure.issue).issues[0]!
   const key = String(issue.path![0])
-  const arg = node.args.find(arg => arg.name.text === key)
-  if (!arg) return reject('Missing', key, node.alias.range.start, `Supply --${key} before as ${alias}.`)
+  const arg = flags.find(arg => arg.name.text === key)
+  if (!arg) return missing(key)
   const hint = Result.isFailure(decoded) ? issue.message : `This value cannot be stored. ${issue.message}`
   return reject('Invalid', key, arg.value.range.start, hint)
 }

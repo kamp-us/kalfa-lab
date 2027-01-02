@@ -68,6 +68,23 @@ The terminal shows a numbered list. After the two Saves above, the same text app
 
 If an older server is running, stop it cleanly with Ctrl-C first, then start the updated `--serve` command and wait for `ready`. Saves made before this feature have no records here.
 
+## Call a declared operation and check an old reply
+
+Try these lines in a fresh room. The two `archive` commands look identical. The first removes the note and returns `{"edit":41}`. The second is a new request and returns `{"_tag":"NotActive","id":7}`. Undo takes the edit number, not the note number.
+
+```fab
+@mine:save --text kick
+@mine:search --text kick
+@mine:archive --id 7
+@mine:archive --id 7
+@mine:search --text kick
+@mine:undoArchive --edit 41
+```
+
+Run `./fabsh --answers DIR --all` outside the prompt. Both searches are there, first with note 7 and then without it, even though the note is active again. The room asks the original instance about each saved request. If the instance or its answer is unavailable it reports uncertainty. It does not repeat the operation. Piping the result gives `{actor,operation,request,input,reply}` rows. Without `--all` the command still shows only Saves. Older Save receipts retain their IDs. Keep the newer server once you start making calls with it: the old server does not know the new `calls.json` file.
+
+The [caller](calls.mjs) uses the Program declaration for named literal flags, input validation, successful replies and declared failures. `--id 7` is an integer; `--id "7"` is text. `--text 007` stays text. The room still mounts only `@mine` and `@can` for direct operations. No new access to children inside a script. The fixture uses synchronous field codecs and plain JSON storage. A plain error record identical to a host failure for the same request is treated conservatively as unconfirmed. The private request list includes searches and grows with each call.
+
 ## Boundaries
 
 - The foreground room accepts one running script. `--serve DIR [FILE]` offers [Remind](../remind/remind.fab) by default. The first successful start saves the script text and caller's binding. A second start cannot replace it. Reopening uses the saved copy. Pick a fresh room for another file or binding. The live room requires a handler for a Watch scan and forwards `reported` events. A Watch declaration by itself is not enough. An invalid start leaves the slot open for a corrected file. It is not a general interactive loader for every file.
@@ -76,6 +93,8 @@ If an older server is running, stop it cleanly with Ctrl-C first, then start the
 - [The same launcher](../engine.ts) checks the file before starting its local Programs. Existing notebooks are not created by the script. The one-shot `./fabsh FILE` still runs in a disposable room with sample inputs. Both use the same dispatcher. The published tea 0.45.0 build and Program recovery patch live only in the temporary consumer.
 
 ## Replay
+
+`sh lab/flow/fom/composition/run --calls` runs a second Program with different fields, checks old Save records, and kills the client after Notes archives 7 but before the answer arrives. It checks that repeated inspection around restart returns edit 41 without another send. Another case fails a write before admission. The original builder check rejected a helpful error column. After correcting that assertion, both 18-step checks caught ten altered recordings each and accepted reordered lookups and object keys. Neither covered a broad error type accepting `OutcomeUnknown` as a refusal. A separate live check now covers both that case and a permissive record that could interrupt inspection.
 
 `sh lab/flow/fom/composition/run --answers` checks Save recovery. Review found two gaps. The original blind check rejected reversed lookup scheduling at step 7 even though the user saw the correct history. Both checks now accept reversed reads within an inspection, but still reject a duplicate read replacing another or reversed display order. The [controls](answers/compare.mjs) alter recordings, not the server.
 

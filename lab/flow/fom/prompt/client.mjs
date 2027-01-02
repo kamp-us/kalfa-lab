@@ -15,14 +15,18 @@ try {
   async function submit(command) {
     socket.write(JSON.stringify(command)+'\n')
     const reply = await replies.next()
-    if (reply.done) throw Error('Lost the room before receiving an answer. For a Save, check ./fabsh --answers DIR before repeating it.')
+    if (reply.done) throw Error('Lost the room before receiving an answer. Check ./fabsh --answers DIR --all before repeating a call.')
     return JSON.parse(reply.value)
   }
   if (mode === '--answers') {
-    const rows = await submit({op:'answers'})
-    if (!Array.isArray(rows)) throw Error(rows.message ?? 'Could not check the room’s Save history')
+    const all = path === '--all'
+    const rows = await submit({op:'answers',all})
+    if (!Array.isArray(rows)) throw Error(rows.message ?? 'Could not check the room’s history')
     if (!process.stdout.isTTY) console.log(JSON.stringify(rows))
-    else if (!rows.length) console.log('No recorded Saves in this room.')
+    else if (!rows.length) console.log(all ? 'No recorded calls in this room.' : 'No recorded Saves in this room.')
+    else if (all) rows.forEach(({actor,operation,input,reply},index) => {
+      console.log(`${index+1}. @${actor}:${operation} ${JSON.stringify(input)} → ${render(reply)}`)
+    })
     else rows.forEach(({book,text,reply},index) => {
       const outcome = reply.kind === 'saved' ? `Saved note ${reply.id}` : render(reply)
       console.log(`${index+1}. @${book}:save --text ${JSON.stringify(text)} → ${outcome}`)
@@ -57,6 +61,8 @@ function render(reply) {
     case 'saved': return `Saved note ${reply.id} in @${reply.book}`
     case 'found': return reply.notes.map(({id,text}) => `${id}: ${JSON.stringify(text)}`).join('\n') || 'No matches'
     case 'refused': return reply.error
+    case 'success': return JSON.stringify(reply.value)
+    case 'failure': return JSON.stringify(reply.error)
     case 'unknown': return `Unconfirmed (${reply.reason}). No retry sent.`
     default: return (reply.column ? `Column ${reply.column}: ` : '') + reply.message
   }
