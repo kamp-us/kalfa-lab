@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hint, parseRoute, read } from '@kalfa/fabsh'
 
-test('the experimental entry accepts a route, not a new reading of old scripts', () => {
+test('the two-call adapter and hint agree with the script tree; earlier edges stay distinct', () => {
   const source = `on @pr#commented (
     -> @repair:propose
     -> @checks:verify
@@ -12,9 +12,14 @@ test('the experimental entry accepts a route, not a new reading of old scripts',
     when: ['pr', 'commented'], call: ['repair', 'propose'], then: ['checks', 'verify'],
     onError: ['NeedsDecision', 'pr', 'flag'],
   })
-  const { faults } = read(source, 'script')
-  assert.equal(faults[0]?.code, 'trailing-text')
-  assert.deepEqual(hint(source, 'script', source.indexOf('#')).refusal, faults[0])
+  const { nodes, faults } = read(source, 'script')
+  assert.deepEqual(faults, [])
+  assert.equal(nodes.length, 1)
+  assert.equal(nodes[0]._tag, 'handler')
+  assert.deepEqual(nodes[0].refusal.failure.call.target, ['pr', 'flag'])
+  assert.equal(hint(source, 'script', source.indexOf('#')).expected, 'event')
+  assert.throws(() => parseRoute(source.replace('-> @repair', '-> { id: .id } -> @repair')))
+  assert.throws(() => parseRoute(source + '\non @pr#commented -> @pr:flag'))
 
   const edge = '@pr: commented -> @repair.propose'
   assert.deepEqual(read(edge, 'script').faults, [])

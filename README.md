@@ -8,6 +8,8 @@ To review how we worked, ask for a [retro](.agents/skills/retro/SKILL.md) and na
 
 ## Try fabsh
 
+[Trace one CI handler from text to execution](packages/fabsh/README.md). The [AST](packages/fabsh/src/AST.ts) defines the nodes you write. The [compiler](lab/flow/fom/compile.ts) checks them and produces a [Definition](lab/flow/fom/Definition.ts). Print the tree with `sh packages/fabsh/run --ast examples/ci/ci.fab`.
+
 From the repository root with Node 26, pnpm 12, Git and `patch`:
 
 ```sh

@@ -9,9 +9,14 @@ import { check } from './report.ts'
 const attempt = name => readFileSync(new URL(`./attempts/${name}.fab`, import.meta.url), 'utf8')
 
 test('old message: inventing a binding and changing the good read both leave the broken read', () => {
-  assert.throws(() => check(attempt('bind')), /Unexpected as after a call.*\$name before the next -> on the success path/)
   const later = attempt('bind').replace(' as $proposal', '').replace('@verifier:verify', '@verifier:verify as $proposal')
-  assert.throws(() => check(later), /Unexpected as after a call/)
+  for (const [text,line,column] of [[attempt('bind'),8,31],[later,9,32]]) {
+    const failure = check(text)
+    assert.equal(failure.kind,'invalid')
+    assert.equal(failure.report.code,'fabsh/invalid-script')
+    assert.match(failure.report.message,/Unexpected as after a call.*\$name before the next -> on the success path/)
+    assert.deepEqual(failure.report.location,{_tag:'repo',path:'overnight.fab',line,column})
+  }
   const mistaken = check(attempt('success'))
   assert.equal(mistaken.kind, 'invalid')
   assert.equal(mistaken.report.code, 'fabsh/unavailable-value')

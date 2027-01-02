@@ -1,4 +1,5 @@
-import type { Fault, SourceHandle, Token } from "../Syntax.ts";
+import type { Fault } from "../Reading.ts";
+import type { SourceHandle, Token } from "../Source.ts";
 import { fault, locate } from "./location.ts";
 
 const isBreak = (char: string | undefined) => char === "\r" || char === "\n";
@@ -12,11 +13,18 @@ export function scan(source: string, handle?: SourceHandle) {
   const faults: Array<Fault> = [];
   let offset = 0;
   let first = true;
+  let depth = 0;
+  let afterArrow = false;
   const url = /[a-z][a-z0-9+.-]*:\/\//iy;
 
   const emit = (kind: Token["kind"], start: number, text?: string) => {
     const raw = source.slice(start, offset);
     tokens.push({ kind, range: range(start, offset), raw, text: text ?? raw });
+    if (kind === 'sign' && raw === '(') depth++;
+    if (kind === 'sign' && raw === ')' && depth) depth--;
+    if (kind !== 'gap' && kind !== 'break' && kind !== 'comment') {
+      afterArrow = kind === 'sign' && raw === '->';
+    }
   };
 
   const quote = (start: number) => {
@@ -86,7 +94,9 @@ export function scan(source: string, handle?: SourceHandle) {
       continue;
     }
     const slashPair = char === "/" && source[offset] === "/";
-    if ((first && char === "#") || slashPair) {
+    // Inside parentheses `->` may end a line. The following #event! is
+    // still its destination, not a room post. Keep ! and ) as tokens.
+    if ((first && char === "#" && !(depth && afterArrow)) || slashPair) {
       while (offset < source.length && !isBreak(source[offset])) offset++;
       if (char === "#") emit("post", start, source.slice(start + 1, offset));
       else if (first) emit("comment", start);

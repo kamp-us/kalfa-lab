@@ -1,7 +1,6 @@
-import { read, type Line, type Reading } from '@kalfa/fabsh'
+import { read, type AST } from '@kalfa/fabsh'
 import { carry, make } from '@kalfa/diagnostics/Diagnostic'
-import { scriptHandlers, reader, type EventName } from './parse.ts'
-import { compileHandler } from './compile.ts'
+import { compileHandler, wrongParameters } from './compile.ts'
 import type { Parameters } from './startup.ts'
 import type { Catalog } from '../flow.ts'
 import { location, type SourceFile } from './name-error.ts'
@@ -15,33 +14,35 @@ export function rejectQuestion(file: SourceFile, offset: number, message: string
   throw Object.assign(Error(message), { diagnostic })
 }
 
-type Token = Reading['tokens'][number]
-type Start = Extract<Line, { _tag: 'start' }>
+type Start = Extract<AST.Node, { _tag: 'start' }>
 
-// Keep the same fabsh imports, requirements and starts for either body grammar.
+const invalidScript = make('fabsh/invalid-script', {
+  explain: 'The script must be complete before any Program can start.',
+})
+function rejectSyntax(file: SourceFile, offset: number, message: string,
+  hint = 'Check this statement before starting the script.', reason: typeof invalidScript | typeof wrongParameters = invalidScript): never {
+  const diagnostic = carry(reason, { message, location: location(file, offset), hint })
+  throw Object.assign(Error(message), { diagnostic })
+}
+
+// Both entry points consume the same reading, including faults in the body.
 export function readHeader(file: SourceFile) {
-  const { tokens, nodes, faults } = read(file.text, 'script', { path: file.path })
-  let lineStart = true
-  // `operations as desk` starts a Program; `operations` alone can begin a
-  // declaration whose name is on the next line. Starts require an alias.
-  const declarations = new Set(nodes.filter(n => n._tag === 'start' && n.alias).map(n => n.range.start))
-  const boundary = tokens.findIndex(token => {
-    if (token.kind === 'break') { lineStart = true; return false }
-    if (token.kind === 'gap' || token.kind === 'comment') return false
-    if (lineStart && !declarations.has(token.range.start) && ['events', 'on', 'operations'].includes(token.raw)) return true
-    lineStart = false
-    return false
-  })
-  if (boundary < 0) throw Error('Expected an on handler or operation')
-  const first = tokens[boundary]!
-  const fault = faults.find(problem => problem.range.start < first.range.start)
-  if (fault) throw Error(fault.explanation)
+  const { nodes, faults } = read(file.text, 'script', { path: file.path })
+  const fault = faults[0]
+  if (fault) {
+    const { code, explanation, range, hint } = fault
+    if (code === 'invalid-question') rejectQuestion(file, range.start, explanation, hint ?? 'Use a separate handler for the question.')
+    if (code === 'input-flags') rejectSyntax(file, range.start, explanation,
+      'Write each input as --name before the operation body.', wrongParameters)
+    rejectSyntax(file, range.start, explanation, hint ?? (fault.expected && `Expected ${fault.expected} here.`))
+  }
+  const boundary = nodes.findIndex(node => !['imports', 'requirement', 'args', 'start'].includes(node._tag))
+  if (boundary < 0) rejectSyntax(file, file.text.length, 'Expected an on handler or operation')
   const imports = new Map<string, number>()
   const starts: Start[] = []
-  let parameters: Extract<Line, { _tag: 'args' }>['items'] | undefined
+  let parameters: Extract<AST.Node, { _tag: 'args' }>['items'] | undefined
   const requirements: string[] = []
-  for (const node of nodes) {
-    if (node.range.start >= first.range.start) break
+  for (const node of nodes.slice(0, boundary)) {
     switch (node._tag) {
       case 'imports':
         if (starts.length) throw Error('Import from . before starting Programs')
@@ -67,86 +68,57 @@ export function readHeader(file: SourceFile) {
     if (names.has(start.alias.text)) throw Error(`Duplicate start ${start.alias.text}`)
     names.add(start.alias.text)
   }
-  return { file, imports, starts, requirements, parameters: parameters ?? [], body: tokens.slice(boundary) }
+  const body = nodes.slice(boundary)
+  const late = body.find(node => node._tag === 'start')
+  if (late) rejectSyntax(file, late.range.start, 'A Program start comes after the script body has begun.',
+    'Put Program starts before operations, events and the first on handler.')
+  const operation = body.find(node => node._tag === 'operation')
+  if (operation && body.length !== 1) {
+    if (operation !== body[0]) rejectSyntax(file, operation.range.start,
+      'An operation must be the only declaration after the starts',
+      'Move the grouped operation into its own script.')
+    const extra = body[1]!
+    const keyword = extra._tag === 'handler' || extra._tag === 'question' ? 'on' : extra._tag
+    rejectSyntax(file, extra.range.start, `Unexpected ${keyword} after operation`,
+      'Keep the grouped operation in a script of its own.')
+  }
+  return { file, imports, starts, requirements, parameters: parameters ?? [], body }
 }
 
-// A forwarded operation names an existing @recipient. A grouped operation
-// starts with flags or `(` instead. Don't reinterpret a failed parse.
 export function readJob(file: SourceFile) {
   const header = readHeader(file)
-  if (header.body[0]?.raw === 'operations') {
-    const cursor = reader(header.body)
-    cursor.want('operations')
-    cursor.name()
-    if (!cursor.peek()?.startsWith('@')) return {kind:'operation' as const, ...header}
-  }
+  if (header.body[0]?._tag === 'operation') return {kind:'operation' as const, ...header}
   return {kind:'handlers' as const, ...readScript(file,header)}
 }
 
 export function readScript(file: SourceFile, parsed = readHeader(file)) {
-  const { body: tokens, ...header } = parsed
-  let body = tokens
-  let forward: ReturnType<typeof forwarding> | undefined
-  let exposure: ReturnType<typeof publicOperation> | undefined
-  let event: EventDeclaration | undefined
-  // Forwarding lines refer to existing declarations. A grouped operation
-  // body is still read by parseOperation, not treated as a forwarding line.
-  for (;;) {
-    const first = body.find(t => t.kind !== 'break' && t.kind !== 'gap' && t.kind !== 'comment')
-    if (first?.raw !== 'events' && first?.raw !== 'operations') break
-    body = body.slice(body.indexOf(first))
-    const end = body.findIndex(token => token.kind === 'break')
-    if (end < 0) throw Error(`Expected a handler after ${first.raw}`)
-    const line = body.slice(0,end)
-    if (first.raw === 'events') {
-      if (forward || event) throw Error('Only one public event per script')
-      if (line.some(token => token.raw === '{')) event = eventDeclaration(line)
-      else forward = forwarding(line)
+  const { body, ...header } = parsed
+  let forward: AST.ForwardEvent | undefined
+  let exposure: AST.ForwardOperation | undefined
+  let event: AST.EventDeclaration | undefined
+  const handlers: AST.Handler[] = []
+  const questions: AST.Question[] = []
+  for (const node of body) {
+    if (node._tag === 'handler') {
+      handlers.push(node)
+    } else if (node._tag === 'question') {
+      questions.push(node)
+    } else if (handlers.length || questions.length) {
+      rejectSyntax(file, node.range.start, `Expected on after the previous handler, got ${node._tag}`,
+        'Put operations and events before the first on handler.')
+    } else if (node._tag === 'forwardOperation') {
+      if (exposure) rejectSyntax(file, node.range.start, 'Only one forwarded operation per script')
+      exposure = node
+    } else if (node._tag === 'forwardEvent' || node._tag === 'eventDeclaration') {
+      if (forward || event) rejectSyntax(file, node.range.start, 'Only one public event per script')
+      if (node._tag === 'forwardEvent') forward = node
+      else event = node
     } else {
-      if (exposure) throw Error('Only one forwarded operation per script')
-      exposure = publicOperation(line)
+      rejectSyntax(file, node.range.start, `Unexpected ${node._tag} in handler script`)
     }
-    body = body.slice(end + 1)
   }
-  const routes = scriptHandlers(body, (offset, when) => rejectQuestion(file, offset,
-    'A question must be the only action in its handler.',
-    `Replace the handler with on @${when.join('#')} -> ? -> @${exposure?.call.target.join(':') ?? 'recipient:operation'}`))
-  return { ...header, forward, event, exposure, ...routes }
-}
-
-export type EventDeclaration = EventName & { fields: string[] }
-function eventDeclaration(line: readonly Token[]): EventDeclaration {
-  const cursor = reader(line)
-  cursor.want('events')
-  const event = cursor.eventName()
-  cursor.want('{')
-  const fields: string[] = []
-  if (cursor.peek() !== '}') for (;;) {
-    const field = cursor.name()
-    if (fields.includes(field)) throw Error(`Duplicate event field ${field}`)
-    fields.push(field)
-    if (cursor.peek() !== ',') break
-    cursor.take()
-  }
-  cursor.want('}')
-  if (cursor.peek() !== undefined) throw Error('Unexpected text after event declaration')
-  return {...event,fields}
-}
-
-function publicOperation(line: readonly Token[]) {
-  const cursor = reader(line)
-  cursor.want('operations')
-  const name = cursor.name()
-  const call = cursor.call()
-  if (cursor.peek() !== undefined) throw Error('Expected operations name @binding:operation')
-  return { name, call }
-}
-
-function forwarding(line: readonly Token[]) {
-  const words = line.filter(t => t.kind !== 'gap' && t.kind !== 'comment')
-  const match = /^@([A-Za-z][A-Za-z0-9_]*)#([A-Za-z][A-Za-z0-9_]*)$/.exec(words[2]?.raw ?? '')
-  if (words.length !== 3 || !match || words[1]?.raw !== match[2]) throw Error('Expected events name @source#name')
-  return {binding:match[1]!, event:match[2]!, offset:words[2]!.range.start}
+  if (!handlers.length && !questions.length) rejectSyntax(file, file.text.length, 'Expected an on handler')
+  return { ...header, forward, event, exposure, handlers, questions }
 }
 
 export function checkHandlers(script: ReturnType<typeof readScript>, catalog: Catalog, parameters?: Parameters) {

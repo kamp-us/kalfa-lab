@@ -4,7 +4,7 @@ import { Program, State } from '@kalfa/program'
 import { open } from '@kalfa/program/lab'
 import { memoryJournal } from '@kampus/tea/mem'
 import * as Diagnostic from '@kalfa/diagnostics/Diagnostic'
-import { reader } from '../parse.ts'
+import { read, readSelection } from '@kalfa/fabsh'
 import { evaluateMapping } from '../fom.ts'
 import { location } from '../name-error.ts'
 
@@ -22,19 +22,21 @@ const unknownField = Diagnostic.make('selectors/unknown-field', {
 
 // Only the declaration wrapper and single-slot lowering are local.
 function compile(text) {
-  const { want, name, fields, peek } = reader(text)
+  const {tokens} = read(text,'script')
+  const words = tokens.filter(t => !['break','gap','comment'].includes(t.kind))
   function declaration() {
-    want('outputs')
-    const id = name()
-    want('@pr.review')
-    return id
+    const [keyword,id,source] = words.splice(0,3)
+    if (keyword?.raw !== 'outputs' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(id?.raw ?? '') || source?.raw !== '@pr.review') {
+      throw Error('Expected outputs name @pr.review')
+    }
+    return id.raw
   }
   const full = declaration()
   const mapped = declaration()
   if (full === mapped) throw Error('Duplicate output')
-  want('->')
+  if (words.shift()?.raw !== '->') throw Error('Expected ->')
   const refs = new Map()
-  for (const { name, alias, outputBinding, field, offset } of fields()) {
+  for (const { name, alias, outputBinding, field, offset } of readSelection(words)) {
     if (alias || outputBinding || refs.has(name)) throw Error('Expected distinct keys and local reads')
     if (!Object.hasOwn(PR.outputs.review.fields, field)) {
       const message = `No field .${field} on @pr.review`
@@ -45,7 +47,6 @@ function compile(text) {
     }
     refs.set(name, { source: 'current', field })
   }
-  if (peek() !== undefined) throw Error('Unexpected trailing tokens')
   const step = { kind: 'map', fields: Object.fromEntries(refs), output: { id: 'result' } }
   return [[full, value => value], [mapped, current => evaluateMapping(step, { current }, new Map())]]
 }

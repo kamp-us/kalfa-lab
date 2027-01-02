@@ -95,7 +95,12 @@ for (const script of [single,paired]) {
   }
 }
 assert.throws(() => plan(paired.replace('audit as log','audit as report'),start,unopened), /Duplicate start report/)
-assert.throws(() => plan(paired + 'garbage',start,unopened), /Expected on/)
+assert.throws(() => plan(paired + 'garbage',start,unopened), error => {
+  assert.equal(error.diagnostic.declared.code,'fabsh/invalid-script')
+  assert.equal(error.diagnostic.fields.location.line,paired.split('\n').length)
+  assert.match(error.diagnostic.fields.hint,/before operations, events/)
+  return true
+})
 const renamed = paired.replaceAll('@book','@journal').replace('watch, brief, audit','audit, brief, watch')
   .replace('brief as report\naudit as log','audit as log\nbrief as report')
 await example(renamed,start.replace('book:', 'journal:'),'can',true)

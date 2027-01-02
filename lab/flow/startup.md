@@ -2,7 +2,7 @@
 
 Delete `checks as verifier` from [Overnight](overnight.fab). Leave the import and `@verifier:verify` intact. The [file test](file.test.mjs) expects `Missing Program verifier`, no journal opens and no job directory. A host that starts a default verifier could otherwise pass a rename test. Add a second start without changing the handler and both notebooks must open.
 
-Run `sh packages/program/run --overnight` for the recorded review, `sh check` for startup and recovery tests. The earlier [route comparison](route.md) still exercises the handler alone. Neither `read` nor `parseRoute` alone takes this whole script. The [host](host.ts) separates setup from the handler at a line starting with `on @`, reads setup, checks the route against those starts and only then creates storage. The old host refused this file at offset zero.
+Run `sh packages/program/run --overnight` for the recorded review, `sh check` for startup and recovery tests. The earlier [route comparison](route.md) still exercises the handler alone. The [host](host.ts) now reads one whole file with `read`, checks its last handler against the preceding starts and only then creates storage. The earlier host split the text at `on @` because the package could not yet read that handler.
 
 ## What is real?
 

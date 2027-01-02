@@ -5,7 +5,6 @@ import { compileOperation } from './compile.ts'
 import { linkStarts, openStarts, type Connection, type Start } from './engine.ts'
 import { checkAnswer, checkFinalAnswer, runBody, type Catalog, type Request } from './fom.ts'
 import type { SourceFile } from './name-error.ts'
-import { parseOperation } from './parse.ts'
 import { readHeader } from './script.ts'
 import { startupSnapshot, type StartupValues } from './startup.ts'
 
@@ -41,7 +40,9 @@ function matches(a: WireRequest, b: WireRequest) {
 
 export function linkOperation(file: SourceFile, programs: Catalog, header = readHeader(file)) {
   if (header.requirements.length) throw Error('Script operations do not accept supplied instances')
-  const parsed = parseOperation(header.body)
+  const [node, extra] = header.body
+  if (extra || node?._tag !== 'operation') throw Error('Expected a single script operation')
+  const parsed = node
   const { resolve, catalog, parameters } = linkStarts(header, programs)
   const { body, declaration } = compileOperation(parsed, catalog, file, parameters)
   const fields = parameters.fields()
