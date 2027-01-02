@@ -11,6 +11,10 @@ export type Path = {
   call: { binding?: Binding, target: Endpoint, offset: number }
 }
 
+export type EventName = { name: string, final: boolean, offset: number }
+export type Emission = { maps: Path['maps'], emit: EventName }
+export type Route = Path | Emission
+
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/
 // Match fabsh's start arguments and actor names, including hyphens.
 const argumentName = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/
@@ -78,12 +82,18 @@ export function reader(source: string | Reading['tokens']) {
     if (!target.raw.startsWith('@') || !argumentName.test(target.raw.slice(1))) throw Error(`Invalid name ${target.raw}`)
     return { target: [target.raw.slice(1), name(op.raw)], offset: target.range.start }
   }
-  return { peek, take, want, name, fields, call, previousLine: () => tokens[index-1]?.line }
+  function eventName(prefix = ''): EventName {
+    const token = take()
+    const final = peek() === '!'
+    if (final && take().range.start !== token.range.end) throw Error('Attach ! to the event name')
+    return {name:name(token.raw,prefix), final, offset:token.range.start}
+  }
+  return { peek, take, want, name, fields, call, eventName, previousLine: () => tokens[index-1]?.line }
 }
 
 function handler(cursor: ReturnType<typeof reader>) {
   const { peek, take, want, name, fields } = cursor
-  function path(allowMaps: boolean): Path {
+  function path(allowMaps: boolean): Route {
     const maps: Path['maps'] = []
     for (;;) {
       const token = peek()?.startsWith('$') ? take() : undefined
@@ -92,6 +102,12 @@ function handler(cursor: ReturnType<typeof reader>) {
       if (allowMaps && peek() === '{') {
         maps.push({ binding, fields: fields('handler') })
         continue
+      }
+      if (peek()?.startsWith('#')) {
+        if (binding) throw Error(`Unused name $${binding.alias}`)
+        const emit = cursor.eventName('#')
+        if (peek() === '->' || peek()?.startsWith('$')) throw Error('An event ends this chain')
+        return { maps, emit }
       }
       return { maps, call: { binding, ...cursor.call() } }
     }
@@ -104,7 +120,7 @@ function handler(cursor: ReturnType<typeof reader>) {
   const grouped = peek() === '('
   if (grouped) want('(')
   const first = path(true)
-  const success: Path[] = []
+  const success: Route[] = []
   while (peek() === '->' || peek()?.startsWith('$')) success.push(path(true))
   if (peek() === 'as') {
     throw new Error('Unexpected as after a call. To name its reply, put $name before the next -> on the success path.')
@@ -116,6 +132,7 @@ function handler(cursor: ReturnType<typeof reader>) {
     const grouped = peek() === '('
     if (grouped) take()
     const failure = path(grouped)
+    if ('emit' in failure) throw Error('Expected a call on the refusal path')
     if (grouped) want(')')
     refusal = { errorHandler, tag, failure }
   }

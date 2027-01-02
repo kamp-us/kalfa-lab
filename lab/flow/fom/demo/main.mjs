@@ -33,11 +33,11 @@ export function mount(root, path, dir, legacyCI = false) {
       const direct = entries ? repairRoom(dir,services,undefined,entries) : demos
       const {feedback,checks} = direct.declarations
       return {
-        children:entries && { overnight() {
-          const path = `${folder}/overnight.fab`
+        children:entries && Object.fromEntries(['overnight','once'].map(name => [name,() => {
+          const path = `${folder}/${name}.fab`
           const absolute = join(root,path)
           return {file:{path,text:readFileSync(absolute,'utf8')},mounted:mount(root,absolute,dir)}
-        }},
+        }])),
         declarations:{feedback,checks,get repair() { return overnight().declarations.repair }},
         room:() => ({...(loaded ?? direct),attach:demos.attach}),
       }

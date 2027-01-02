@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual as same } from 'node:util'
 
-async function record(check, run) {
+async function record(check, run, {count=2,maxCalls=4}) {
   const jobs = []
   await check(async input => {
-    assert.ok(jobs.length < 2)
+    assert.ok(jobs.length < count)
     const job = structuredClone(input)
     const frames = await run(job)
     assert.equal(frames.length, job.steps.length)
-    assert.ok(frames.filter(frame => frame.reply?.kind === 'success').length <= 4)
+    assert.ok(frames.filter(frame => frame.reply?.kind === 'success').length <= maxCalls)
     jobs.push({job, frames})
     return structuredClone(frames)
   })
-  assert.equal(jobs.length, 2)
-  assert.ok(jobs[0].job.alias !== jobs[1].job.alias || jobs[0].job.target !== jobs[1].job.target)
+  assert.equal(jobs.length, count)
+  if (count === 2) assert.ok(jobs[0].job.alias !== jobs[1].job.alias || jobs[0].job.target !== jobs[1].job.target)
   return jobs
 }
 
-// Replay both histories at the original budget. An assertion before the
+// Replay the histories at the original budget. An assertion before the
 // altered recording was delivered isn't evidence against that alteration.
 async function replay(check, jobs, recordings) {
   let seen = 0
@@ -33,8 +33,8 @@ async function replay(check, jobs, recordings) {
   assert.equal(seen, jobs.length)
 }
 
-export async function compare(suite, check, run, variants) {
-  const jobs = await record(check, run)
+export async function compare(suite, check, run, variants, budget = {}) {
+  const jobs = await record(check, run, budget)
   const originals = jobs.map(({frames}) => frames)
   assert.equal(await replay(check, jobs, originals), undefined)
   console.log(suite, 'accepted original; steps:', jobs.map(({job}) => job.steps.length))
@@ -50,7 +50,7 @@ export async function compare(suite, check, run, variants) {
     })
     const failure = await replay(check, jobs, recordings)
     let outcome = valid ? (failure ? 'false alarm' : 'accepted') : (failure ? 'caught' : 'miss')
-    if (changes.length !== jobs.length) outcome = 'inconclusive'
+    if (changes.length < (budget.minChanges ?? jobs.length)) outcome = 'inconclusive'
     if (outcome === 'caught') {
       outcome = 'inconclusive'
       for (let i = 0; i < failure.seen; i++) {

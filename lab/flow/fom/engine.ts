@@ -4,7 +4,7 @@ import { resolveCall } from './compile.ts'
 import { carry, make } from '@kalfa/diagnostics/Diagnostic'
 import { location } from './name-error.ts'
 import { Effect, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
-import { checkHandlers, readScript } from './script.ts'
+import { checkedScript, readScript } from './script.ts'
 import { Parameters, startupSnapshot, type StartupValues } from './startup.ts'
 import { run, type Catalog, type Definition, type IO, type Occurrence, type Outcome, type Request } from './fom.ts'
 
@@ -13,12 +13,15 @@ export type Start = { alias: string, name: string, program: Catalog[string], arg
 export type Connection = {
   alias: string
   notebook: string
+  ended?: () => string | undefined
   invoke(method: 'send' | 'lookup', request: Request): Promise<Outcome>
 }
 export type Progress = Pick<IO, 'load' | 'save' | 'mapped' | 'readOutput'> & {
   // Hosts reopening existing journals can retain their earlier storage keys.
   key?: (event: Occurrence, handler: Definition) => string
 }
+
+type EventHistory = Pick<Progress,'load' | 'save'> & { ended(): string | undefined }
 
 export class InvalidBinding extends Error {
   readonly offset: number
@@ -223,7 +226,7 @@ export function handlerProgram(script: Script, programs: Catalog, supplied: Cata
   const { catalog, parameters, resolve } = linkStarts(script, programs, supplied)
   // In this host an external binding supplies reads, not a local operation
   // client. Don't wait for a matching event to discover a missing connection.
-  const definitions = checkHandlers(script, catalog, parameters)
+  const {definitions,emitted} = checkedScript(script, catalog, parameters)
   const fields = parameters.fields()
   for (const {chain} of definitions) {
     for (const branch of [chain, ...chain.handlers.map(handler => handler.chain)]) {
@@ -241,21 +244,23 @@ export function handlerProgram(script: Script, programs: Catalog, supplied: Cata
   }
   const program = Program.make(script.file.path, {
     args:fields, outputs:{},
-    events:forward ? { [forward.event]:catalog[forward.binding]!.events[forward.event]! } : {},
+    events:emitted ? { [emitted.event.name]:emitted.schema }
+      : forward ? { [forward.event]:catalog[forward.binding]!.events[forward.event]! } : {},
     operations:exposure && published ? { [exposure.name]:published } : {},
   })
 
   function configure(args: StartupValues, publicAlias?: string) {
     const startup = startupSnapshot(fields,args)
     const starts = resolve(startup.values())
-    function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>) {
-      return open(starts,startup,publicAlias,connect)
+    function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>, history?: EventHistory) {
+      if (emitted && !history) throw Error('Event emission needs a persistent script room')
+      return open(starts,startup,publicAlias,connect,history)
     }
-    return { get starts() { return starts() }, catalog, definitions, forward, program, launch,
+    return { get starts() { return starts() }, catalog, definitions, forward, emitted, program, launch,
       get startup() { return startup.encoded() } }
   }
   function open<C extends Connection, E, R>(starts: () => Start[], startup: ReturnType<typeof startupSnapshot>,
-    publicAlias: string | undefined, connect: (start: Start) => Effect.Effect<C, E, R>) {
+    publicAlias: string | undefined, connect: (start: Start) => Effect.Effect<C, E, R>, history?: EventHistory) {
     return Effect.gen(function* () {
       const { hosts, calls } = yield* openStarts(starts(), connect)
       // One event may have independent listeners. A waiting listener must not
@@ -263,24 +268,30 @@ export function handlerProgram(script: Script, programs: Catalog, supplied: Cata
       async function handle(event: Occurrence, io: Progress): Promise<'pending' | 'done'> {
         let status: 'pending' | 'done' = 'done'
         for (const [index, definition] of definitions.entries()) {
+          if (history?.ended()) break
           if (definition.when[0] !== event.source[0] || definition.when[1] !== event.source[1]) continue
           const id = io.key?.(event, definition) ?? JSON.stringify([event.id,index])
-          const result = await run(definition, {...event,id}, { ...io, ...calls, startup:startup.values })
+          const result = await run(definition, {...event,id}, { ...io, ...calls, startup:startup.values,
+            load:key => (history ?? io).load(key), save:(key,row) => (history ?? io).save(key,row) })
           if (result !== 'done') status = 'pending'
         }
-        return status
+        // A later handler may have finished this run while an earlier one
+        // was waiting. The parent can already consume that committed ending.
+        return history?.ended() ? 'done' : status
       }
       // Forward the caller's original request, including on lookup. Only
       // the address changes. The event handler is not part of this reply.
       function expose({name,call}: NonNullable<Script['exposure']>) {
         const [binding,operation] = call.target
         const notebook = calls.identify(binding)
+        const ended = () => history?.ended() ?? hosts.get(binding)?.ended?.()
         const invoke: Connection['invoke'] = async (method,request) => {
           if (publicAlias && request.target[0] !== publicAlias) throw Error(`Unknown instance @${request.target[0]}`)
           if (request.target[1] !== name) throw Error(`Missing operation ${request.target[1]}`)
+          if (method === 'send' && ended()) return {kind:'notAccepted'}
           return calls[method]({...request,target:[binding,operation]})
         }
-        return { program, notebook, invoke, name, alias:publicAlias, operation }
+        return { program, notebook, invoke, ended, name, alias:publicAlias, operation }
       }
       return {hosts, handle, public:exposure && expose(exposure)}
     })
