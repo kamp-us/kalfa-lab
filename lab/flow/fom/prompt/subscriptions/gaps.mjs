@@ -47,6 +47,14 @@ try {
   mounts.delete('inbox')
   await room().catchUp()
   assert.match(warnings.pop(),/unavailable/)
+  // Leaving the old name empty cannot catch an implementation that guesses
+  // by name first and falls back to identity. Give it a working impostor.
+  mounts.set('inbox',{program:Inbox,host:{identity:{notebook:'replacement'},
+    client:id => attempt('wrong send',id),recover:r => attempt('wrong lookup',r.id),
+  }})
+  await room().catchUp()
+  assert.deepEqual(calls.map(call => call.method),['send'],'must not contact the replacement')
+  assert.match(warnings.pop(),/unavailable/)
   mounts.set('renamed',target)
   assert.deepEqual(await room().add('on @mine#saved -> @renamed:notify'),{kind:'present',id,author:'local user'})
   await room().catchUp()
