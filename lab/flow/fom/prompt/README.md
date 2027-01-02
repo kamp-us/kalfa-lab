@@ -87,6 +87,10 @@ Run `./fabsh --answers DIR --all` outside the prompt. Both searches are there, f
 
 The [caller](calls.mjs) uses the Program declaration for named literal flags, input validation, successful replies and declared failures. `--id 7` is an integer; `--id "7"` is text. `--text 007` stays text. The room still mounts only `@mine` and `@can` for direct operations. No new access to children inside a script. The fixture uses synchronous field codecs and plain JSON storage. A plain error record identical to a host failure for the same request is treated conservatively as unconfirmed. The private request list includes searches and grows with each call.
 
+## Answer a waiting question
+
+[Start the decision example](../../../../examples/questions/README.md). `/questions` lists what is waiting. `/reply ID @desk:resolve --change CHANGE --decision keep` answers one question. A script or another terminal can use `./fabsh --questions DIR` and `./fabsh --reply DIR ID 'CALL'`. A reply needs the original question ID and its matching edit. A second answer cannot silently become a new command.
+
 ## Read the present or inspect earlier events
 
 Start a fresh room. At `fabsh>`:

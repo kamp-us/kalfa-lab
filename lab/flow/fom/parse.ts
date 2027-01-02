@@ -28,7 +28,7 @@ export function reader(source: string | Reading['tokens']) {
     return token.kind === 'gap' || token.kind === 'break' || token.kind === 'comment' ? [] : [{...token,line}]
   })
   let index = 0
-  const peek = () => tokens[index]?.raw
+  const peek = (ahead = 0) => tokens[index + ahead]?.raw
   function take() {
     const token = tokens[index++]
     if (!token) throw new Error('Unexpected end of handler')
@@ -88,10 +88,14 @@ export function reader(source: string | Reading['tokens']) {
     if (final && take().range.start !== token.range.end) throw Error('Attach ! to the event name')
     return {name:name(token.raw,prefix), final, offset:token.range.start}
   }
-  return { peek, take, want, name, fields, call, eventName, previousLine: () => tokens[index-1]?.line }
+  return { peek, take, want, name, fields, call, eventName, previousLine: () => tokens[index-1]?.line, nextLine: () => tokens[index]?.line }
 }
 
-function handler(cursor: ReturnType<typeof reader>) {
+export type Question = { when: Endpoint, call: Path['call'], offset: number }
+
+type InvalidQuestion = (offset: number, when: Endpoint) => never
+
+function handler(cursor: ReturnType<typeof reader>, invalid: InvalidQuestion) {
   const { peek, take, want, name, fields } = cursor
   function path(allowMaps: boolean): Route {
     const maps: Path['maps'] = []
@@ -99,6 +103,7 @@ function handler(cursor: ReturnType<typeof reader>) {
       const token = peek()?.startsWith('$') ? take() : undefined
       const binding = token && { alias: name(token.raw, '$'), offset: token.range.start }
       want('->')
+      if (peek() === '?') invalid(take().range.start, when)
       if (allowMaps && peek() === '{') {
         maps.push({ binding, fields: fields('handler') })
         continue
@@ -113,12 +118,33 @@ function handler(cursor: ReturnType<typeof reader>) {
     }
   }
 
+  const previous = cursor.previousLine()
   const {line} = want('on')
   const event = take().raw.split('#')
   if (event.length !== 2) throw new Error('Expected @binding#event')
   const when: Endpoint = [name(event[0]!, '@'), name(event[1]!)]
   const grouped = peek() === '('
   if (grouped) want('(')
+  // A question replaces the entire route. Its call names a destination;
+  // it does not consume the event as input or produce a reply for a chain.
+  if (peek() === '->' && peek(1) === '?') {
+    take()
+    const offset = take().range.start
+    let call: Path['call']
+    try {
+      want('->')
+      call = cursor.call()
+      if (grouped) want(')')
+    } catch {
+      return invalid(offset, when)
+    }
+    if (previous === line || (!grouped && cursor.previousLine() !== line)) invalid(offset, when)
+    if (peek() !== undefined) {
+      const nextHandler = peek() === 'on' && peek(1)?.startsWith('@') && cursor.nextLine() !== cursor.previousLine()
+      if (!nextHandler) invalid(offset, when)
+    }
+    return { when, call, offset }
+  }
   const first = path(true)
   const success: Route[] = []
   while (peek() === '->' || peek()?.startsWith('$')) success.push(path(true))
@@ -171,9 +197,19 @@ export function parseOperation(tokens: Reading['tokens']) {
   return { operation, flags, offset, first, success }
 }
 
+function unsupportedQuestion(): never {
+  throw Error('A question needs a script with a forwarded operation')
+}
+
+function ordinary(cursor: ReturnType<typeof reader>) {
+  const result = handler(cursor, unsupportedQuestion)
+  if (result.offset !== undefined) return unsupportedQuestion()
+  return result
+}
+
 export function parse(source: string) {
   const cursor = reader(source)
-  const result = handler(cursor)
+  const result = ordinary(cursor)
   if (cursor.peek() !== undefined) throw new Error(`Unexpected ${cursor.peek()} after handler`)
   return result
 }
@@ -183,7 +219,20 @@ export function parse(source: string) {
 export function handlers(tokens: Reading['tokens']) {
   const cursor = reader(tokens)
   const result = []
-  while (cursor.peek() !== undefined) result.push(handler(cursor))
+  while (cursor.peek() !== undefined) result.push(ordinary(cursor))
   if (!result.length) throw new Error('Expected an on handler')
   return result
+}
+
+export function scriptHandlers(tokens: Reading['tokens'], invalid: InvalidQuestion = unsupportedQuestion) {
+  const cursor = reader(tokens)
+  const handlers: ReturnType<typeof ordinary>[] = []
+  const questions: Question[] = []
+  if (cursor.peek() === undefined) throw Error('Expected an on handler')
+  while (cursor.peek() !== undefined) {
+    const result = handler(cursor, invalid)
+    if (result.offset !== undefined) questions.push(result)
+    else handlers.push(result)
+  }
+  return { handlers, questions }
 }

@@ -13,6 +13,7 @@ import { deliveryProgress, membership } from './progress.mjs'
 // needs a connection to the private source of the child's emitted event.
 function listenerChild({file,mounted}) {
   const script = readScript(file)
+  if (script.questions.length) throw Error('This room cannot expose questions from nested scripts.')
   if (!script.exposure || script.forward || script.requirements.length) {
     throw Error('This room mounts a child with a public operation and local handlers only.')
   }

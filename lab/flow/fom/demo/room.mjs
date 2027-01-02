@@ -5,6 +5,7 @@ import { programs, NeedsDecision } from '../overnight.ts'
 import { Watch, Brief, Audit } from '../composition/plan.mjs'
 import { liveWatch, liveBrief, liveAudit, prepare, notebook } from '../composition/programs.mjs'
 import { scan } from '../watch/scan.mjs'
+import { Reviewer, liveReviewer, matchesReview } from '../questions/programs.mjs'
 import { Notes } from '../../../../examples/notes/whole/Notes.ts'
 
 export const services = {
@@ -19,12 +20,24 @@ const examples = {
 }
 export const supplied = Object.fromEntries(Object.keys(examples).map(name => [name, Notes]))
 
+export function questionsRoom(dir) {
+  const local = nativeRoom(dir, {
+    watch: new Native(Watch, liveWatch),
+    reviewer: new Native(Reviewer, liveReviewer),
+  })
+  return {...local, matchQuestion:matchesReview}
+}
+
 export function room(dir) {
-  const entries = new Map(Object.entries({
+  return nativeRoom(dir, {
     ...programs(services),
     watch: new Native(Watch, liveWatch),
     brief: new Native(Brief, liveBrief(dir)), audit: new Native(Audit, liveAudit(dir)),
-  }))
+  })
+}
+
+function nativeRoom(dir, catalog) {
+  const entries = new Map(Object.entries(catalog))
   const declarations = Object.fromEntries(Array.from(entries, ([name, entry]) => [name, entry.program]))
   const connect = ({name, alias, args}) => Effect.gen(function* () {
     const host = yield* connectNative(dir, alias, entries.get(name), args)

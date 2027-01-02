@@ -1,0 +1,7 @@
+from . use watch, reviewer
+watch --path "./exports" as files
+reviewer as left
+reviewer as right
+operations resolve @right:answer
+on @files#scanned -> @right:review
+on @right#asks -> ? -> @right:answer

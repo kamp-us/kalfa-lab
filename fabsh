@@ -3,7 +3,7 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 flow=$root/lab/flow/fom
 usage() {
-  echo 'usage: ./fabsh FILE [START] | --serve DIR [FILE] | --room DIR | --answers DIR [--all] | --history DIR @NAME#EVENT | --scan DIR PATH' >&2
+  echo 'usage: ./fabsh FILE [START] | --serve DIR [FILE] | --room DIR | --questions DIR | --reply DIR ID CALL | --answers DIR [--all] | --history DIR @NAME#EVENT | --scan DIR PATH' >&2
   exit 2
 }
 absolute() { case $1 in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
@@ -16,6 +16,12 @@ case ${1-} in
   --room)
     [ "$#" -eq 2 ] || usage
     exec node "$flow/prompt/client.mjs" "$2" ;;
+  --questions)
+    [ "$#" -eq 2 ] && [ -n "$2" ] || usage
+    exec node "$flow/prompt/client.mjs" "$2" --questions ;;
+  --reply)
+    [ "$#" -eq 4 ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] || usage
+    exec node "$flow/prompt/client.mjs" "$2" --reply "$3" "$4" ;;
   --answers)
     [ "$#" -ge 2 ] && [ -n "$2" ] || usage
     dir=$2; shift 2

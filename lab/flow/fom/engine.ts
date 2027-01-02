@@ -254,9 +254,10 @@ export function handlerProgram(script: Script, programs: Catalog, supplied: Cata
     const starts = resolve(startup.values())
     function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>, history?: EventHistory) {
       if (emitted && !history) throw Error('Event emission needs a persistent script room')
+      if (script.questions.length && !history) throw Error('Questions need a persistent script room')
       return open(starts,startup,publicAlias,connect,history)
     }
-    return { get starts() { return starts() }, catalog, definitions, forward, emitted, program, launch,
+    return { get starts() { return starts() }, catalog, definitions, questions:script.questions, forward, emitted, program, launch,
       get startup() { return startup.encoded() } }
   }
   function open<C extends Connection, E, R>(starts: () => Start[], startup: ReturnType<typeof startupSnapshot>,

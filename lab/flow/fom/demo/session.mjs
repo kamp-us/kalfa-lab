@@ -19,7 +19,8 @@ export class PendingDelivery extends Error {}
 
 // A committed event can trigger another call. What goes outside the script
 // is independent of what its internal listeners hear.
-export function dispatcher(plan, {hosts, handle}, client, {progress, publish}) {
+export function dispatcher(plan, {hosts, handle}, client, {progress, publish, ask}) {
+  if (plan.questions?.length && !ask) throw Error('This script needs a room that can answer questions.')
   const io = {
     ...progress, mapped() {},
     readOutput: (alias, key) => Effect.runPromise((client(alias) ?? hosts.get(alias)).outputs[key]),
@@ -46,6 +47,7 @@ export function dispatcher(plan, {hosts, handle}, client, {progress, publish}) {
       if (queued.size > 100) throw Error('Stopped at 100 events. Check for a feedback loop.')
       const [binding, name] = event.source
       if (plan.forward?.binding === binding && plan.forward.event === name) await publish(name, event.data, event.id)
+      ask?.(event)
       if (await handle(event, io) !== 'done') throw new PendingDelivery(`Unfinished event @${binding}#${name}`)
       progress.save(key, true)
       await collect()
