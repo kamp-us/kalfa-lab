@@ -39,9 +39,7 @@ function matches(a: WireRequest, b: WireRequest) {
     a.target[1] === b.target[1] && same(a.input, b.input)
 }
 
-// The loader supplies only native declarations for this private room.
-export function linkOperation(file: SourceFile, programs: Catalog) {
-  const header = readHeader(file)
+export function linkOperation(file: SourceFile, programs: Catalog, header = readHeader(file)) {
   if (header.requirements.length) throw Error('Script operations do not accept supplied instances')
   const parsed = parseOperation(header.body)
   const { resolve, catalog, parameters } = linkStarts(header, programs)
@@ -59,6 +57,7 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
     const starts = resolve(startup.values())
     return {
       get encoded() { return startup.encoded() },
+      get starts() { return starts() },
       launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>, receipts?: Receipts) {
         return open(starts,startup,connect,receipts)
       },
@@ -67,7 +66,7 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
   function open<C extends Connection, E, R>(starts: () => Start[], startup: ReturnType<typeof startupSnapshot>,
     connect: (start: Start) => Effect.Effect<C, E, R>, receipts?: Receipts) {
     return Effect.gen(function* () {
-      const { calls } = yield* openStarts(starts(), connect)
+      const { hosts, calls } = yield* openStarts(starts(), connect)
       const invoke: Connection['invoke'] = async (method, request) => {
         if (request.target[1] !== parsed.operation) throw Error(`Missing operation ${request.target[1]}`)
         const saved = receipts?.load(request.id)
@@ -97,7 +96,7 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
           },
         })
       }
-      return { invoke }
+      return { hosts, invoke }
     })
   }
   // Existing argument-free consumers check their starts at link time.

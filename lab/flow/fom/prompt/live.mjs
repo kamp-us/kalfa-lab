@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, parse, relative } from 'node:path'
 import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
 import { mount } from '../demo/main.mjs'
-import { readScript } from '../script.ts'
+import { readJob } from '../script.ts'
+import { operationJob } from './operation.mjs'
+import { deliveryProgress, store, load } from './progress.mjs'
 import { read } from '@kalfa/fabsh'
 import { Effect, Exit, Schema, Scope } from 'effect'
 import { stream } from '../../host.ts'
@@ -20,11 +22,6 @@ import { scan as presentChange } from '../watch/scan.mjs'
 import { InvalidBinding } from '../engine.ts'
 
 const error = (message, offset) => ({kind:'error', message, ...(offset === undefined ? {} : {column:offset+1})})
-function store(path, value) {
-  writeFileSync(path+'.next',JSON.stringify(value),{mode:0o600})
-  renameSync(path+'.next',path)
-}
-const load = path => JSON.parse(readFileSync(path,'utf8'))
 
 // Keep existing Save and Search replies for scripts that pipe this client.
 const present = {
@@ -60,14 +57,20 @@ export function live(dir, path) {
     const direct = calls(dir,callable)
     const shared = connections(dir,mounts)
     yield* Effect.promise(shared.catchUp)
-    const definition = join(dir,'job.json'), history = join(dir,'progress.json')
+    const definition = join(dir,'job.json')
     const reports = []
     let job
 
     async function launch({file, caller, members}, reopening = false, open = run) {
       const root = realpathSync(process.env.FABSH_LAB_ROOT ?? join(import.meta.dirname,'../../../..'))
       const source = {...file,path:relative(root,file.path)}
-      const script = readScript(source)
+      const script = readJob(source)
+      if (script.kind === 'operation') {
+        if (reopening && !members) throw Error('Missing history for a saved operation.')
+        const {children} = mount(root,file.path,dir)
+        if (!children) throw Error('This room has no child scripts for a grouped operation.')
+        return open(operationJob(dir,script,parse(file.path).name,caller,children,members))
+      }
       // Keep existing Watch rooms independent of the offered file on reopen.
       const loaded = script.exposure ? mount(root,file.path,dir) : undefined
       if (loaded?.play) throw Error('The CI sample schedule is not a prompt room.')
@@ -79,17 +82,8 @@ export function live(dir, path) {
         plan.definitions.some(({when}) => when[0] === alias && when[1] === 'scanned'))
       if (!handled && !script.exposure) throw Error('This room needs a handler for a Watch scanned event')
       if (plan.forward && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
-      if (members && !existsSync(history)) throw Error('Missing delivery progress for this job.')
-      const states = new Map(existsSync(history) ? load(history) : [])
+      const progress = deliveryProgress(dir,!!members)
       const opened = await open(plan.launch(connect))
-      const progress = {
-        load:key => structuredClone(states.get(key)),
-        save(key,state) {
-          const next = new Map(states).set(key,structuredClone(state))
-          store(history,[...next])
-          states.set(key,next.get(key))
-        },
-      }
       const listener = await open(delivery(dir, progress))
       // The job owns its local instances. Don't silently take a replacement
       // with an empty log for a source with no outstanding deliveries.
@@ -97,26 +91,8 @@ export function live(dir, path) {
       if (members && JSON.stringify(members) !== JSON.stringify(actual)) {
         throw Error('Missing history: restore the original job instances and listener before reopening.')
       }
-      const recorded = new Set()
-      for (const host of opened.hosts.values()) {
-        const {events} = await Effect.runPromise(host.log)
-        for (const event of events) {
-          recorded.add(event.id)
-          if (!members && !states.has(JSON.stringify(['delivered',event.id]))) {
-            throw Error('Unconfirmed event from an older job. Cannot safely repeat delivery.')
-          }
-        }
-      }
-      for (const key of states.keys()) {
-        const [kind,id] = JSON.parse(key)
-        if (!recorded.has(kind === 'forward' || kind === 'delivered' ? id : kind)) {
-          throw Error('Missing history for a saved event. Restore the original job journals.')
-        }
-      }
-      if (!members) {
-        if (!existsSync(history)) store(history,[])
-        if (reopening) store(definition,{file,caller,members:actual})
-      }
+      await progress.check(opened.hosts)
+      if (!members && reopening) store(definition,{file,caller,members:actual})
       const dispatch = dispatcher(plan,opened,alias => books.get(choices.get(alias))?.client(),{
         progress,
         async publish(name, data, id) {

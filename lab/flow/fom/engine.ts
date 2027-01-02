@@ -68,6 +68,9 @@ const missingArgument = make('fabsh/missing-argument', {
 const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1()
 
 type Caller = Pick<ReturnType<typeof scriptStart>, 'start' | 'file'>
+export function callerArguments(caller: Caller, fields: Catalog[string]['args']) {
+  return startArguments(caller.file,caller.start,fields)({})
+}
 function startArguments(file: Script['file'], node: Script['starts'][number], fields: Catalog[string]['args'], parameters?: Parameters) {
   const name = node.program.text
   const reject = (kind: 'Invalid' | 'Missing', key: string, offset: number, hint: string): never => {
@@ -210,14 +213,18 @@ export function openStarts<C extends Connection, E, R>(starts: readonly Start[],
 }
 
 export function link(script: Script, programs: Catalog, supplied: Catalog = {}, caller?: Caller) {
+  const linked = handlerProgram(script,programs,supplied)
+  return linked.configure(caller ? callerArguments(caller,linked.program.args) : {},caller?.start.alias?.text)
+}
+
+// Resolve the declaration once. Each actual start owns a separate snapshot
+// and separate connections, whether the caller is a prompt or another file.
+export function handlerProgram(script: Script, programs: Catalog, supplied: Catalog = {}) {
   const { catalog, parameters, resolve } = linkStarts(script, programs, supplied)
   // In this host an external binding supplies reads, not a local operation
   // client. Don't wait for a matching event to discover a missing connection.
   const definitions = checkHandlers(script, catalog, parameters)
   const fields = parameters.fields()
-  const args = caller ? startArguments(caller.file,caller.start,fields)({}) : {}
-  const startup = startupSnapshot(fields,args)
-  const starts = resolve(startup.values())
   for (const {chain} of definitions) {
     for (const branch of [chain, ...chain.handlers.map(handler => handler.chain)]) {
       for (const step of branch.steps) {
@@ -228,7 +235,6 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}, 
     }
   }
   const { forward, exposure } = script
-  const publicAlias = caller?.start.alias?.text
   const published = exposure && resolveCall(exposure.call,catalog,script.file)
   if (exposure && script.requirements.includes(exposure.call.target[0])) {
     throw Error(`No operation client for supplied @${exposure.call.target[0]}`)
@@ -239,7 +245,17 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}, 
     operations:exposure && published ? { [exposure.name]:published } : {},
   })
 
-  function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>) {
+  function configure(args: StartupValues, publicAlias?: string) {
+    const startup = startupSnapshot(fields,args)
+    const starts = resolve(startup.values())
+    function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>) {
+      return open(starts,startup,publicAlias,connect)
+    }
+    return { get starts() { return starts() }, catalog, definitions, forward, program, launch,
+      get startup() { return startup.encoded() } }
+  }
+  function open<C extends Connection, E, R>(starts: () => Start[], startup: ReturnType<typeof startupSnapshot>,
+    publicAlias: string | undefined, connect: (start: Start) => Effect.Effect<C, E, R>) {
     return Effect.gen(function* () {
       const { hosts, calls } = yield* openStarts(starts(), connect)
       // One event may have independent listeners. A waiting listener must not
@@ -269,6 +285,5 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}, 
       return {hosts, handle, public:exposure && expose(exposure)}
     })
   }
-  return { get starts() { return starts() }, catalog, definitions, forward, program, launch,
-    get startup() { return startup.encoded() } }
+  return { program, configure }
 }

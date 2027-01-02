@@ -1,6 +1,6 @@
 # Overnight: which comment needs a decision?
 
-To set the repository, intent and scope once for a whole run, try [Overnight with startup arguments](../../lab/flow/fom/startup/README.md). To send your own comment to `@night:receive`, [start Overnight in a private prompt room](../../lab/flow/fom/receive/README.md). The original example below tests a refusal instead.
+To set the repository, intent and scope once for a whole run, try [Overnight with startup arguments](../../lab/flow/fom/startup/README.md). To send your own comment to `@night:receive`, [start Overnight in a private prompt room](../../lab/flow/fom/receive/README.md). To call it from another script, [start Review](../../lab/flow/fom/nested/README.md). The original example below tests a refusal instead.
 
 Run [overnight.fab](overnight.fab) from the repository root:
 
