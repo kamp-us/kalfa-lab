@@ -85,6 +85,23 @@ Run `./fabsh --answers DIR --all` outside the prompt. Both searches are there, f
 
 The [caller](calls.mjs) uses the Program declaration for named literal flags, input validation, successful replies and declared failures. `--id 7` is an integer; `--id "7"` is text. `--text 007` stays text. The room still mounts only `@mine` and `@can` for direct operations. No new access to children inside a script. The fixture uses synchronous field codecs and plain JSON storage. A plain error record identical to a host failure for the same request is treated conservatively as unconfirmed. The private request list includes searches and grows with each call.
 
+## Read the present or inspect earlier events
+
+Start a fresh room. At `fabsh>`:
+
+```fab
+@mine:save --text same
+@mine:archive --id 7
+@mine:save --text same
+@mine.active
+```
+
+Only note 8 is active. In another terminal, `./fabsh --history DIR '@mine#saved'` shows both 7 and 8 in the order they were saved. `./fabsh --history DIR '@mine#archived'` shows just 7. The terminal numbers occurrences. Piped JSON includes a stable ID per occurrence. Repeating a read does not create a new call or change delivery progress.
+
+For Remind started `as today`, inspect `./fabsh --history DIR '@today#reported'`. Only an explicit `events reported @report#reported` makes that event public. The internal child `@report` is not an address in this prompt. This shows committed public events, not proof that every listener finished. No subscription is created. Output reads cover mounted Programs, not script output declarations. The fixture reads the complete local journal each time and assumes trusted room access.
+
+`sh lab/flow/fom/composition/run --reads` compares output, public history and actual room files across archive, restore, two matching saves and restart. It also changes the script alias and internal child name and removes forwarding without disabling the handler.
+
 ## Boundaries
 
 - The foreground room accepts one running script. `--serve DIR [FILE]` offers [Remind](../remind/remind.fab) by default. The first successful start saves the script text and caller's binding. A second start cannot replace it. Reopening uses the saved copy. Pick a fresh room for another file or binding. The live room requires a handler for a Watch scan and forwards `reported` events. A Watch declaration by itself is not enough. An invalid start leaves the slot open for a corrected file. It is not a general interactive loader for every file.

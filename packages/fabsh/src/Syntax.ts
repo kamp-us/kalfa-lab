@@ -120,6 +120,8 @@ export const Line = Schema.TaggedUnion({
   start: Start.fields,
   summon: { start: Start, range: Range },
   input: { actor: Text, input: Text, args: Schema.Array(Argument), range: Range },
+  output: { actor: Text, output: Text, range: Range },
+  eventReference: { actor: Text, event: Text, range: Range },
   edge,
   imports: { room: Text, names: Schema.Array(Text), range: Range },
   requirement: { actor: Text, range: Range },

@@ -155,7 +155,17 @@ function line(cursor: Cursor, entry: Entry, source: string): Line {
     cursor.take({ expected: kind });
     return declaration(cursor, kind, first.range);
   }
-  if (isActor(first.text) && first.kind === "word") return addressed(cursor, entry);
+  if (isActor(first.text) && first.kind === "word") {
+    if (entry !== "script" && first.text.includes(".")) {
+      const { owner: actor, field: output, range } = qualified(cursor, true);
+      return { _tag: "output", actor, output, range };
+    }
+    if (entry !== "script" && first.text.includes("#")) {
+      const { owner: actor, field: event, range } = qualified(cursor, true, "#");
+      return { _tag: "eventReference", actor, event, range };
+    }
+    return addressed(cursor, entry);
+  }
   if (cursor.eat("summon")) return { _tag: "summon", start: start(cursor), range: done() };
   for (const action of controls) {
     if (!cursor.eat(action)) continue;
@@ -336,20 +346,20 @@ function argumentsOf(cursor: Cursor, owner: "program" | "input"): ReadonlyArray<
   }
 }
 
-function namesAtDot(text: string): { owner: string; field: string } | undefined {
-  const dot = text.indexOf(".");
+function qualifiedNames(text: string, mark = "."): { owner: string; field: string } | undefined {
+  const dot = text.indexOf(mark);
   if (dot < 1) return undefined;
   const owner = text.slice(0, dot);
   const field = text.slice(dot + 1);
   return isName(owner) && isName(field) ? { owner, field } : undefined;
 }
 
-function qualified(cursor: Cursor, actor: boolean): { owner: Text; field: Text; range: Range } {
+function qualified(cursor: Cursor, actor: boolean, mark = "."): { owner: Text; field: Text; range: Range } {
   const token = cursor.peek();
-  const names = namesAtDot(actor ? token.text.slice(1) : token.text);
-  const expected = actor ? "@actor.input" : "name.field";
+  const names = qualifiedNames(actor ? token.text.slice(1) : token.text, mark);
+  const expected = mark === "#" ? "@actor#event" : actor ? "@actor.input" : "name.field";
   if (token.kind !== "word" || (actor && !isActor(token.text)) || names === undefined) {
-    cursor.reject("qualified-name", "Give two names separated by a dot.", { expected });
+    cursor.reject("qualified-name", mark === "#" ? "Use @actor#event." : "Give two names separated by a dot.", { expected });
   }
   cursor.take({ expected });
   const separator = token.range.start + names.owner.length + Number(actor);
@@ -473,7 +483,7 @@ function declaration(cursor: Cursor, kind: "args" | "inputs" | "outputs", start:
     if (token.kind !== "word" || !isName(token.text)) return false;
     if (kind === "outputs") return cursor.at("{", ahead + 1);
     const next = cursor.peek(ahead + 1);
-    return next.kind === "word" && namesAtDot(next.text) !== undefined;
+    return next.kind === "word" && qualifiedNames(next.text) !== undefined;
   };
   const items = <A>(item: () => A): ReadonlyArray<A> => {
     const found = [item()];

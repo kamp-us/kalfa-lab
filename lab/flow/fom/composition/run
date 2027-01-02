@@ -11,6 +11,7 @@ case ${1-} in
   --answers) suite=prompt/answers; shift ;;
   --calls) suite=prompt/calls; shift ;;
   --replay) suite=prompt/replay; shift ;;
+  --reads) suite=prompt/reads; shift ;;
   play)
     if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ -z "$2" ]; then
       echo "usage: sh $0 play FILE [START]" >&2
@@ -42,7 +43,7 @@ cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
 sh "$work/packages/program/run" --mix
 packed="$work/lab/flow/fom/chains/demo/.runtime/lab/flow/fom"
 cp lab/flow/host.ts lab/flow/compile.ts lab/flow/overnight.ts "$packed/../"
-for name in composition remind two-routes ci ci/swap ci/recovery repair arguments watch demo demo/examples prompt prompt/answers prompt/calls prompt/replay; do
+for name in composition remind two-routes ci ci/swap ci/recovery repair arguments watch demo demo/examples prompt prompt/answers prompt/calls prompt/replay prompt/reads; do
   mkdir "$packed/$name"
   for file in lab/flow/fom/"$name"/*.mjs lab/flow/fom/"$name"/*.fab; do
     if [ -f "$file" ]; then cp "$file" "$packed/$name/"; fi
@@ -59,6 +60,9 @@ if [ "${1-}" = --serve ]; then
   wait "$pid"
 elif [ "$#" -gt 0 ]; then
   "$@"
+elif [ "$suite" = prompt/reads ]; then
+  node check.mjs
+  node compare.mjs
 elif [ "$suite" = prompt/replay ]; then
   node check.mjs
   node server.mjs
