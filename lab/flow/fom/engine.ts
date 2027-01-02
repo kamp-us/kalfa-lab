@@ -273,6 +273,7 @@ export function handlerProgram(script: Script, programs: Catalog, supplied: Cata
           if (definition.when[0] !== event.source[0] || definition.when[1] !== event.source[1]) continue
           const id = io.key?.(event, definition) ?? JSON.stringify([event.id,index])
           const result = await run(definition, {...event,id}, { ...io, ...calls, startup:startup.values,
+            recipientEnded:alias => hosts.get(alias)?.ended?.(),
             load:key => (history ?? io).load(key), save:(key,row) => (history ?? io).save(key,row) })
           if (result !== 'done') status = 'pending'
         }

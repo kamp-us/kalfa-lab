@@ -10,6 +10,8 @@ export type AnswerReader = Pick<FlowIO, 'identify' | 'lookup'> & {
   lookupOriginal?: FlowIO['lookup']
 }
 export type IO = FlowIO & AnswerReader & {
+  recipientEnded?: (alias: string) => string | undefined
+  report?: (message: string) => void
   startup?: () => Readonly<Record<string,unknown>>
   mapped(value: unknown): void
   readOutput?: (binding: string, output: string) => Promise<unknown>
@@ -26,6 +28,7 @@ type Invocation = { site: string, request: Request, values: Values }
 type SavedCall = Invocation & { kind: 'waiting' | 'retry' }
 export type Emitted = { id:string, name:string, final:boolean, data:Schema.Json }
 export type Checkpoint = SavedCall | { kind: 'done', emission?: Emitted }
+  | { kind: 'undelivered', request: Request, ending: string }
 
 // Two independent runs can reach the same site for the same event.
 // Only a fresh call gets an identity. All recovery paths use the saved request.
@@ -73,9 +76,26 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
   const { id, source, data } = occurrence
   if (source[0] !== definition.when[0] || source[1] !== definition.when[1]) return 'done'
   const saved = io.load(id) as Checkpoint | undefined
-  if (saved?.kind === 'done') return 'done'
+  if (saved?.kind === 'done' || saved?.kind === 'undelivered') return 'done'
+  // A definite refusal is safe to retry only while this same recipient
+  // can still accept work. An uncertain call still needs its original
+  // lookup, even after the recipient ended.
+  function retired(checkpoint?: Checkpoint) {
+    if (checkpoint?.kind !== 'retry') return false
+    const { request } = checkpoint
+    const [alias, operation] = request.target
+    if (io.identify(alias) !== request.notebook) return false
+    const ending = io.recipientEnded?.(alias)
+    if (!ending) return false
+    io.save(id, {kind:'undelivered', request, ending} satisfies Checkpoint)
+    io.report?.(`@${alias}:${operation} was not delivered. Its recipient ended with #${ending}.`)
+    return true
+  }
+  if (retired(saved)) return 'done'
   const result = await runBody(definition, id, data, io, saved)
-  return result.kind === 'success' ? 'done' : 'pending'
+  if (result.kind === 'success') return 'done'
+  if (io.recipientEnded && retired(io.load(id) as Checkpoint | undefined)) return 'done'
+  return 'pending'
 }
 
 // A receipt lookup bypasses execution, so check the same boundary on both paths.
