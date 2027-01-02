@@ -40,17 +40,17 @@ export function reader(source: string | Reading['tokens']) {
     if (!raw.startsWith(prefix) || !identifier.test(id)) throw new Error(`Invalid name ${raw}`)
     return id
   }
-  function fields(allowArguments = false) {
+  function fields(context: 'selector' | 'handler' | 'operation' = 'selector') {
     want('{')
     const result: Field[] = []
-    const fieldName = allowArguments ? argumentName : identifier
+    const fieldName = context === 'operation' ? argumentName : identifier
     for (;;) {
       const key = take().raw
       if (!fieldName.test(key)) throw Error(`Invalid name ${key}`)
       want(':')
       const { raw, range } = take()
       const parts = raw.split('.')
-      if (parts.length === 1 && raw.startsWith('$')) {
+      if (context !== 'selector' && parts.length === 1 && raw.startsWith('$')) {
         const field = raw.slice(1)
         if (!argumentName.test(field)) throw Error(`Invalid argument ${raw}`)
         result.push({ name: key, argument: true, field, offset: range.start })
@@ -90,7 +90,7 @@ function handler(cursor: ReturnType<typeof reader>) {
       const binding = token && { alias: name(token.raw, '$'), offset: token.range.start }
       want('->')
       if (allowMaps && peek() === '{') {
-        maps.push({ binding, fields: fields() })
+        maps.push({ binding, fields: fields('handler') })
         continue
       }
       return { maps, call: { binding, ...cursor.call() } }
@@ -144,7 +144,7 @@ export function parseOperation(tokens: Reading['tokens']) {
     take()
     const maps: Path['maps'] = []
     while (peek() === '{') {
-      maps.push({ fields: fields(true) })
+      maps.push({ fields: fields('operation') })
       want('->')
     }
     success.push({ maps, call: call() })

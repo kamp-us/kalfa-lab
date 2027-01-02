@@ -13,8 +13,7 @@ import { guardScript } from '../../host.ts'
 // The Lab mounts fixed rooms, not executable configuration from user files.
 // Import sources belong to directories. No guesses from the file name, the
 // caller's working directory, or which operation a script tries to call.
-function mount(path, dir, legacyCI) {
-  const root = realpathSync(process.env.FABSH_LAB_ROOT ?? join(import.meta.dirname,'../../../..'))
+function mount(root, path, dir, legacyCI) {
   const folder = relative(root, realpathSync(dirname(path)))
   const demos = room(dir)
   const local = names => ({
@@ -47,13 +46,18 @@ function mount(path, dir, legacyCI) {
 }
 
 function loadFile(dir, path, caller, legacyCI) {
-  const host = mount(path,dir,legacyCI)
+  const root = realpathSync(process.env.FABSH_LAB_ROOT ?? join(import.meta.dirname,'../../../..'))
+  const host = mount(root,path,dir,legacyCI)
   // A filename isn't necessarily a language identifier (from.fab, ci.v1.fab).
   // Only an explicit caller needs to name the file it is starting.
   const name = caller === undefined ? 'example' : parse(path).name
   const start = caller ?? host.sampleStart ?? 'example as today'
   const file = {path,text:readFileSync(path,'utf8')}
-  const checked = prepare(file,name,start,host.declarations)
+  // The shell passes an absolute path. A typed diagnostic for a project
+  // file needs the path from the project root, not the local checkout.
+  const local = relative(root,realpathSync(path))
+  const source = local.startsWith('../') ? file : {...file,path:local}
+  const checked = prepare(source,name,start,host.declarations)
   return {file,host,checked}
 }
 

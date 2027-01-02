@@ -30,6 +30,21 @@ try {
   reject(first.replace('--intent "Fix startup" ',''),/Missing argument --intent/)
   reject(first.replace('lab/flow','""'),/Invalid argument --scope/)
   reject(first.replace('lab/flow','$scope'),/Invalid argument --scope/)
+  for (const padding of ['', '\n  ']) {
+    const broken = outer.replace('$scope',padding+'$scop')
+    writeFileSync(path,broken)
+    const lines = broken.slice(0,broken.indexOf('$scop')).split('\n')
+    reject(first, error => {
+      assert.equal(error.message,'Unknown name $scop')
+      assert.equal(error.diagnostic.declared.code,'fabsh/unknown-name')
+      assert.deepEqual(error.diagnostic.fields.location,{
+        _tag:'repo',path:`${folder}/overnight.fab`,line:lines.length,column:lines.at(-1).length+1,
+      })
+      assert.match(error.diagnostic.fields.hint,/\$scope\b/)
+      return true
+    })
+  }
+  writeFileSync(path,outer)
   writeFileSync(child,inner.replace('patcher --repository $repository','patcher --repository ""').replace('args --repository',''))
   reject(first,/Invalid argument --repository for patcher/)
   writeFileSync(child,inner.replace('patcher --repository $repository as tool',

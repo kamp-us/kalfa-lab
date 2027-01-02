@@ -40,6 +40,12 @@ for (const [prefix, line, column] of [['  ', 3, 16], ['\n    ', 4, 18]]) {
     console.log(diagnostic.declared.code, diagnostic.fields)
     return true
   })
+  // A script parameter is not a local read of the similarly named field.
+  await assert.rejects(run({ ...input, source: source.replace('.missing', '$verdict') }), error => {
+    assert.equal(error.writes, 0)
+    assert.match(error.message, /Invalid field read \$verdict/)
+    return true
+  })
   const good = await run({ ...input, source: source.replace('.missing', '.verdict') })
   assert.equal(good[1].writes, 1)
   assert.deepEqual(good[1].current.summary, {status: 'open'})
