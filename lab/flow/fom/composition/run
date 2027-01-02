@@ -3,7 +3,7 @@
 set -eu
 suite=composition
 case ${1-} in
-  --remind|--two-routes|--prompt|--repair|--watch|--startup|--receive|--nested|--finality) suite=${1#--}; shift ;;
+  --remind|--two-routes|--prompt|--repair|--watch|--startup|--receive|--nested|--finality|--questions) suite=${1#--}; shift ;;
   --ci) suite=ci; shift ;;
   --swap) suite=ci/swap; shift ;;
   --lost-verdict) suite=ci/recovery; shift ;;
@@ -44,7 +44,7 @@ cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
 sh "$work/packages/program/run" --mix
 packed="$work/lab/flow/fom/chains/demo/.runtime/lab/flow/fom"
 cp lab/flow/host.ts lab/flow/compile.ts lab/flow/overnight.ts "$packed/../"
-for name in composition remind two-routes ci ci/swap ci/recovery repair arguments watch demo demo/examples prompt prompt/answers prompt/calls prompt/replay prompt/reads prompt/subscriptions listeners startup receive nested finality; do
+for name in composition remind two-routes ci ci/swap ci/recovery repair arguments watch demo demo/examples prompt prompt/answers prompt/calls prompt/replay prompt/reads prompt/subscriptions listeners startup receive nested finality questions; do
   mkdir "$packed/$name"
   for file in lab/flow/fom/"$name"/*.mjs lab/flow/fom/"$name"/*.fab; do
     if [ -f "$file" ]; then cp "$file" "$packed/$name/"; fi
@@ -61,7 +61,7 @@ if [ "${1-}" = --serve ]; then
   wait "$pid"
 elif [ "$#" -gt 0 ]; then
   "$@"
-elif [ "$suite" = receive ] || [ "$suite" = nested ] || [ "$suite" = finality ] || [ "$suite" = startup ]; then
+elif [ "$suite" = questions ] || [ "$suite" = receive ] || [ "$suite" = nested ] || [ "$suite" = finality ] || [ "$suite" = startup ]; then
   if [ "$suite" = finality ]; then node progress.mjs; fi
   node check.mjs
   node crash.mjs

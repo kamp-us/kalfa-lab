@@ -3,7 +3,7 @@ import { dirname, join, parse, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Effect } from 'effect'
 import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
-import { room, samples, services } from './room.mjs'
+import { questionsRoom, room, samples, services } from './room.mjs'
 import { repairRoom } from '../repair/room.mjs'
 import { dispatcher, prepare } from './session.mjs'
 import { ciRoom } from '../ci/play.mjs'
@@ -21,6 +21,10 @@ export function mount(root, path, dir, legacyCI = false) {
     room:() => demos,
   })
   switch (folder) {
+    case 'examples/questions': {
+      const questions = questionsRoom(dir)
+      return {declarations:questions.declarations, room:() => questions}
+    }
     case 'examples/ci': return ciRoom(legacyCI ? undefined : root)
     case 'lab/flow/fom/ci': return ciRoom()
     case 'examples/overnight':
@@ -63,6 +67,7 @@ function loadFile(dir, path, caller, legacyCI) {
   const local = relative(root,realpathSync(path))
   const source = local.startsWith('../') ? file : {...file,path:local}
   const checked = prepare(source,name,start,host.declarations)
+  if (checked.plan.questions.length) throw Error('Questions need a persistent room. Use ./fabsh --serve DIR FILE.')
   return {file,host,checked}
 }
 

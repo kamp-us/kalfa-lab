@@ -1,9 +1,19 @@
 import { read, type Line, type Reading } from '@kalfa/fabsh'
-import { handlers, reader, type EventName } from './parse.ts'
+import { carry, make } from '@kalfa/diagnostics/Diagnostic'
+import { scriptHandlers, reader, type EventName } from './parse.ts'
 import { compileHandler } from './compile.ts'
 import type { Parameters } from './startup.ts'
 import type { Catalog } from '../flow.ts'
-import type { SourceFile } from './name-error.ts'
+import { location, type SourceFile } from './name-error.ts'
+
+const invalidQuestion = make('fabsh/invalid-question', {
+  explain: 'A question waits for fresh input to the exact local operation forwarded by this script.',
+})
+
+export function rejectQuestion(file: SourceFile, offset: number, message: string, hint: string): never {
+  const diagnostic = carry(invalidQuestion, { message, hint, location: location(file, offset) })
+  throw Object.assign(Error(message), { diagnostic })
+}
 
 type Token = Reading['tokens'][number]
 type Start = Extract<Line, { _tag: 'start' }>
@@ -98,7 +108,10 @@ export function readScript(file: SourceFile, parsed = readHeader(file)) {
     }
     body = body.slice(end + 1)
   }
-  return { ...header, forward, event, exposure, handlers: handlers(body) }
+  const routes = scriptHandlers(body, (offset, when) => rejectQuestion(file, offset,
+    'A question must be the only action in its handler.',
+    `Replace the handler with on @${when.join('#')} -> ? -> @${exposure?.call.target.join(':') ?? 'recipient:operation'}`))
+  return { ...header, forward, event, exposure, ...routes }
 }
 
 export type EventDeclaration = EventName & { fields: string[] }
@@ -140,7 +153,47 @@ export function checkHandlers(script: ReturnType<typeof readScript>, catalog: Ca
   return checkedScript(script, catalog, parameters).definitions
 }
 
+function checkQuestions(script: ReturnType<typeof readScript>, catalog: Catalog) {
+  const local = new Set(script.starts.map(start => start.alias!.text))
+  const consumed = new Set(script.handlers.map(handler => handler.when.join('#')))
+  const exposed = script.exposure?.call.target
+  for (const { when, call, offset } of script.questions) {
+    const reject = (message: string, hint: string) => rejectQuestion(script.file, offset, message, hint)
+    const [source, event] = when
+    const [actor, operation] = call.target
+    for (const alias of [source, actor]) {
+      if (!local.has(alias) || !Object.hasOwn(catalog, alias)) {
+        reject(`Question needs a local Program, not @${alias}.`, 'Use an alias started in this script, not a supplied instance.')
+      }
+    }
+    const key = when.join('#')
+    if (!Object.hasOwn(catalog[source]!.events, event)) {
+      reject(`Missing event @${key}.`, `Use an event declared by @${source}.`)
+    }
+    if (consumed.has(key)) {
+      reject(`Another handler already consumes @${key}.`, `Keep only one handler for @${key} when it asks a question.`)
+    }
+    consumed.add(key)
+    const target = `@${actor}:${operation}`
+    const operations = catalog[actor]!.operations
+    if (!Object.hasOwn(operations, operation)) {
+      reject(`Missing operation ${target}.`, `Use an operation declared by @${actor} in both the question and operations line.`)
+    }
+    const input = operations[operation]!.input
+    if (!('fields' in input) || !input.fields || !Object.keys(input.fields).length) {
+      reject(`${target} needs named input.`, 'Choose an operation with named input fields for the question and forward that operation.')
+    }
+    if (exposed?.[0] !== actor || exposed[1] !== operation) {
+      const declaration = `operations ${script.exposure?.name ?? operation} ${target}`
+      reject(`The script does not forward ${target}.`, script.exposure
+        ? `To ask ${target}, replace the operations line with ${declaration}`
+        : `Before the handlers, add ${declaration}`)
+    }
+  }
+}
+
 export function checkedScript(script: ReturnType<typeof readScript>, catalog: Catalog, parameters?: Parameters) {
+  checkQuestions(script, catalog)
   if (script.forward) {
     const {binding, event} = script.forward
     if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {

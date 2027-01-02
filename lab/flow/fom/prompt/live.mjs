@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, parse, relative } from 'node:path'
 import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
 import { mount } from '../demo/main.mjs'
-import { readJob } from '../script.ts'
+import { readJob, rejectQuestion } from '../script.ts'
 import { childrenOf, operationJob } from './operation.mjs'
 import { deliveryProgress, membership, store, load } from './progress.mjs'
 import { read } from '@kalfa/fabsh'
@@ -11,6 +11,7 @@ import { Effect, Exit, Schema, Scope } from 'effect'
 import { stream } from '../../host.ts'
 import { delivery } from './delivery.mjs'
 import { calls } from './calls.mjs'
+import { questions } from './questions.mjs'
 import { connections } from './connections.mjs'
 import { Inbox, liveInbox } from '../listeners/inbox.mjs'
 import { open } from '@kalfa/program/lab'
@@ -72,7 +73,7 @@ export function live(dir, path) {
         return open(operationJob(dir,script,parse(file.path).name,caller,children,members))
       }
       // Keep existing Watch rooms independent of the offered file on reopen.
-      const loaded = script.exposure ? mount(root,file.path,dir) : undefined
+      const loaded = script.exposure || script.questions.length ? mount(root,file.path,dir) : undefined
       if (loaded?.play) throw Error('The CI sample schedule is not a prompt room.')
       const children = childrenOf(dir,script,loaded?.children,members)
       // Preserve lazy script declarations. Don't load Repair just to copy the catalog.
@@ -88,6 +89,17 @@ export function live(dir, path) {
       const fromChild = plan.forward && plan.starts.some(start => start.alias === plan.forward.binding &&
         Object.hasOwn(children.declarations,start.name))
       if (plan.forward && !fromChild && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
+      const [question] = plan.questions
+      let matches
+      if (question) {
+        if (plan.questions.length !== 1 || !local.matchQuestion) {
+          rejectQuestion(source,plan.questions[1]?.offset ?? question.offset,
+            'This room needs one supported question and answer route.',
+            'Use one question handler in the examples/questions room.')
+        }
+        matches = local.matchQuestion(question,plan.catalog,source)
+        direct.requireJournal(reopening)
+      }
       const progress = deliveryProgress(dir,!!members,plan.emitted)
       const opened = await open(plan.launch(connect,progress))
       const listener = await open(delivery(dir, progress))
@@ -100,8 +112,10 @@ export function live(dir, path) {
       }
       await progress.check(opened.hosts)
       if (!members && reopening) store(definition,{file,caller,members:actual})
+      const waiting = questions(plan,opened,progress,direct,matches)
+      const exposed = waiting ? {...opened.public,questions:waiting} : opened.public
       const dispatch = dispatcher(plan,opened,alias => books.get(choices.get(alias))?.client(),{
-        progress,
+        progress, ask:waiting?.ask,
         async publish(name, data, id) {
           if (fromChild) return // Public history reads the child's committed stream directly.
           await listener.receive(id,data)
@@ -112,7 +126,7 @@ export function live(dir, path) {
       const forward = plan.emitted ? {name:plan.emitted.event.name,log:progress.stream(start.alias.text,listener.notebook)} : plan.forward && {
         name:plan.forward.event, log:opened.hosts.get(plan.forward.binding).log,
       }
-      return {alias:start.alias.text, public:opened.public, forward, choices, ended:progress.ended,
+      return {alias:start.alias.text, public:exposed, questions:waiting, forward, choices, ended:progress.ended,
         watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch, members:actual}
     }
     function register(running) {
@@ -127,6 +141,7 @@ export function live(dir, path) {
         if (!(cause instanceof PendingDelivery)) throw cause
         console.error(`${cause.message}. No retry sent.`)
       }))
+      if (job.questions) yield* Effect.promise(job.questions.list)
     }
 
     async function start(text,node) {
@@ -187,9 +202,10 @@ export function live(dir, path) {
     }
 
     return async (request, afterReply) => {
+      if (request?.op === 'questions') return job?.questions?.list() ?? []
       if (request?.op === 'answers') return direct.check(request.all === true)
       if (request?.op === 'scan' && typeof request.path === 'string') return scan(request.path)
-      if (!['line','history'].includes(request?.op) || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
+      if (!['line','history','reply'].includes(request?.op) || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
       const {text} = request
       if (request.op === 'line') {
         const command = /^\s*(on|disconnect)\s+@/.exec(text)?.[1]
@@ -201,11 +217,17 @@ export function live(dir, path) {
       if (nodes.length !== 1) return error('Expected one command')
       const [node] = nodes
       if (request.op === 'history') return eventHistory(node)
+      let question
+      if (request.op === 'reply') {
+        if (node._tag !== 'input') return error('Reply with an operation call.')
+        question = (await job?.questions?.list())?.find(q => q.id === request.id)
+        if (!question) return error('That question is not open. Use /questions to see what is waiting.')
+      }
       if (node._tag === 'output') return output(node)
       if (node._tag === 'eventReference') return error(`To read earlier events, use ./fabsh --history DIR '${text.trim()}'.`)
       if (node._tag === 'start') return start(text,node)
       if (node._tag === 'input') {
-        const result = await direct.submit(node)
+        const result = await direct.submit(node,question)
         if (node.actor.text === job?.alias && result.kind !== 'error') {
           if (afterReply) afterReply(job.dispatch)
           else await job.dispatch()

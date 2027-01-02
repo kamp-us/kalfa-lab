@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { createConnection } from 'node:net'
 import { createInterface } from 'node:readline'
 
-const [directory, mode, path] = process.argv.slice(2)
+const [directory, mode, path, call] = process.argv.slice(2)
 const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY)
 let socket, prompt
 try {
@@ -18,7 +18,11 @@ try {
     if (reply.done) throw Error('Lost the room before receiving an answer. Check ./fabsh --answers DIR --all before repeating a call.')
     return JSON.parse(reply.value)
   }
-  if (mode === '--answers') {
+  if (mode === '--questions' || mode === '--reply') {
+    const response = await submit(mode === '--questions' ? {op:'questions'} : {op:'reply',id:path,text:call})
+    console.log(process.stdout.isTTY ? render(response) : JSON.stringify(response))
+    if (response.kind === 'error') process.exitCode = 1
+  } else if (mode === '--answers') {
     const all = path === '--all'
     const rows = await submit({op:'answers',all})
     if (!Array.isArray(rows)) throw Error(rows.message ?? 'Could not check the room’s history')
@@ -45,7 +49,7 @@ try {
     else console.error('connected')
     for await (const text of prompt) {
       if (text.trim()) {
-        const reply = await submit({op:'line',text})
+        const reply = await submit(command(text))
         console.log(terminal ? render(reply) : JSON.stringify(reply))
       }
       if (terminal) prompt.prompt()
@@ -59,7 +63,16 @@ try {
   socket?.end()
 }
 
+function command(text) {
+  if (text.trim() === '/questions') return {op:'questions'}
+  const match = /^\s*\/reply\s+(\S+)\s+(.+)$/.exec(text)
+  if (match) return {op:'reply',id:match[1],text:match[2]}
+  return {op:'line',text}
+}
+
 function render(reply) {
+  if (Array.isArray(reply)) return reply.map(({id,actor,operation,data}) =>
+    `${JSON.stringify(data)}\n/reply ${id} @${actor}:${operation}`).join('\n') || 'No open questions.'
   switch (reply.kind) {
     case 'started': return `Started @${reply.alias}` + (reply.book ? ` with @${reply.book}` : '')
     case 'saved': return `Saved note ${reply.id} in @${reply.book}`

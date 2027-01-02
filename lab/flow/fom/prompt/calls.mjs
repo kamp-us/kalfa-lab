@@ -7,7 +7,7 @@ import { literalArguments } from '../engine.ts'
 
 const id = Schema.NonEmptyString
 const identity = {notebook:id, request:id}
-const requests = Schema.Array(Schema.Struct({...identity,actor:id,operation:id,input:Schema.Json}))
+const requests = Schema.Array(Schema.Struct({...identity,actor:id,operation:id,input:Schema.Json,question:Schema.optionalKey(id)}))
 const saves = Schema.Array(Schema.Struct({...identity,book:id,text:Schema.String}))
 const strict = {onExcessProperty:'error'}
 const read = (file,schema) => Schema.decodeUnknownSync(schema,strict)(JSON.parse(readFileSync(file,'utf8')))
@@ -63,7 +63,7 @@ export function calls(dir, mounts) {
     return present?.failure?.(actor,operation,error) ?? {kind:'failure',error}
   }
 
-  function submit({actor:target,input:verb,args}) {
+  function submit({actor:target,input:verb,args}, question) {
     const actor = target.text, operation = verb.text, mount = mounts.get(actor)
     const error = (message,offset) => ({kind:'error',message,column:offset+1})
     if (!mount) return error(`Unknown instance @${actor}`,target.range.start)
@@ -87,11 +87,14 @@ export function calls(dir, mounts) {
     }
     // Don't disclose the name of a private event through a forwarded call.
     if (mount.ended?.()) return error(`${name} was not sent. Its recipient ended. Restarting the room does not start a new instance.`,verb.range.start)
-    const row = {actor,notebook:notebookOf(mount),request:randomUUID(),operation,input}
-    const next = [...rows,row]
-    writeFileSync(file+'.next',JSON.stringify(next),{mode:0o600})
-    renameSync(file+'.next',file)
-    rows = next
+    if (mount.questions) {
+      if (!question) return error('Reply to an open question. Use /questions first.',target.range.start)
+      if (question.actor !== actor || question.operation !== operation || response(question.id) ||
+          !mount.questions.matches(question.data,input)) return error('This answer does not match the open question.',verb.range.start)
+    } else if (question) return error('That operation cannot answer this question.',verb.range.start)
+    const row = {actor,notebook:notebookOf(mount),request:randomUUID(),operation,input,
+      ...(question && {question:question.id})}
+    persist([...rows,row])
     return answer(mount,row,'send')
   }
 
@@ -106,5 +109,21 @@ export function calls(dir, mounts) {
     }
     return results
   }
-  return {submit,check}
+  function persist(next) {
+    writeFileSync(file+'.next',JSON.stringify(next),{mode:0o600})
+    renameSync(file+'.next',file)
+    rows = next
+  }
+  function requireJournal(reopening) {
+    if (existsSync(file)) return
+    if (reopening) throw Error('Missing question answer history. Restore the original calls.json.')
+    persist(rows)
+  }
+  function response(id) { return rows.find(row => row.question === id) }
+  function checkQuestions(seen) {
+    for (const row of rows) if (row.question && !seen.delete(row.question)) {
+      throw Error('Missing or repeated question for a recorded answer.')
+    }
+  }
+  return {submit,check,requireJournal,response,checkQuestions}
 }
