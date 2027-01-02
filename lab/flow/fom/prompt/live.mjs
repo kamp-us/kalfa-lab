@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, parse } from 'node:path'
 import { read } from '@kalfa/fabsh'
-import { Effect, Scope } from 'effect'
+import { Effect, Schema, Scope } from 'effect'
+import { stream } from '../../host.ts'
 import { delivery } from './delivery.mjs'
 import { calls } from './calls.mjs'
 import { room, supplied } from '../demo/room.mjs'
 import { PendingDelivery, prepare, dispatcher } from '../demo/session.mjs'
-import { notebook } from '../composition/programs.mjs'
+import { journal, notebook } from '../composition/programs.mjs'
 import { Watch } from '../composition/plan.mjs'
 import { scan as presentChange } from '../watch/scan.mjs'
 import { InvalidBinding } from '../engine.ts'
@@ -39,7 +40,10 @@ export function live(dir, path) {
     const {connect, declarations} = room(dir)
     const books = new Map()
     for (const name of Object.keys(supplied)) books.set(name,yield* notebook(dir,name))
-    const direct = calls(dir,new Map([...books].map(([name,host]) => [name,{host,program:supplied[name],present}])))
+    const mounts = new Map([...books].map(([name,host]) => [name,{
+      host,program:supplied[name],present,log:stream(journal(dir,name),name,supplied[name].name),
+    }]))
+    const direct = calls(dir,mounts)
     const definition = join(dir,'job.json'), history = join(dir,'progress.json')
     const reports = []
     let job
@@ -99,7 +103,11 @@ export function live(dir, path) {
           reports.push(data)
         },
       })
-      return {choices, watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch, members:actual}
+      const [start] = read(caller,'script').nodes
+      const forward = plan.forward && {
+        name:plan.forward.event, log:opened.hosts.get(plan.forward.binding).log,
+      }
+      return {alias:start.alias.text, forward, choices, watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch, members:actual}
     }
     if (existsSync(definition)) {
       job = yield* Effect.promise(() => launch(load(definition),true))
@@ -138,15 +146,39 @@ export function live(dir, path) {
       return {kind:'scan',reports:reports.slice()}
     }
 
+    async function eventHistory(node) {
+      if (node._tag !== 'eventReference') return error('Expected @name#event for history.')
+      const actor = node.actor.text, name = node.event.text
+      const mount = mounts.get(actor)
+      const source = mount && Object.hasOwn(mount.program.events,name) ? mount.log
+        : actor === job?.alias && job.forward?.name === name ? job.forward.log : undefined
+      if (!source) return error(`No public event @${actor}#${name}.`,node.event.range.start)
+      const {events} = await Effect.runPromise(source)
+      return {kind:'history',actor,name,events:events.filter(e => e.source[1] === name).map(({id,data}) => ({id,data}))}
+    }
+
+    async function output(node) {
+      const actor = node.actor.text, name = node.output.text
+      const mount = mounts.get(actor)
+      if (!mount || !Object.hasOwn(mount.program.outputs,name)) {
+        return error(`No public output @${actor}.${name}.`,node.output.range.start)
+      }
+      const value = await Effect.runPromise(mount.host.client().outputs[name])
+      return {kind:'output',actor,name,value:Schema.encodeUnknownSync(Schema.toCodecJson(mount.program.outputs[name]))(value)}
+    }
+
     return async request => {
       if (request?.op === 'answers') return direct.check(request.all === true)
       if (request?.op === 'scan' && typeof request.path === 'string') return scan(request.path)
-      if (request?.op !== 'line' || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
+      if (!['line','history'].includes(request?.op) || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
       const {text} = request
       const {nodes, faults} = read(text,'prompt')
       if (faults.length) return error(faults[0].explanation, faults[0].range.start)
       if (nodes.length !== 1) return error('Expected one command')
       const [node] = nodes
+      if (request.op === 'history') return eventHistory(node)
+      if (node._tag === 'output') return output(node)
+      if (node._tag === 'eventReference') return error(`To read earlier events, use ./fabsh --history DIR '${text.trim()}'.`)
       if (node._tag === 'start') return start(text,node)
       if (node._tag === 'input') return direct.submit(node)
       return error('This room accepts a script start or a notebook call.')

@@ -30,7 +30,7 @@ export function checkpoints(directory: string) {
   }
 }
 
-function stream(journal: FencedJournal, alias: string, name: string) {
+export function stream(journal: FencedJournal, alias: string, name: string) {
   return Effect.promise(async () => {
     const log = await journal.read(JSON.stringify([name, 'log']), 0)
     if (log._tag !== 'read') throw new Error(`Cannot open ${name}`)

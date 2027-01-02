@@ -31,6 +31,10 @@ try {
       const outcome = reply.kind === 'saved' ? `Saved note ${reply.id}` : render(reply)
       console.log(`${index+1}. @${book}:save --text ${JSON.stringify(text)} → ${outcome}`)
     })
+  } else if (mode === '--history') {
+    const reply = await submit({op:'history',text:path})
+    console.log(process.stdout.isTTY ? render(reply) : JSON.stringify(reply))
+    if (reply.kind === 'error') process.exitCode = 1
   } else if (mode === '--scan') {
     const reply = await submit({op:'scan',path})
     console.log(JSON.stringify(reply))
@@ -59,6 +63,8 @@ function render(reply) {
   switch (reply.kind) {
     case 'started': return `Started @${reply.alias}` + (reply.book ? ` with @${reply.book}` : '')
     case 'saved': return `Saved note ${reply.id} in @${reply.book}`
+    case 'output': return JSON.stringify(reply.value)
+    case 'history': return reply.events.map(({data},i) => `${i+1}. ${JSON.stringify(data)}`).join('\n') || 'No events'
     case 'found': return reply.notes.map(({id,text}) => `${id}: ${JSON.stringify(text)}`).join('\n') || 'No matches'
     case 'refused': return reply.error
     case 'success': return JSON.stringify(reply.value)

@@ -21,6 +21,8 @@ With Node 26 and pnpm 12, run `sh packages/fabsh/run` from the repository root. 
 
 **Keep a separate file handle for each revision.** `read` copies the handle. The existing `hint` keeps a reference to it. Mutating `file.revision` later can relabel an old hint, including a refusal, without another call. Pass `{ ...file }` to `hint` if the editor reuses a mutable object. The [retained result comparison](../../lab/fabsh/retained.mjs) shows this limitation in both readers.
 
+In `prompt` and `exec`, `@mine.active` reads as `output` and `@mine#saved` as `eventReference`. The latter names an event. It does not start a subscription. The Lab room uses it for an explicit `--history` inspection. Neither expression alone is a script statement. An event edge still has its own input target after the arrow.
+
 ## What was borrowed
 
 Adapted from [kamp-us/tea-fabrika, `kalfa/fabsh/src` at 4aa4bf94e](https://github.com/kamp-us/tea-fabrika/tree/4aa4bf94e58581d16fc408ce9f3c20c4439806e9/kalfa/fabsh/src). `Syntax.ts`, scanner, locations and normalization are unchanged. The public entry point, cursor and reader omit product-only work: tracking submitted starts for checking, matching answers, extracting mentions and collecting private argument context for Tab.
