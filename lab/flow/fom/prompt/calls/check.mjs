@@ -69,6 +69,48 @@ for (const [i,column] of [20,20,22,20,22,7,7].entries()) {
 assert.deepEqual(rows.at(-1).reply.map(r => r.input),[{text:'007'},{id:7}])
 console.log('Quoted text, decimal, integer, flags in either order, optional key, moved error and a second Program.')
 
+// IDs are local to a notebook. Either Archive could return edit 41, and
+// either Undo could succeed. Check each book before the next edit can hide it.
+const mine = {id:7,text:'mix one'}, can = {id:7,text:'mix two'}
+const search = book => line(`@${book}:search --text mix`)
+const pair = await run([
+  line('@mine:save --text "mix one"'), line('@can:save --text "mix two"'),
+  line('@can:archive --id 7'), search('mine'), search('can'),
+  line('@mine:archive --id 7'), {op:'restart'},
+  line('@can:undoArchive --edit 41'), search('mine'), search('can'),
+  {op:'restart'}, {op:'all'},
+])
+const archived = {kind:'success',value:{edit:41}}
+assert.deepEqual(pair[2].reply, archived)
+assert.deepEqual(pair[3].reply, {kind:'found',book:'mine',notes:[mine]})
+assert.deepEqual(pair[4].reply, {kind:'found',book:'can',notes:[]})
+assert.deepEqual(pair[5].reply, archived)
+assert.deepEqual(pair[7].reply, {kind:'success',value:can})
+assert.deepEqual(pair[8].reply, {kind:'found',book:'mine',notes:[]})
+assert.deepEqual(pair[9].reply, {kind:'found',book:'can',notes:[can]})
+assert.deepEqual(pair.at(-1).events,[
+  {actor:'mine',name:'saved',data:mine}, {actor:'can',name:'saved',data:can},
+  {actor:'can',name:'archived',data:{id:7}}, {actor:'mine',name:'archived',data:{id:7}},
+  {actor:'can',name:'restored',data:can},
+])
+const sent = pair.at(-2).calls
+const notebooks = {mine:sent[0].notebook,can:sent[1].notebook}
+assert.notEqual(notebooks.mine,notebooks.can)
+assert.deepEqual(sent.map(call => call.actor),['mine','can','can','mine','can','mine','can','mine','can'])
+const inspection = pair.at(-1)
+const lookups = inspection.calls.slice(sent.length)
+const replies = pair.slice(0,-1).filter(row => row.reply !== null)
+assert.equal(new Set(sent.map(call => call.request)).size,sent.length)
+assert.equal(lookups.length,sent.length)
+assert.deepEqual(inspection.reply,sent.map((call,index) => {
+  const {actor,operation,input,request} = call
+  assert.equal(call.method,'send')
+  assert.equal(call.notebook,notebooks[actor])
+  assert.deepEqual(lookups.find(row => row.request === request),{...call,method:'lookup'})
+  return {actor,operation,input,request,reply:replies[index].reply}
+}))
+console.log('Both books had note 7 and edit 41. Archive and Undo reached the selected book, including lookup.')
+
 // A pre-upgrade room only has saves.json. Preserve both its request ID and
 // the Save-only command even when later calls use other operations.
 await withRoom(async ({dir,launch,restart}) => {
