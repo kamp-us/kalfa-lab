@@ -87,6 +87,26 @@ test('literal starts deliver the same decoded arguments as bare Program setup', 
   }
 })
 
+test('check that every start can be stored before opening the first instance', () => {
+  // 001 is a valid three-digit literal, but the number 1 encodes back to just "1".
+  const code = S.String.check(S.isPattern(/^\d{3}$/)).pipe(S.decodeTo(S.NumberFromString))
+  const declarations = {...room, config:config({code})}
+  const file = withStart('config --code "123" as first\nconfig --code "001" as last')
+  const opened = []
+  assert.throws(() => Effect.runSync(link(read(file), declarations, {policy:limits}).launch(({alias}) => {
+    opened.push(alias)
+    return Effect.succeed({alias, notebook:alias, invoke:assert.fail})
+  })), error => {
+    assert.equal(error.message, 'Invalid argument --code for config')
+    assert.equal(error.diagnostic.fields.location.column, 15)
+    assert.match(error.diagnostic.fields.hint, /stored/)
+    return true
+  })
+  assert.deepEqual(opened, [])
+  const valid = link(read(file.replace('001','456')), declarations, {policy:limits})
+  assert.deepEqual(valid.starts.slice(-2).map(start => start.args), [{code:123},{code:456}])
+})
+
 test('bad flags on the last start identify the token before any connection opens', () => {
   for (const [line, key, token] of [
     ['config --branch main as job', 'count', 'job'],

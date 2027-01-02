@@ -1,7 +1,7 @@
 import { read } from '@kalfa/fabsh'
 import { carry, make } from '@kalfa/diagnostics/Diagnostic'
 import { location } from './name-error.ts'
-import { Effect, Schema, SchemaIssue } from 'effect'
+import { Effect, Result, Schema, SchemaIssue } from 'effect'
 import { checkHandlers, readScript } from './script.ts'
 import { run, type Catalog, type Definition, type IO, type Occurrence, type Outcome, type Request } from './fom.ts'
 
@@ -82,13 +82,23 @@ function localStart(script: Pick<Script, 'file' | 'imports'>, node: Script['star
     }
     literals[key] = value.text
   }
-  const decoded = Schema.decodeUnknownResult(Schema.Struct(program.args))(literals)
-  if (decoded._tag === 'Success') return {name, alias, program, args: decoded.success}
-  const issue = formatIssue(decoded.failure.issue).issues[0]!
+  const schema = Schema.Struct(program.args)
+  const decoded = Schema.decodeUnknownResult(schema)(literals)
+  // Like native open, check both directions of the storage codec. A value
+  // can decode from literal text but fail to encode back to valid JSON.
+  const storage = Schema.toCodecJson(schema)
+  const strict = {onExcessProperty:'error'} as const
+  const checked = Result.flatMap(decoded, args => Schema.encodeUnknownResult(storage, strict)(args).pipe(
+    Result.flatMap(Schema.decodeUnknownResult(storage, strict)),
+    Result.map(() => args),
+  ))
+  if (Result.isSuccess(checked)) return {name, alias, program, args:checked.success}
+  const issue = formatIssue(checked.failure.issue).issues[0]!
   const key = String(issue.path![0])
   const arg = node.args.find(arg => arg.name.text === key)
   if (!arg) return reject('Missing', key, node.alias.range.start, `Supply --${key} before as ${alias}.`)
-  return reject('Invalid', key, arg.value.range.start, issue.message)
+  const hint = Result.isFailure(decoded) ? issue.message : `This value cannot be stored. ${issue.message}`
+  return reject('Invalid', key, arg.value.range.start, hint)
 }
 
 // Bind declarations only. Even the last handler must check before a host can
