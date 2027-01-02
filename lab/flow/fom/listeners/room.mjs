@@ -2,40 +2,22 @@
 import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Effect, Schema } from 'effect'
-import { read } from '@kalfa/fabsh'
-import { Program } from '@kalfa/program'
+import { Effect } from 'effect'
+import { Inbox, liveInbox } from './inbox.mjs'
 import { open } from '@kalfa/program/lab'
 import { fileJournal } from '@kampus/tea/node'
 import { Notes, NotesLive } from '../../../../examples/notes/whole/Notes.ts'
 import { CanRead, Load } from '../../../../examples/notes/whole/Theme.ts'
-import { run } from '../fom.ts'
+import { compile, run } from '../fom.ts'
 import { close, connect, eligible } from './listeners.mjs'
 
 const [root, script] = process.argv.slice(2)
 const trace = (...row) => appendFileSync(join(root, 'trace'), JSON.stringify(row) + '\n')
-const Inbox = Program.make('Inbox', {
-  args: {}, outputs: {}, events: { received: Notes.events.saved },
-  operations: { notify: { input: Notes.events.saved, success: Schema.Int, error: Schema.Never } },
-})
-const live = Inbox.implement(({ emit }) => Effect.succeed({ outputs: {}, operations: {
-  notify: Effect.fn(function* (note) {
-    trace('entered', note)
-    yield* emit('received', note)
-    return note.id
-  }),
-} }))
-
-// This is one direct call, not general support for one-line handlers in compile().
+const live = liveInbox(note => trace('entered', note))
 const text = readFileSync(new URL('notify.fab', import.meta.url), 'utf8')
-const tokens = read(text, 'script').tokens.filter(t => !['gap', 'break'].includes(t.kind)).map(t => t.raw)
-assert.deepEqual(tokens, ['on', '@mine#saved', '->', '@can', ':', 'notify'])
-const when = tokens[1].slice(1).split('#'), binding = tokens[3].slice(1), operation = tokens[5]
-assert.equal(Notes.events[when[1]], Inbox.operations[operation].input)
-assert.equal(Inbox.operations[operation].error, Schema.Never)
-const definition = { when, input: { id: 'input' }, chain: { handlers: [], steps: [
-  { kind: 'call', id: 'call', operation: { binding, operation }, success: { id: 'answer' } },
-] } }
+const definition = compile(text, {mine:Notes,can:Inbox})
+const {when} = definition
+const {binding,operation} = definition.chain.steps[0].operation
 
 function file(name) {
   const path = join(root, name)

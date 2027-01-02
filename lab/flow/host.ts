@@ -50,7 +50,7 @@ export function stream(journal: FencedJournal, alias: string, name: string) {
   })
 }
 
-function bind<D extends Program.Declaration>(notebook: string, program: D, host: Host<D>) {
+export function bind<D extends Program.Declaration>(notebook: string, program: D, host: Host<D>) {
   return { notebook, call(kind: 'send' | 'lookup', id: string, name: string, input: unknown) {
     const op = program.operations[name]
     if (!op || !Schema.is(op.input)(input)) throw new Error(`Unexpected input for ${name}`)
@@ -198,12 +198,12 @@ export function connectNative<E extends Entry>(
   return entry.connect(alias, instanceJournal(directory, alias), ...args)
 }
 
-export function nativeCaller(selected: Connected, refusal: Job['refusal'], observer: Pick<Services,'observe'>) {
+export function nativeCaller(selected: Connected, refusal: Job['refusal'] | undefined, observer: Pick<Services,'observe'>) {
   return async (kind: 'send' | 'lookup', request: Request): Promise<Outcome> => {
     const { id, target: [, operation], input } = request
     const result = await Effect.runPromise(Effect.result(selected.call(kind, id, operation, input)))
     const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
-      result.failure instanceof refusal ? { kind: 'failure', error: result.failure } :
+      refusal && result.failure instanceof refusal ? { kind: 'failure', error: result.failure } :
       kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
     observer.observe(kind, request, outcome)
     return outcome
