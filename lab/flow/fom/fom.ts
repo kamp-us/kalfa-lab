@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { Schema } from 'effect'
 import { errorTag, type IO as FlowIO, type Occurrence, type Outcome, type Request } from '../flow.ts'
 import type { Body, Call, Chain, Definition, Step } from './compile.ts'
 
@@ -23,7 +24,8 @@ export async function checkAnswer(io: AnswerReader, request: Request): Promise<O
 type Values = Record<string, unknown>
 type Invocation = { site: string, request: Request, values: Values }
 type SavedCall = Invocation & { kind: 'waiting' | 'retry' }
-export type Checkpoint = SavedCall | { kind: 'done' }
+export type Emitted = { id:string, name:string, final:boolean, data:Schema.Json }
+export type Checkpoint = SavedCall | { kind: 'done', emission?: Emitted }
 
 // Two independent runs can reach the same site for the same event.
 // Only a fresh call gets an identity. All recovery paths use the saved request.
@@ -109,6 +111,14 @@ export async function runBody(definition: Body, id: string, data: unknown, io: B
         io.mapped(current)
         values[step.output.id] = current
         continue
+      }
+      if (step.kind === 'emit') {
+        // The last event and the completed handler are one durable write.
+        // A restart never has to reconstruct the event from a later value.
+        const {name,final} = step.event
+        const data = Schema.encodeUnknownSync(Schema.toCodecJson(step.schema),{onExcessProperty:'error'})(current)
+        io.save(id, {kind:'done',emission:{id:randomUUID(), name, final, data}} satisfies Checkpoint)
+        return {kind:'success',value:current}
       }
       const request = resume ? restore(step, resume.request) : issue(step, current, io)
       const answer = await invoke(io, id, { site: step.id, request, values }, resume?.kind ?? 'fresh')

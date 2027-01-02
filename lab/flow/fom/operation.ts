@@ -96,7 +96,15 @@ export function linkOperation(file: SourceFile, programs: Catalog, header = read
           },
         })
       }
-      return { hosts, invoke }
+      function ended() {
+        for (const step of body.chain.steps) {
+          if (step.kind !== 'call') continue
+          const name = hosts.get(step.operation.binding)?.ended?.()
+          if (name) return name
+        }
+        return undefined
+      }
+      return { hosts, invoke, ended }
     })
   }
   // Existing argument-free consumers check their starts at link time.

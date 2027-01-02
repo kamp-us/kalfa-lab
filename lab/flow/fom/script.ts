@@ -1,5 +1,5 @@
 import { read, type Line, type Reading } from '@kalfa/fabsh'
-import { handlers, reader } from './parse.ts'
+import { handlers, reader, type EventName } from './parse.ts'
 import { compileHandler } from './compile.ts'
 import type { Parameters } from './startup.ts'
 import type { Catalog } from '../flow.ts'
@@ -78,6 +78,7 @@ export function readScript(file: SourceFile, parsed = readHeader(file)) {
   let body = tokens
   let forward: ReturnType<typeof forwarding> | undefined
   let exposure: ReturnType<typeof publicOperation> | undefined
+  let event: EventDeclaration | undefined
   // Forwarding lines refer to existing declarations. A grouped operation
   // body is still read by parseOperation, not treated as a forwarding line.
   for (;;) {
@@ -88,15 +89,35 @@ export function readScript(file: SourceFile, parsed = readHeader(file)) {
     if (end < 0) throw Error(`Expected a handler after ${first.raw}`)
     const line = body.slice(0,end)
     if (first.raw === 'events') {
-      if (forward) throw Error('Only one forwarded event per script')
-      forward = forwarding(line)
+      if (forward || event) throw Error('Only one public event per script')
+      if (line.some(token => token.raw === '{')) event = eventDeclaration(line)
+      else forward = forwarding(line)
     } else {
       if (exposure) throw Error('Only one forwarded operation per script')
       exposure = publicOperation(line)
     }
     body = body.slice(end + 1)
   }
-  return { ...header, forward, exposure, handlers: handlers(body) }
+  return { ...header, forward, event, exposure, handlers: handlers(body) }
+}
+
+export type EventDeclaration = EventName & { fields: string[] }
+function eventDeclaration(line: readonly Token[]): EventDeclaration {
+  const cursor = reader(line)
+  cursor.want('events')
+  const event = cursor.eventName()
+  cursor.want('{')
+  const fields: string[] = []
+  if (cursor.peek() !== '}') for (;;) {
+    const field = cursor.name()
+    if (fields.includes(field)) throw Error(`Duplicate event field ${field}`)
+    fields.push(field)
+    if (cursor.peek() !== ',') break
+    cursor.take()
+  }
+  cursor.want('}')
+  if (cursor.peek() !== undefined) throw Error('Unexpected text after event declaration')
+  return {...event,fields}
 }
 
 function publicOperation(line: readonly Token[]) {
@@ -116,11 +137,25 @@ function forwarding(line: readonly Token[]) {
 }
 
 export function checkHandlers(script: ReturnType<typeof readScript>, catalog: Catalog, parameters?: Parameters) {
+  return checkedScript(script, catalog, parameters).definitions
+}
+
+export function checkedScript(script: ReturnType<typeof readScript>, catalog: Catalog, parameters?: Parameters) {
   if (script.forward) {
     const {binding, event} = script.forward
     if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
       throw Error(`Missing event ${binding}#${event}`)
     }
   }
-  return script.handlers.map(handler => compileHandler(handler, catalog, script.file, parameters))
+  const definitions = script.handlers.map(handler => compileHandler(handler, catalog, script.file, parameters, script.event))
+  const emissions = definitions.flatMap(({chain}) => chain.steps.filter(step => step.kind === 'emit'))
+  const emitted = emissions[0]
+  if (script.event) {
+    const {name,fields} = script.event
+    if (!emitted) throw Error(`No emission for #${name}`)
+    if (emissions.some(site => fields.some(key => site.schema.fields[key] !== emitted.schema.fields[key]))) {
+      throw Error(`Inconsistent event fields for #${name}`)
+    }
+  }
+  return {definitions,emitted}
 }

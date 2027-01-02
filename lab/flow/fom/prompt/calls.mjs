@@ -85,6 +85,8 @@ export function calls(dir, mounts) {
       if (cause instanceof InvalidFlag) return error(cause.message,cause.offset)
       throw cause
     }
+    // Don't disclose the name of a private event through a forwarded call.
+    if (mount.ended?.()) return error(`${name} was not sent. Its recipient ended. Restarting the room does not start a new instance.`,verb.range.start)
     const row = {actor,notebook:notebookOf(mount),request:randomUUID(),operation,input}
     const next = [...rows,row]
     writeFileSync(file+'.next',JSON.stringify(next),{mode:0o600})

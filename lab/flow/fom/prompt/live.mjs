@@ -4,8 +4,8 @@ import { join, parse, relative } from 'node:path'
 import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
 import { mount } from '../demo/main.mjs'
 import { readJob } from '../script.ts'
-import { operationJob } from './operation.mjs'
-import { deliveryProgress, store, load } from './progress.mjs'
+import { childrenOf, operationJob } from './operation.mjs'
+import { deliveryProgress, membership, store, load } from './progress.mjs'
 import { read } from '@kalfa/fabsh'
 import { Effect, Exit, Schema, Scope } from 'effect'
 import { stream } from '../../host.ts'
@@ -74,20 +74,27 @@ export function live(dir, path) {
       // Keep existing Watch rooms independent of the offered file on reopen.
       const loaded = script.exposure ? mount(root,file.path,dir) : undefined
       if (loaded?.play) throw Error('The CI sample schedule is not a prompt room.')
-      const {choices, plan} = prepare(source, parse(file.path).name, caller, loaded?.declarations ?? localRoom.declarations,script)
+      const children = childrenOf(dir,script,loaded?.children,members)
+      // Preserve lazy script declarations. Don't load Repair just to copy the catalog.
+      const declarations = Object.create(null,Object.getOwnPropertyDescriptors(loaded?.declarations ?? localRoom.declarations))
+      Object.assign(declarations,children.declarations)
+      const {choices, plan} = prepare(source, parse(file.path).name, caller, declarations,script)
       const local = loaded?.room() ?? localRoom
-      const connect = local.prepare?.(plan.starts) ?? local.connect
+      const connect = children.prepare(plan.starts,local.prepare?.(plan.starts) ?? local.connect)
       const watches = plan.starts.filter(start => start.program === Watch)
       const handled = watches.some(({alias}) =>
         plan.definitions.some(({when}) => when[0] === alias && when[1] === 'scanned'))
       if (!handled && !script.exposure) throw Error('This room needs a handler for a Watch scanned event')
-      if (plan.forward && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
-      const progress = deliveryProgress(dir,!!members)
-      const opened = await open(plan.launch(connect))
+      const fromChild = plan.forward && plan.starts.some(start => start.alias === plan.forward.binding &&
+        Object.hasOwn(children.declarations,start.name))
+      if (plan.forward && !fromChild && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
+      const progress = deliveryProgress(dir,!!members,plan.emitted)
+      const opened = await open(plan.launch(connect,progress))
       const listener = await open(delivery(dir, progress))
       // The job owns its local instances. Don't silently take a replacement
       // with an empty log for a source with no outstanding deliveries.
-      const actual = {local:[...opened.hosts].map(([alias,host]) => [alias,host.notebook]),listener:listener.notebook}
+      const actual = {local:children.any ? membership(opened.hosts,members?.local)
+        : [...opened.hosts].map(([alias,host]) => [alias,host.notebook]),listener:listener.notebook}
       if (members && JSON.stringify(members) !== JSON.stringify(actual)) {
         throw Error('Missing history: restore the original job instances and listener before reopening.')
       }
@@ -96,15 +103,16 @@ export function live(dir, path) {
       const dispatch = dispatcher(plan,opened,alias => books.get(choices.get(alias))?.client(),{
         progress,
         async publish(name, data, id) {
+          if (fromChild) return // Public history reads the child's committed stream directly.
           await listener.receive(id,data)
           reports.push(data)
         },
       })
       const [start] = read(caller,'script').nodes
-      const forward = plan.forward && {
+      const forward = plan.emitted ? {name:plan.emitted.event.name,log:progress.stream(start.alias.text,listener.notebook)} : plan.forward && {
         name:plan.forward.event, log:opened.hosts.get(plan.forward.binding).log,
       }
-      return {alias:start.alias.text, public:opened.public, forward, choices,
+      return {alias:start.alias.text, public:opened.public, forward, choices, ended:progress.ended,
         watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch, members:actual}
     }
     function register(running) {
@@ -146,9 +154,11 @@ export function live(dir, path) {
       if (!job) return error('Start the script before simulating a scan.')
       if (!job.watches.length) return error('This script has no Watch to scan.')
       await job.dispatch()
+      if (job.ended?.()) return error(`This script ended with #${job.ended()}.`)
       const change = randomUUID()
       reports.length = 0
       for (const watch of job.watches) {
+        if (job.ended?.()) break
         const event = await presentChange(watch,{path,change})
         if (event) await job.dispatch(event)
       }

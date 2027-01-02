@@ -1,0 +1,9 @@
+from . use once, feedback
+
+once --repository ink --intent fix --scope src as night
+feedback --repository ink as ledger
+
+operations submit @night:receive
+events reviewed @night#reviewed
+
+on @night#reviewed ( -> { commentId: .commentId, reason: .evidence } -> @ledger:flag )

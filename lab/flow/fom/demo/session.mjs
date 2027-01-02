@@ -33,6 +33,7 @@ export function dispatcher(plan, {hosts, handle}, client, {progress, publish}) {
     }
     async function collect() {
       for (const host of hosts.values()) {
+        await host.dispatch?.()
         const {events} = await Effect.runPromise(host.log)
         for (const event of events) enqueue(event)
       }

@@ -2,7 +2,8 @@ import { Schema } from 'effect'
 import { StartupRead, type Parameters } from './startup.ts'
 import { carry, make, type Location } from '@kalfa/diagnostics/Diagnostic'
 import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
-import { parse, type parseOperation, type Field, type Path } from './parse.ts'
+import { parse, type parseOperation, type Field, type Path, type Route, type EventName } from './parse.ts'
+import type { EventDeclaration } from './script.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
 
 const missingRecipient = make('fabsh/missing-recipient', {
@@ -42,8 +43,9 @@ export type Call = {
   forwardError?: Schema.Codec<unknown, unknown>
   success: Slot
 }
-export type Step = Mapping | Call
-export type Chain = { steps: readonly [...Step[], Call], handlers: readonly Handler[] }
+export type Emit = { kind:'emit', event:EventName, schema:Schema.Struct<Fields> }
+export type Step = Mapping | Call | Emit
+export type Chain = { steps: readonly [...Step[], Call | Emit], handlers: readonly Handler[] }
 export type Handler = { source: { tag: string, sources: string[] }, input: Slot, chain: Chain, location?: Location }
 export type Body = { input: Slot, chain: Chain }
 export type Definition = Body & { when: Endpoint }
@@ -102,14 +104,14 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
   return compileHandler(parse(source), catalog, file)
 }
 
-export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalog, file?: SourceFile, parameters?: Parameters): Definition {
+export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalog, file?: SourceFile, parameters?: Parameters, declared?: EventDeclaration): Definition {
   const { when } = parsed
   const [binding, event] = when
   if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
     throw new Error(`Missing event ${binding}#${event}`)
   }
 
-  const { body } = compileBody('handler', parsed, catalog[binding]!.events[event]!, catalog, file, parameters)
+  const { body } = compileBody('handler', parsed, catalog[binding]!.events[event]!, catalog, file, parameters, declared)
   return { when, ...body }
 }
 
@@ -151,8 +153,34 @@ export function compileOperation(parsed: ReturnType<typeof parseOperation>, cata
   return { body, declaration: { input, success: reply, error } }
 }
 
-type Routes = { first: Path, success: Path[], refusal?: ReturnType<typeof parse>['refusal'] }
-function compileBody(kind: 'handler' | 'operation', { first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile, parameters?: Parameters) {
+const eventMismatch = make('fabsh/event-mismatch', {
+  explain: 'Emit the declared fields and use ! on both names for a final event, or neither for an ordinary one.',
+})
+function emission(event: EventName, shape: Shape, declared?: EventDeclaration, file?: SourceFile): Emit {
+  const label = ({name,final}: EventName) => name + (final ? '!' : '')
+  function reject(message: string, hint: string): never {
+    if (!file) throw Error(message)
+    const diagnostic = carry(eventMismatch,{message,hint,location:location(file,event.offset)})
+    throw Object.assign(Error(message),{diagnostic})
+  }
+  if (!declared) return reject(`Undeclared event #${label(event)}`, 'Declare the event before its handler.')
+  if (label(event) !== label(declared)) {
+    return reject(`#${label(event)} does not match ${label(declared)}`,`Emit #${label(declared)} here.`)
+  }
+  const fields = shapeFields(shape)
+  if (!fields || Object.keys(fields).length !== declared.fields.length || declared.fields.some(key => !Object.hasOwn(fields,key))) {
+    return reject(`Wrong fields for #${event.name}`,`Supply exactly { ${declared.fields.join(', ')} }.`)
+  }
+  const entries = declared.fields.map(key => {
+    const codec = fields[key]!
+    if (codec instanceof StartupRead) return reject(`Cannot infer event field ${key}`, 'Map a typed value from the handler.')
+    return [key,codec] as const
+  })
+  return {kind:'emit',event,schema:Schema.Struct(Object.fromEntries(entries))}
+}
+
+type Routes = { first: Route, success: Route[], refusal?: ReturnType<typeof parse>['refusal'] }
+function compileBody(kind: 'handler' | 'operation', { first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile, parameters?: Parameters, declared?: EventDeclaration) {
   const failure = refusal?.failure
   let next = 0
   const id = () => String(next++)
@@ -191,16 +219,16 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
       : 'Use a field from the previous mapping or a name already bound on this refusal path.'
   }
 
-  function missingName(route: Path, current: Value, scope: Scope, alias: string, { name, field, offset }: Field) {
+  function missingName(route: Route, current: Value, scope: Scope, alias: string, { name, field, offset }: Field) {
     if (!file) return new Error(`Unknown name $${alias}`)
     // Success has already been checked when compiling the refusal. Its bindings
     // explain a failed lookup but never participate in resolving a read.
     const declaration = refusal && route === refusal.failure
-      ? success.flatMap(path => [...path.maps, path.call]).find(step => step.binding?.alias === alias)?.binding
+      ? success.flatMap(path => 'call' in path ? [...path.maps, path.call] : path.maps).find(step => step.binding?.alias === alias)?.binding
       : undefined
     // A typo in $commment.body shouldn't change which field the author reads.
     const possibleTypo = !declaration && offersField(scope, field)
-    const candidate = possibleTypo ? undefined : refusalRead(route, current, name)
+    const candidate = possibleTypo || !('call' in route) ? undefined : refusalRead(route, current, name)
     let hint = 'Check the spelling or bind the name before this read on the same path.'
     if (candidate) hint = `Use ${candidate} from the refusal here.`
     else if (declaration) hint = refusalHint(current)
@@ -214,8 +242,8 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
     }) : new UnknownName(read)
   }
 
-  function path(route: Path, current: Value, scope: Scope) {
-    const { maps, call } = route
+  function mapped(route: Route, current: Value, scope: Scope) {
+    const { maps } = route
     const steps: Mapping[] = []
     for (const map of maps) {
       bind(scope, map.binding?.alias, current)
@@ -268,6 +296,11 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
       current = { slot: { id: id() }, shape: { mapped } }
       steps.push({ kind: 'map', fields, output: current.slot })
     }
+    return { steps, current }
+  }
+  function path(route: Path, value: Value, scope: Scope) {
+    const { steps, current } = mapped(route,value,scope)
+    const { call } = route
     bind(scope, call.binding?.alias, current)
     const declaration = resolveCall(call, catalog, file)
     checkInput(current.shape, declaration.input, call, file)
@@ -283,6 +316,19 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
 
   const input = direct(schema)
   const scope: Scope = new Map()
+  const successScope = new Map(scope)
+  function finish(route: Extract<Route,{emit:EventName}>, value: Value, scope: Scope) {
+    const {steps, current} = mapped(route,value,scope)
+    const emit = emission(route.emit,current.shape,declared,file)
+    return [...steps,emit] as const
+  }
+  if ('emit' in first) {
+    if (refusal || success.length) throw Error('An event ends this chain')
+    const steps = finish(first,input,scope)
+    for (const slot of unused) throw Error(`Unused name $${slot.alias}`)
+    const body: Body = {input:input.slot,chain:{steps,handlers:[]}}
+    return {body,reply:Schema.Never,error:Schema.Never}
+  }
   const start = path(first, input, scope)
   if (refusal && errorTag(start.declaration.error) !== refusal.tag) {
     const message = `Call must declare tagged error ${refusal.tag}`
@@ -295,8 +341,9 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
     throw Object.assign(Error(message), {diagnostic})
   }
   // Both continuations inherit only names bound at the call, not each other's replies.
-  const successScope = new Map(scope)
+  for (const [name,value] of scope) successScope.set(name,value)
   const prefix: Step[] = []
+  let ending: ReturnType<typeof finish> | undefined
   let last = start
   function checkCall(call: ReturnType<typeof path>, final: boolean) {
     const { error } = call.declaration
@@ -316,6 +363,11 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
   if (!refusal) checkCall(start, success.length === 0)
   for (const [index, route] of success.entries()) {
     prefix.push(...last.steps)
+    if ('emit' in route) {
+      if (index !== success.length - 1) throw Error('An event ends this chain')
+      ending = finish(route,last.reply,successScope)
+      break
+    }
     last = path(route, last.reply, successScope)
     checkCall(last, index === success.length - 1)
   }
@@ -331,6 +383,6 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
     })
   }
   for (const slot of unused) throw new Error(`Unused name $${slot.alias}`)
-  const body: Body = { input: input.slot, chain: { steps: [...prefix, ...last.steps], handlers } }
+  const body: Body = { input: input.slot, chain: { steps: [...prefix, ...(ending ?? last.steps)], handlers } }
   return { body, reply: last.declaration.success, error: last.site.forwardError ?? Schema.Never }
 }
