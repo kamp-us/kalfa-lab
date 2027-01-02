@@ -80,7 +80,7 @@ export function operationJob(dir, script, name, caller, files, saved) {
     const exposed = {alias,notebook,program:parent.program,invoke,ended}
     async function dispatch() {
       const pass = deliveryPass()
-      for (const host of hosts.values()) await pass.visit(host,() => host.dispatch())
+      for (const [alias,host] of hosts) await pass.visit(host,() => host.dispatch(),alias)
       pass.finish()
     }
     return {alias,choices,members,public:exposed,watches:[],dispatch}

@@ -25,6 +25,37 @@ function room() {
   return { sent, checked, io, read: () => explain(inspect(event.id, io)) }
 }
 
+test('recover the reason for a permanent refusal after the receipt but before reporting', async () => {
+  const {io,read,checked} = room()
+  const reports = [], attempts = []
+  let ended
+  const saved = io.save
+  const interrupted = {
+    ...io,
+    recipientEnded: () => ended,
+    report: message => reports.push(message),
+    send: async request => { attempts.push(request); return {kind:'notAccepted'} },
+    save(key, data) {
+      saved(key,data)
+      if (data.checkpoint.kind === 'undelivered') throw Error('cut after save')
+    },
+  }
+  assert.equal(await record(file,catalog,event,interrupted),'pending')
+  assert.equal(read().calls[0].outcome.kind,'retry')
+  ended = 'closed'
+  await assert.rejects(record(file,catalog,event,interrupted),/cut after save/)
+  assert.deepEqual(reports,[])
+  assert.equal(await record(file,catalog,event,interrupted),'done')
+  assert.equal(attempts.length,1)
+  assert.deepEqual(checked,[])
+  assert.equal(reports.length,1)
+  assert.match(reports[0],/@mine:save.*ended with #closed/)
+  const view = read()
+  assert.deepEqual(view.calls[0].outcome,{kind:'undelivered',ending:'closed'})
+  assert.match(format(view),/draft.fab:3:13  @mine:save was not delivered.*#closed/)
+  assert.doesNotMatch(format(view),/succeeded|retried/)
+})
+
 test('a truthful location does not excuse a false instruction or a swapped explanation', async () => {
   const { sent, io, read } = room()
   await record(file, catalog, event, io)

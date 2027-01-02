@@ -84,6 +84,10 @@ async function run(root, first) {
     })
     if (child.error) throw child.error
     assert.deepEqual([child.status,child.signal],phase === 'cut' ? [null,'SIGKILL'] : [0,null],child.stderr)
+    if (phase !== 'cut') {
+      assert.match(child.stderr,/@night: Unfinished event @pr#commented/)
+      assert.doesNotMatch(child.stderr,/No retry sent/)
+    }
     const progress = {}
     for (const alias of ['night','day']) {
       const feedback = await steps(alias,'instances/pr','Feedback','receive',input)

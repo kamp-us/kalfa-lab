@@ -76,19 +76,30 @@ export async function run(definition: Definition, occurrence: Occurrence, io: IO
   const { id, source, data } = occurrence
   if (source[0] !== definition.when[0] || source[1] !== definition.when[1]) return 'done'
   const saved = io.load(id) as Checkpoint | undefined
-  if (saved?.kind === 'done' || saved?.kind === 'undelivered') return 'done'
+  if (saved?.kind === 'done') return 'done'
+  // The receipt is durable. Reporting may repeat if the room stops before
+  // the enclosing event is marked delivered, but the call must not repeat.
+  function report({request,ending}: Extract<Checkpoint,{kind:'undelivered'}>) {
+    const [alias, operation] = request.target
+    io.report?.(`@${alias}:${operation} was not delivered. Its recipient ended with #${ending}.`)
+  }
+  if (saved?.kind === 'undelivered') {
+    report(saved)
+    return 'done'
+  }
   // A definite refusal is safe to retry only while this same recipient
   // can still accept work. An uncertain call still needs its original
   // lookup, even after the recipient ended.
   function retired(checkpoint?: Checkpoint) {
-    if (checkpoint?.kind !== 'retry') return false
+    if (checkpoint?.kind !== 'retry' || !io.recipientEnded) return false
     const { request } = checkpoint
-    const [alias, operation] = request.target
+    const [alias] = request.target
     if (io.identify(alias) !== request.notebook) return false
-    const ending = io.recipientEnded?.(alias)
+    const ending = io.recipientEnded(alias)
     if (!ending) return false
-    io.save(id, {kind:'undelivered', request, ending} satisfies Checkpoint)
-    io.report?.(`@${alias}:${operation} was not delivered. Its recipient ended with #${ending}.`)
+    const receipt = {kind:'undelivered', request, ending} satisfies Checkpoint
+    io.save(id, receipt)
+    report(receipt)
     return true
   }
   if (retired(saved)) return 'done'

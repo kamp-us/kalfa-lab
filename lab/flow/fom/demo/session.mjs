@@ -23,16 +23,17 @@ export class PendingDelivery extends Error {}
 export function deliveryPass() {
   const waiting = new Map()
   return {
-    async visit(key, work) {
+    async visit(key, work, child) {
       if (waiting.has(key)) return
       try { await work() }
       catch (cause) {
         if (!(cause instanceof PendingDelivery)) throw cause
-        waiting.set(key,cause)
+        waiting.set(key,child ? new PendingDelivery(`@${child}: ${cause.message}`) : cause)
       }
     },
     finish() {
-      if (waiting.size) throw waiting.values().next().value
+      if (waiting.size === 1) throw waiting.values().next().value
+      if (waiting.size) throw new PendingDelivery([...waiting.values()].map(e => e.message).join('; '))
     },
   }
 }
@@ -54,8 +55,8 @@ export function dispatcher(plan, {hosts, handle}, client, {progress, publish, as
       queued.add(event.id)
     }
     async function collect() {
-      for (const host of hosts.values()) {
-        if (host.dispatch) await pass.visit(host,() => host.dispatch())
+      for (const [alias,host] of hosts) {
+        if (host.dispatch) await pass.visit(host,() => host.dispatch(),alias)
         const {events} = await Effect.runPromise(host.log)
         for (const event of events) enqueue(event)
       }

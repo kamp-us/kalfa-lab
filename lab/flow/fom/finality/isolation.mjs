@@ -110,7 +110,7 @@ on @backlog#commented ( -> { commentId: .id, reason: .body } -> @ledger:flag )
             const reply = await call(line('@desk:submit --id 51 --url here --revision rev51 --body fix'),fn => { dispatch = fn })
             assert.deepEqual(reply,{kind:'success',value:true})
             await dispatch().catch(e => {
-              if (!(e instanceof PendingDelivery)) throw e
+              if (!control || !(e instanceof PendingDelivery)) throw e
               reports.push(e.message)
             })
           }
@@ -157,6 +157,11 @@ on @backlog#commented ( -> { commentId: .id, reason: .body } -> @ledger:flag )
         assert.equal(results[0].msg.cmd.id,control ? late.id : submit)
       }
       const ledger = await steps('instances/ledger')
+      assert.equal(ledger.results.length,1,`independent flag must arrive during ${phase}`)
+      if (!control) {
+        assert.deepEqual(checkpoint,{kind:'undelivered',request:late,ending:'reviewed'})
+        assert.deepEqual(reports,['@night:receive was not delivered. Its recipient ended with #reviewed.'])
+      }
       if (ledger.results.length || delivered) {
         delivered ??= ledger.results
         assert.deepEqual(ledger.results,delivered)
@@ -171,8 +176,7 @@ on @backlog#commented ( -> { commentId: .id, reason: .body } -> @ledger:flag )
   for (const a of selected(target)) assert.deepEqual(a.request,late)
   assert.deepEqual(native.filter(n => n.id === late.id).map(n => n.kind),control ? ['send','send'] : [])
   if (control) assert.deepEqual(selected(target).map(a => a.outcome),['notAccepted','success'])
-  else assert.match(reports.join('\n'),/ended/i)
-  assert.ok(checkpoint && !['waiting','retry'].includes(checkpoint.kind))
+  if (control) assert.deepEqual(checkpoint,{kind:'done'})
   const state = new Map(read(dir,'progress.json'))
   assert.equal(state.get(key('delivered',history.events[0].id)),true)
   assert.equal(state.get(key('delivered',queued)),true)
