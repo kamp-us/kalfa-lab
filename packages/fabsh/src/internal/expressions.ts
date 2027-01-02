@@ -40,7 +40,7 @@ export function eventSource(cursor: Cursor): Endpoint {
 
 export function eventName(cursor: Cursor, prefix = ''): EventName {
   const { range } = cursor.peek();
-  const value = name(cursor, 'event', prefix);
+  const { text: value } = cursor.name(prefix, { expected: 'event' });
   if (cursor.at('!') && range.end !== cursor.peek().range.start) {
     cursor.reject('gap', 'Attach ! to the event name');
   }

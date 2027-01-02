@@ -26,6 +26,19 @@ test('replace an event without erasing the instance, separator or next statement
   }
 })
 
+test('the same dashed event can be emitted, forwarded and handled', () => {
+  const text = `events tests-done! { sha }
+on @repo#push -> #tests-done!
+events tests-done @build#tests-done
+on @build#tests-done -> @ci:notify`
+  const {nodes,faults} = read(text,'script')
+  assert.deepEqual(faults,[])
+  assert.deepEqual([nodes[0].name,nodes[1].first.emit.name,nodes[2].event,nodes[3].when[1]],
+    Array(4).fill('tests-done'))
+  assert.ok(read('events tests-done @build#other','script').faults.length)
+  assert.ok(read('events -bad @build#-bad','script').faults.length)
+})
+
 test('a question waiting for its destination is not an extra action', () => {
   const text = 'on @right#asks -> ? ->'
   for (const suffix of ['',`\r\n${next}`]) {
