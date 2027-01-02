@@ -3,7 +3,7 @@
 set -eu
 suite=composition
 case ${1-} in
-  --remind|--two-routes|--prompt|--repair|--watch|--startup) suite=${1#--}; shift ;;
+  --remind|--two-routes|--prompt|--repair|--watch|--startup|--receive) suite=${1#--}; shift ;;
   --ci) suite=ci; shift ;;
   --swap) suite=ci/swap; shift ;;
   --lost-verdict) suite=ci/recovery; shift ;;
@@ -44,7 +44,7 @@ cp lab/flow/fom/chains/demo/main.mjs "$work/lab/flow/fom/chains/demo/"
 sh "$work/packages/program/run" --mix
 packed="$work/lab/flow/fom/chains/demo/.runtime/lab/flow/fom"
 cp lab/flow/host.ts lab/flow/compile.ts lab/flow/overnight.ts "$packed/../"
-for name in composition remind two-routes ci ci/swap ci/recovery repair arguments watch demo demo/examples prompt prompt/answers prompt/calls prompt/replay prompt/reads prompt/subscriptions listeners startup; do
+for name in composition remind two-routes ci ci/swap ci/recovery repair arguments watch demo demo/examples prompt prompt/answers prompt/calls prompt/replay prompt/reads prompt/subscriptions listeners startup receive; do
   mkdir "$packed/$name"
   for file in lab/flow/fom/"$name"/*.mjs lab/flow/fom/"$name"/*.fab; do
     if [ -f "$file" ]; then cp "$file" "$packed/$name/"; fi
@@ -61,6 +61,10 @@ if [ "${1-}" = --serve ]; then
   wait "$pid"
 elif [ "$#" -gt 0 ]; then
   "$@"
+elif [ "$suite" = receive ]; then
+  node check.mjs
+  node crash.mjs
+  node compare.mjs
 elif [ "$suite" = startup ]; then
   node check.mjs
   node crash.mjs

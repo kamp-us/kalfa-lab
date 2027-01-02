@@ -110,7 +110,7 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
   return { when, ...body }
 }
 
-function resolveCall(call: Path['call'], catalog: Catalog, file?: SourceFile) {
+export function resolveCall(call: Path['call'], catalog: Catalog, file?: SourceFile) {
   const [recipient, name] = call.target
   const ops = catalog[recipient]?.operations
   if (file && ops && !Object.hasOwn(ops, name)) {

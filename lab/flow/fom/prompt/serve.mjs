@@ -87,13 +87,19 @@ async function serve(submit,signal) {
       if (signal.aborted) return
       // One room, one writer. A closed prompt cannot cancel an accepted line.
       tail = tail.then(async () => {
-        let reply
+        let reply, afterReply
         try {
-          reply = await submit(JSON.parse(line))
+          reply = await submit(JSON.parse(line), work => { afterReply = work })
         } catch (error) {
           reply = {kind:'error', message:error.message}
         }
         if (socket.writable) socket.write(JSON.stringify(reply)+'\n')
+        // Only the saved operation result goes to the caller. Drain its
+        // events on the same writer, even when that caller disconnected.
+        if (afterReply) {
+          try { await afterReply() }
+          catch (error) { console.error(`Event delivery: ${error.message}`) }
+        }
       })
     })
   })

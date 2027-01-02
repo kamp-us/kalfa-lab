@@ -77,7 +77,7 @@ export function connections(dir,mounts,author = 'local user') {
     const {definition,binding} = route(row.text,{
       [row.names.source]:source.program,[row.names.recipient]:target.program,
     })
-    const invoke = nativeCaller(bind(row.recipient,target.program,target.host),undefined,{observe(){}})
+    const invoke = nativeCaller(bind(row.recipient,target.program,target.host),{observe(){}})
     const available = events.map(({id,source:[,name],data},index) => ({id,source:row.source,name,data,position:index+1}))
     const next = eligible(row,available)
     if (row.pending && row.pendingEvent !== next[0]?.id) throw Error('Missing history for an unfinished notification')

@@ -1,5 +1,5 @@
 import { read, type Line, type Reading } from '@kalfa/fabsh'
-import { handlers } from './parse.ts'
+import { handlers, reader } from './parse.ts'
 import { compileHandler } from './compile.ts'
 import type { Parameters } from './startup.ts'
 import type { Catalog } from '../flow.ts'
@@ -64,13 +64,35 @@ export function readScript(file: SourceFile) {
   const { body: tokens, ...header } = readHeader(file)
   let body = tokens
   let forward: ReturnType<typeof forwarding> | undefined
-  if (body[0]!.raw === 'events') {
+  let exposure: ReturnType<typeof publicOperation> | undefined
+  // Forwarding lines refer to existing declarations. A grouped operation
+  // body is still read by parseOperation, not treated as a forwarding line.
+  for (;;) {
+    const first = body.find(t => t.kind !== 'break' && t.kind !== 'gap' && t.kind !== 'comment')
+    if (first?.raw !== 'events' && first?.raw !== 'operations') break
+    body = body.slice(body.indexOf(first))
     const end = body.findIndex(token => token.kind === 'break')
-    if (end < 0) throw Error('Expected a handler after events')
-    forward = forwarding(body.slice(0, end))
+    if (end < 0) throw Error(`Expected a handler after ${first.raw}`)
+    const line = body.slice(0,end)
+    if (first.raw === 'events') {
+      if (forward) throw Error('Only one forwarded event per script')
+      forward = forwarding(line)
+    } else {
+      if (exposure) throw Error('Only one forwarded operation per script')
+      exposure = publicOperation(line)
+    }
     body = body.slice(end + 1)
   }
-  return { ...header, forward, handlers: handlers(body) }
+  return { ...header, forward, exposure, handlers: handlers(body) }
+}
+
+function publicOperation(line: readonly Token[]) {
+  const cursor = reader(line)
+  cursor.want('operations')
+  const name = cursor.name()
+  const call = cursor.call()
+  if (cursor.peek() !== undefined) throw Error('Expected operations name @binding:operation')
+  return { name, call }
 }
 
 function forwarding(line: readonly Token[]) {

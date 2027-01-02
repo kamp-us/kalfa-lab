@@ -1,4 +1,6 @@
 import { read } from '@kalfa/fabsh'
+import { Program } from '@kalfa/program'
+import { resolveCall } from './compile.ts'
 import { carry, make } from '@kalfa/diagnostics/Diagnostic'
 import { location } from './name-error.ts'
 import { Effect, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
@@ -225,7 +227,17 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}, 
       }
     }
   }
-  const { forward } = script
+  const { forward, exposure } = script
+  const publicAlias = caller?.start.alias?.text
+  const published = exposure && resolveCall(exposure.call,catalog,script.file)
+  if (exposure && script.requirements.includes(exposure.call.target[0])) {
+    throw Error(`No operation client for supplied @${exposure.call.target[0]}`)
+  }
+  const program = Program.make(script.file.path, {
+    args:fields, outputs:{},
+    events:forward ? { [forward.event]:catalog[forward.binding]!.events[forward.event]! } : {},
+    operations:exposure && published ? { [exposure.name]:published } : {},
+  })
 
   function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>) {
     return Effect.gen(function* () {
@@ -242,9 +254,21 @@ export function link(script: Script, programs: Catalog, supplied: Catalog = {}, 
         }
         return status
       }
-      return {hosts, handle}
+      // Forward the caller's original request, including on lookup. Only
+      // the address changes. The event handler is not part of this reply.
+      function expose({name,call}: NonNullable<Script['exposure']>) {
+        const [binding,operation] = call.target
+        const notebook = calls.identify(binding)
+        const invoke: Connection['invoke'] = async (method,request) => {
+          if (publicAlias && request.target[0] !== publicAlias) throw Error(`Unknown instance @${request.target[0]}`)
+          if (request.target[1] !== name) throw Error(`Missing operation ${request.target[1]}`)
+          return calls[method]({...request,target:[binding,operation]})
+        }
+        return { program, notebook, invoke, name, alias:publicAlias, operation }
+      }
+      return {hosts, handle, public:exposure && expose(exposure)}
     })
   }
-  return { get starts() { return starts() }, catalog, definitions, forward, launch,
+  return { get starts() { return starts() }, catalog, definitions, forward, program, launch,
     get startup() { return startup.encoded() } }
 }

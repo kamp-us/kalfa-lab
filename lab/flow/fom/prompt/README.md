@@ -2,6 +2,8 @@
 
 Use Node 26, pnpm 12, `patch` and a Unix machine. Run these commands from the checkout root. Choose a new directory you own, outside the checkout. One room process stays in the foreground. The prompts below are separate processes, not tabs sharing an input buffer.
 
+For a script that accepts a public operation instead of a simulated scan, see [Send a comment to Overnight](../receive/README.md).
+
 ## Start the room
 
 ```sh
