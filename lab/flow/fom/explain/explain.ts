@@ -66,7 +66,8 @@ export function format({ occurrence, calls, diagnostics }: ReturnType<typeof exp
   for (const call of calls) {
     const { outcome } = call
     if (outcome.kind === 'waiting' || outcome.kind === 'retry') continue
-    const result = outcome.kind === 'refusal' ? `returned ${outcome.tag}` : 'succeeded'
+    const result = outcome.kind === 'undelivered' ? `was not delivered because the recipient ended with #${outcome.ending}`
+      : outcome.kind === 'refusal' ? `returned ${outcome.tag}` : 'succeeded'
     lines.push(`${Diagnostic.formatLocation(call.location)}  ${name(call)} ${result}.`)
     if (outcome.kind === 'refusal') {
       lines.push(`${Diagnostic.formatLocation(outcome.handler)}  Entered the ${outcome.tag} handler.`)

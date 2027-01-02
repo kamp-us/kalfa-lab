@@ -139,7 +139,7 @@ export function live(dir, path) {
       // available for direct commands but don't let a new scan overtake it.
       yield* Effect.promise(() => job.dispatch().catch(cause => {
         if (!(cause instanceof PendingDelivery)) throw cause
-        console.error(`${cause.message}. No retry sent.`)
+        console.error(`${cause.message}. Delivery is still pending.`)
       }))
       if (job.questions) yield* Effect.promise(job.questions.list)
     }

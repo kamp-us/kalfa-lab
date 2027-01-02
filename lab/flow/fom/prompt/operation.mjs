@@ -6,7 +6,7 @@ import { checkpoints, guardScript } from '../../host.ts'
 import { callerArguments, handlerProgram, scriptStart } from '../engine.ts'
 import { linkOperation } from '../operation.ts'
 import { readScript } from '../script.ts'
-import { dispatcher } from '../demo/session.mjs'
+import { dispatcher, deliveryPass } from '../demo/session.mjs'
 import { deliveryProgress, membership } from './progress.mjs'
 
 // The parent sees only the child's declared interface. Its listener never
@@ -79,7 +79,9 @@ export function operationJob(dir, script, name, caller, files, saved) {
     const members = {notebook,local:membership(hosts,saved?.local)}
     const exposed = {alias,notebook,program:parent.program,invoke,ended}
     async function dispatch() {
-      for (const host of hosts.values()) await host.dispatch()
+      const pass = deliveryPass()
+      for (const [alias,host] of hosts) await pass.visit(host,() => host.dispatch(),alias)
+      pass.finish()
     }
     return {alias,choices,members,public:exposed,watches:[],dispatch}
   })

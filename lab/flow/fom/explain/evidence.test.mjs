@@ -25,6 +25,40 @@ function room() {
   return { sent, checked, io, read: () => explain(inspect(event.id, io)) }
 }
 
+for (const [original, current] of [['closed','closed'],['closed',undefined],['reviewed','closed']])
+test(`recover the original #${original} after interruption when the host now reports ${current}`, async () => {
+  const {io,read,checked} = room()
+  const reports = [], attempts = []
+  let ended
+  const saved = io.save
+  const interrupted = {
+    ...io,
+    recipientEnded: () => ended,
+    report: message => reports.push(message),
+    send: async request => { attempts.push(request); return {kind:'notAccepted'} },
+    save(key, data) {
+      saved(key,data)
+      if (data.checkpoint.kind === 'undelivered') throw Error('cut after save')
+    },
+  }
+  assert.equal(await record(file,catalog,event,interrupted),'pending')
+  assert.equal(read().calls[0].outcome.kind,'retry')
+  ended = original
+  await assert.rejects(record(file,catalog,event,interrupted),/cut after save/)
+  // The original ending must come from the receipt, not the current host.
+  ended = current
+  assert.deepEqual(reports,[])
+  assert.equal(await record(file,catalog,event,interrupted),'done')
+  assert.equal(attempts.length,1)
+  assert.deepEqual(checked,[])
+  assert.equal(reports.length,1)
+  assert.equal(reports[0],`@mine:save was not delivered. Its recipient ended with #${original}.`)
+  const view = read()
+  assert.deepEqual(view.calls[0].outcome,{kind:'undelivered',ending:original})
+  assert.ok(format(view).includes(`draft.fab:3:13  @mine:save was not delivered because the recipient ended with #${original}.`))
+  assert.doesNotMatch(format(view),/succeeded|retried/)
+})
+
 test('a truthful location does not excuse a false instruction or a swapped explanation', async () => {
   const { sent, io, read } = room()
   await record(file, catalog, event, io)

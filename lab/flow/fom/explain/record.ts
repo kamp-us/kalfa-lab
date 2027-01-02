@@ -5,6 +5,7 @@ import type { SourceFile } from '../name-error.ts'
 type Outcome =
   | { kind: 'waiting' } | { kind: 'retry' } | { kind: 'success' }
   | { kind: 'refusal', tag: string, handler: Diagnostic.Location }
+  | { kind: 'undelivered', ending: string }
 type Call = { id: string, notebook: string, target: Endpoint, location: Diagnostic.Location, outcome: Outcome }
 export type View = { occurrence: string, calls: Call[] }
 
@@ -29,6 +30,11 @@ export async function record({ path, text }: SourceFile, catalog: Catalog, event
       return
     }
     const { id, notebook, target } = checkpoint.request
+    if (checkpoint.kind === 'undelivered') {
+      if (last?.id !== id || last.notebook !== notebook) throw Error('Missing refused call')
+      last.outcome = { kind: 'undelivered', ending: checkpoint.ending }
+      return
+    }
     const outcome = { kind: checkpoint.kind }
     if (last?.id === id) {
       last.outcome = outcome
@@ -51,6 +57,8 @@ export async function record({ path, text }: SourceFile, catalog: Catalog, event
   return run(definition, event, {
     identify: name => io.identify(name),
     mapped: value => io.mapped(value),
+    recipientEnded: alias => io.recipientEnded?.(alias),
+    report: message => io.report?.(message),
     readOutput: async (binding, output) => io.readOutput?.(binding, output),
     send: request => io.send(request),
     lookup: request => io.lookup(request),
