@@ -41,12 +41,7 @@ function mount(path, dir, legacyCI) {
   }
 }
 
-const args = process.argv.slice(2)
-const legacyCI = args[0] === '--ci'
-if (legacyCI) args.shift()
-const [path, caller] = args
-const dir = mkdtempSync(join(tmpdir(),'fabsh-'))
-try {
+export async function playFile(dir, path, caller, legacyCI = false) {
   const host = mount(path,dir,legacyCI)
   // A filename isn't necessarily a language identifier (from.fab, ci.v1.fab).
   // Only an explicit caller needs to name the file it is starting.
@@ -54,13 +49,23 @@ try {
   const start = caller ?? host.sampleStart ?? 'example as today'
   const checked = prepare({path, text:readFileSync(path,'utf8')},name,start,host.declarations)
   await host.play(checked)
-} catch (error) {
-  const report = error.diagnostic?.fields
-  const where = report?.location ? formatLocation(report.location) : error.sourcePath ?? path
-  console.error(`${where}: ${report?.message ?? error.message}`)
-  if (report?.hint) console.error(report.hint)
-  process.exitCode = 1
-} finally { rmSync(dir, {recursive:true, force:true}) }
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2)
+  const legacyCI = args[0] === '--ci'
+  if (legacyCI) args.shift()
+  const [path, caller] = args
+  const dir = mkdtempSync(join(tmpdir(),'fabsh-'))
+  try { await playFile(dir, path, caller, legacyCI) }
+  catch (error) {
+    const report = error.diagnostic?.fields
+    const where = report?.location ? formatLocation(report.location) : error.sourcePath ?? path
+    console.error(`${where}: ${report?.message ?? error.message}`)
+    if (report?.hint) console.error(report.hint)
+    process.exitCode = 1
+  } finally { rmSync(dir, {recursive:true, force:true}) }
+}
 
 async function run({plan, choices}, {attach, connect}) {
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {

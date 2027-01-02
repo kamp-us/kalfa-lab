@@ -40,7 +40,7 @@ On a fresh notebook this saves note 7. No report yet. Press Ctrl-D. From the ord
 ./fabsh --scan "$HOME/fabsh-test" ./exports/mix.wav
 ```
 
-One report contains `ids:[7]`. The scan command prints only new forwarded events, not the private note text. Both prompts can be closed. There's no file watcher.
+One report contains `ids:[7]`. The scan command prints only new forwarded events, not the private note text. Both prompts can be closed. `--scan` supplies a simulated change to every running [Watch](../watch/README.md). Each records the input, even for a nonmatching path. Only a direct child of its configured directory emits `scanned`. Nothing monitors your filesystem.
 
 ## Restart without starting Remind again
 

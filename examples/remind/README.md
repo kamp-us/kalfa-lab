@@ -6,7 +6,7 @@ Run [remind.fab](remind.fab) from the repository root:
 ./fabsh examples/remind/remind.fab
 ```
 
-In this example room only, the Lab supplies a sample start, `remind with { book: @mine } as today`. `use @book` has no built-in default. For both simulated scans of `./exports/mix.wav` (A and B), `#reported` lists notes `[7,8]` about the kick and snare.
+In this example room only, the Lab supplies a sample start, `remind with { book: @mine } as today`. `use @book` has no built-in default. The demo sends Watch the same four sample file changes on every run: A and B for `mix.wav` in both `./exports` and `./renders`. Watch receives `./exports` at startup. It emits `scanned` only for those two changes. Both `#reported` events list notes `[7,8]` about the kick and snare. No filesystem access is needed for these changes.
 
 Choose a different sample notebook:
 

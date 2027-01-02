@@ -17,7 +17,7 @@ The console shows synthetic private data alongside public reports. `RAW=1` also 
 
 - [The script reader](../script.ts) uses `@kalfa/fabsh` for tokens and starts, then the [handler grammar](../parse.ts) for complete handlers, including nested refusals. [The checker](../compile.ts) checks each handler against the same declarations and keeps offsets in the original file.
 - [The local host](plan.mjs) supplies Watch, Brief, Audit and the notebook choices. It checks every handler and the caller’s `with` before preparing the notebooks. [One worker](runtime.mjs) runs the same [evaluator](../fom.ts) for each handler. It saves progress separately for each change and destination. The old suite entry points only translate test inputs and observations.
-- The host simulates scans in `./exports` or `./renders` and runs ready work sequentially. One writer, fixed source and aliases, distinct change IDs, one handler per destination. Brief sees **all** active text before filtering. This is not a permission or privacy guarantee. No migration of saved jobs between versions, shared destinations, arbitrary crash safety or general scheduling claim.
+- The host supplies simulated file changes and runs ready work sequentially. [Watch](../watch/README.md) receives all candidates, checks the configured path, and emits the matching scans. One writer, fixed source and aliases, distinct change IDs, one handler per destination. Brief sees **all** active text before filtering. This is not a permission or privacy guarantee. No migration of saved jobs between versions, shared destinations, arbitrary crash safety or general scheduling claim.
 
 ## Replay
 

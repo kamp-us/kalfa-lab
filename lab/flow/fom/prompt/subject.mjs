@@ -25,7 +25,7 @@ async function inputs(dir, key, program) {
     .map(row => row.msg.cmd.input)
 }
 
-export async function run(steps) {
+export async function run(steps, inspect) {
   const root = await mkdtemp(join(tmpdir(), 'prompt-'))
   const dir = join(root,'room'), offer = join(root,'remind.fab')
   await copyFile(source,offer)
@@ -128,7 +128,9 @@ export async function run(steps) {
         assert.deepEqual(reports.slice(0, prior.length), prior)
         assert.deepEqual(scan, {kind:'scan', reports:reports.slice(prior.length)})
       }
-      rows.push({reply, reviews, reports})
+      const row = {reply, reviews, reports}
+      if (started && inspect) await limit(inspect(dir, step, row), 'inspect')
+      rows.push(row)
     }
     for (const client of clients.values()) await client.close()
     await server.close()

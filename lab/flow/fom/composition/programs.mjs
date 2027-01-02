@@ -6,7 +6,7 @@ import { open } from '@kalfa/program/lab'
 import { fileJournal } from '@kampus/tea/node'
 import { Notes, NotesLive } from '../../../../examples/notes/whole/Notes.ts'
 import { CanRead, Load } from '../../../../examples/notes/whole/Theme.ts'
-import { Brief, Audit, entries } from './plan.mjs'
+import { Watch, Brief, Audit, entries } from './plan.mjs'
 
 export const read = (dir, key) => JSON.parse(readFileSync(join(dir, key), 'utf8'))
 export const write = (dir, key, value) => writeFileSync(join(dir, key), JSON.stringify(value))
@@ -64,6 +64,20 @@ export async function prepare(dir, books) {
     trace(dir, 'prepared', {name, notebook: rows[0].state.notebook, events: emissions(rows)})
   }
 }
+
+// Only the file change comes from the outside. Each Watch applies its own path.
+export const liveWatch = Watch.implement(({args, emit}) => {
+  const prefix = args.path + '/'
+  return Effect.succeed({outputs:{}, operations:{
+    scan: Effect.fn(function* (change) {
+      if (!change.path.startsWith(prefix)) return false
+      const file = change.path.slice(prefix.length)
+      if (!file || file === '.' || file === '..' || file.includes('/')) return false
+      yield* emit('scanned', change)
+      return true
+    }),
+  }})
+})
 
 export const liveBrief = dir => Brief.implement(({ emit }) => Effect.succeed({ outputs: {}, operations: {
   review: Effect.fn(function* (packet) {

@@ -40,7 +40,7 @@ The Remind room supplies a sample start with `book: @mine` when no caller is giv
 
 [One reader](../script.ts), [one launcher](../engine.ts), [one evaluator](../fom.ts). The launcher resolves imports, arguments and bindings from declarations. It checks all handlers, opens each local alias, selects handlers by event source and name, and resumes earlier requests through the evaluator. A supplied read connection is not a local start. [Tests with an unrelated price feed](../engine.test.mjs) switch two instances of the same Program, change a read while a receipt is missing, then reopen twice.
 
-[The demo room](room.mjs) supplies local Programs, two sample comments per Feedback and two simulated scans per Watch. It supplies the proposal, verification answer and synthetic notes. No GitHub writes, real patch application, file watching or installed shell. The printed calls include private inputs. This is a trusted local trace, not the public event stream. Each invocation gets new temporary storage and in-memory progress. The packed consumer uses tea 0.45.0 and the temporary Program recovery patch.
+[The demo room](room.mjs) supplies local Programs, two sample comments per Feedback and four file changes per [Watch](../watch/README.md). Each Watch checks its own directory and emits two matching scans. It supplies the proposal, verification answer and synthetic notes. No GitHub writes, real patch application, file watching or installed shell. The printed calls include private inputs. This is a trusted local trace, not the public event stream. Each invocation gets new temporary storage and in-memory progress. The packed consumer uses tea 0.45.0 and the temporary Program recovery patch.
 
 ## Check recovery separately
 
