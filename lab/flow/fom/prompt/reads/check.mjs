@@ -44,8 +44,22 @@ for (const forward of [false,true]) await withRoom(async ({dir,offer,launch,rest
     assert.deepEqual(after.events[0].data,event.data)
     assert.ok(after.events[0].id)
   } else assert.equal(after.kind,'error')
+  const saved = await history(dir,'@can#saved')
+  assert.deepEqual(saved.events.map(row => row.data),[{id:7,text:`${path}: private words`}])
   await writeFile(offer,original)
   await restart()
+  // Both books contain ID 7. Reopening must not default the second name
+  // to the first, even when every report has the expected numeric ID.
+  const again = launch('client.mjs')
+  await again.connect()
+  for (const [actor,text] of [['mine','different'],['can',`${path}: private words`]]) {
+    const active = await again.send(`@${actor}.active`)
+    assert.deepEqual(active,{kind:'output',actor,name:'active',value:[{id:7,text}]})
+    const result = await history(dir,`@${actor}#saved`)
+    assert.deepEqual(result.events.map(row => row.data),active.value)
+    if (actor === 'can') assert.deepEqual(result,saved)
+  }
+  await again.close()
   assert.deepEqual(await history(dir,ref),after)
   assert.equal((await history(dir,'@editor#reported')).kind,'error')
 })
