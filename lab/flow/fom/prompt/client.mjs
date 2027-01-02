@@ -63,6 +63,9 @@ function render(reply) {
   switch (reply.kind) {
     case 'started': return `Started @${reply.alias}` + (reply.book ? ` with @${reply.book}` : '')
     case 'saved': return `Saved note ${reply.id} in @${reply.book}`
+    case 'connected': return `Connected ${reply.id}`
+    case 'disconnected': return `Disconnected ${reply.id}`
+    case 'present': return `Already connected by ${reply.author} (${reply.id})`
     case 'output': return JSON.stringify(reply.value)
     case 'history': return reply.events.map(({data},i) => `${i+1}. ${JSON.stringify(data)}`).join('\n') || 'No events'
     case 'found': return reply.notes.map(({id,text}) => `${id}: ${JSON.stringify(text)}`).join('\n') || 'No matches'

@@ -18,8 +18,11 @@ const argumentName = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/
 // Keep the original token ranges even in the second or later handler.
 export function reader(source: string | Reading['tokens']) {
   const raw = typeof source === 'string' ? read(source, 'script').tokens : source
-  const tokens = raw.filter(({ kind }) =>
-    kind !== 'gap' && kind !== 'break' && kind !== 'comment')
+  let line = 0
+  const tokens = raw.flatMap(token => {
+    if (token.kind === 'break') line++
+    return token.kind === 'gap' || token.kind === 'break' || token.kind === 'comment' ? [] : [{...token,line}]
+  })
   let index = 0
   const peek = () => tokens[index]?.raw
   function take() {
@@ -75,7 +78,7 @@ export function reader(source: string | Reading['tokens']) {
     if (!target.raw.startsWith('@') || !argumentName.test(target.raw.slice(1))) throw Error(`Invalid name ${target.raw}`)
     return { target: [target.raw.slice(1), name(op.raw)], offset: target.range.start }
   }
-  return { peek, take, want, name, fields, call }
+  return { peek, take, want, name, fields, call, previousLine: () => tokens[index-1]?.line }
 }
 
 function handler(cursor: ReturnType<typeof reader>) {
@@ -94,11 +97,12 @@ function handler(cursor: ReturnType<typeof reader>) {
     }
   }
 
-  want('on')
+  const {line} = want('on')
   const event = take().raw.split('#')
   if (event.length !== 2) throw new Error('Expected @binding#event')
   const when: Endpoint = [name(event[0]!, '@'), name(event[1]!)]
-  want('(')
+  const grouped = peek() === '('
+  if (grouped) want('(')
   const first = path(true)
   const success: Path[] = []
   while (peek() === '->' || peek()?.startsWith('$')) success.push(path(true))
@@ -106,7 +110,7 @@ function handler(cursor: ReturnType<typeof reader>) {
     throw new Error('Unexpected as after a call. To name its reply, put $name before the next -> on the success path.')
   }
   let refusal: { errorHandler: number, tag: string, failure: Path } | undefined
-  if (peek() === 'on') {
+  if (grouped && peek() === 'on') {
     const errorHandler = take().range.start
     const tag = name()
     const grouped = peek() === '('
@@ -115,7 +119,8 @@ function handler(cursor: ReturnType<typeof reader>) {
     if (grouped) want(')')
     refusal = { errorHandler, tag, failure }
   }
-  want(')')
+  if (grouped) want(')')
+  else if (cursor.previousLine() !== line) throw Error('Use parentheses around a multiline handler')
   return { when, first, success, refusal }
 }
 

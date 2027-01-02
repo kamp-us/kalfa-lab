@@ -102,6 +102,24 @@ For Remind started `as today`, inspect `./fabsh --history DIR '@today#reported'`
 
 `sh lab/flow/fom/composition/run --reads` compares output, public history and actual room files across archive, restore, two matching saves and restart. It also changes the script alias and internal child name and removes forwarding without disabling the handler.
 
+## Listen from now on
+
+In a fresh room:
+
+```fab
+@mine:save --text before
+on @mine#saved -> @inbox:notify
+@mine:save --text after
+```
+
+`./fabsh --history DIR '@inbox#received'` shows just 8. Repeat the `on` line in another prompt. It reports the original connection instead of adding a second notification. Close both prompts and restart the server. Save the same text again and 9 joins 8. An archive does not remove either event.
+
+`disconnect @mine#saved -> @inbox:notify` removes this connection. A new one starts from the new end of history. Changing the mapping on a live connection is an error. An unfinished delivery must be resolved before removal. A missing source or missing history is reported on the server, not treated as a successful delivery. Check the receiver's history separately from the answer to Save.
+
+This is one shared prompt flow, not a rule against repeating calls in a script. All clients have the same local user. `@inbox` is a separate mounted Program, not `@can` (a Notes notebook in this room). One handler can map fields from the event and call one other mounted Program with no declared refusal. No cycles, scheduling or general routing between running jobs. The server checks committed events at restart and after direct calls, not by polling arbitrary external journals.
+
+`sh lab/flow/fom/composition/run --subscriptions` checks two clients, two sources, a repeated connection, removal, changed mappings and recovery after killing the process on either side of the notification. The transport probe also withholds history and moves the same destination to a different name. `sh packages/program/run --listeners` checks independent flows against the same Inbox implementation and compiler.
+
 ## Boundaries
 
 - The foreground room accepts one running script. `--serve DIR [FILE]` offers [Remind](../remind/remind.fab) by default. The first successful start saves the script text and caller's binding. A second start cannot replace it. Reopening uses the saved copy. Pick a fresh room for another file or binding. The live room requires a handler for a Watch scan and forwards `reported` events. A Watch declaration by itself is not enough. An invalid start leaves the slot open for a corrected file. It is not a general interactive loader for every file.

@@ -6,6 +6,9 @@ import { Effect, Schema, Scope } from 'effect'
 import { stream } from '../../host.ts'
 import { delivery } from './delivery.mjs'
 import { calls } from './calls.mjs'
+import { connections } from './connections.mjs'
+import { Inbox, liveInbox } from '../listeners/inbox.mjs'
+import { open } from '@kalfa/program/lab'
 import { room, supplied } from '../demo/room.mjs'
 import { PendingDelivery, prepare, dispatcher } from '../demo/session.mjs'
 import { journal, notebook } from '../composition/programs.mjs'
@@ -43,7 +46,14 @@ export function live(dir, path) {
     const mounts = new Map([...books].map(([name,host]) => [name,{
       host,program:supplied[name],present,log:stream(journal(dir,name),name,supplied[name].name),
     }]))
+    const inbox = journal(dir,'inbox')
+    const host = yield* open(Inbox,liveInbox(),inbox)
+    const log = stream(inbox,'inbox',Inbox.name)
+    const {notebook:id} = yield* log
+    mounts.set('inbox',{program:Inbox,log,host:{...host,identity:{notebook:id}}})
     const direct = calls(dir,mounts)
+    const shared = connections(dir,mounts)
+    yield* Effect.promise(shared.catchUp)
     const definition = join(dir,'job.json'), history = join(dir,'progress.json')
     const reports = []
     let job
@@ -121,7 +131,7 @@ export function live(dir, path) {
 
     async function start(text,node) {
       if (job) return error('This room already has a running script. Use a fresh room for another start.')
-      if (books.has(node.alias?.text)) return error(`@${node.alias.text} is already in use`,node.alias.range.start)
+      if (mounts.has(node.alias?.text)) return error(`@${node.alias.text} is already in use`,node.alias.range.start)
       const spec = {file:{path, text:readFileSync(path,'utf8')}, caller:text}
       let running
       try { running = await launch(spec) }
@@ -172,6 +182,11 @@ export function live(dir, path) {
       if (request?.op === 'scan' && typeof request.path === 'string') return scan(request.path)
       if (!['line','history'].includes(request?.op) || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
       const {text} = request
+      if (request.op === 'line') {
+        const command = /^\s*(on|disconnect)\s+@/.exec(text)?.[1]
+        if (command === 'on') return shared.add(text)
+        if (command === 'disconnect') return shared.remove(text.replace('disconnect','on'))
+      }
       const {nodes, faults} = read(text,'prompt')
       if (faults.length) return error(faults[0].explanation, faults[0].range.start)
       if (nodes.length !== 1) return error('Expected one command')
@@ -180,8 +195,12 @@ export function live(dir, path) {
       if (node._tag === 'output') return output(node)
       if (node._tag === 'eventReference') return error(`To read earlier events, use ./fabsh --history DIR '${text.trim()}'.`)
       if (node._tag === 'start') return start(text,node)
-      if (node._tag === 'input') return direct.submit(node)
-      return error('This room accepts a script start or a notebook call.')
+      if (node._tag === 'input') {
+        const result = await direct.submit(node)
+        if (result.kind !== 'error') await shared.catchUp()
+        return result
+      }
+      return error('Expected a script start, operation, output read or event connection.')
     }
   })
 }
