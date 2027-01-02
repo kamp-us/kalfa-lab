@@ -32,10 +32,10 @@ try {
     const file = join(dir,'desk.fab')
     writeFileSync(file,source.replace('@journal:record',indent+'@journal:missing'))
     const result = spawnSync(process.execPath,[join(import.meta.dirname,'main.mjs'),file,
-      'desk with { book: @can } as today'], {encoding:'utf8'})
+      'desk with { book: @can } as today'], {encoding:'utf8', env:{...process.env,FABSH_LAB_ROOT:dir}})
     assert.equal(result.status,1)
     assert.equal(result.stdout,'')
-    assert.equal(result.stderr,`${file}:${where}: Missing operation @journal:missing\nAvailable calls: @journal:record\n`)
+    assert.equal(result.stderr,`desk.fab:${where}: Missing operation @journal:missing\nAvailable calls: @journal:record\n`)
   }
   const calls = play(source)
   const viaReport = play(indirect)

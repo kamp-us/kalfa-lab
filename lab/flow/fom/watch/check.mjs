@@ -15,7 +15,9 @@ const candidates = ['A','B'].flatMap(change => [exportsPath,rendersPath].map(dir
 const calls = rows => rows.filter(row => row.msg?._tag === 'call').map(row => row.msg.input)
 const matching = directory => candidates.filter(({path}) => path === directory+'/mix.wav')
 const root = mkdtempSync(join(tmpdir(),'watch-check-'))
+const project = process.env.FABSH_LAB_ROOT
 try {
+  process.env.FABSH_LAB_ROOT = root
   const file = join(root,'pair.fab')
   const pair = (first,second) => `from . use watch, audit
 watch --path "${first}" as left
@@ -45,13 +47,16 @@ on @right#scanned ( -> @two:record )`
     writeFileSync(file,pair(exportsPath,'./typo').replace('watch --path "./typo"',pad+'watch --path "./typo"'))
     await assert.rejects(playFile(dir,file), error => {
       assert.equal(error.diagnostic.declared.code,'fabsh/invalid-argument')
-      assert.deepEqual(error.diagnostic.fields.location,{_tag:'repo',path:file,line:pad ? 4 : 3,column:pad ? 16 : 14})
+      assert.deepEqual(error.diagnostic.fields.location,{_tag:'repo',path:'pair.fab',line:pad ? 4 : 3,column:pad ? 16 : 14})
       assert.match(error.diagnostic.fields.hint,/exports.*renders/)
       return true
     })
     assert.deepEqual(readdirSync(dir),[])
   }
-} finally { rmSync(root,{recursive:true,force:true}) }
+} finally {
+  process.env.FABSH_LAB_ROOT = project
+  rmSync(root,{recursive:true,force:true})
+}
 console.log('Two independent Watch journals and Audit recipients; bad second path stopped both before setup.')
 
 // Both independent histories used the same alias/path pairs. An implementation

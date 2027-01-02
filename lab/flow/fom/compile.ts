@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import { StartupRead, type Parameters } from './startup.ts'
 import { carry, make, type Location } from '@kalfa/diagnostics/Diagnostic'
 import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
 import { parse, type parseOperation, type Field, type Path } from './parse.ts'
@@ -44,12 +45,14 @@ export type Handler = { source: { tag: string, sources: string[] }, input: Slot,
 export type Body = { input: Slot, chain: Chain }
 export type Definition = Body & { when: Endpoint }
 
-type Shape = { direct: Schema.Top } | { mapped: Schema.Struct.Fields }
+type Fields = Readonly<Record<string, Schema.Codec<unknown,unknown>>>
+type Mapped = Record<string, Fields[string] | StartupRead>
+type Shape = { direct: Schema.Top } | { mapped: Mapped }
 type Value = { slot: Slot, shape: Shape }
 type Scope = Map<string, Value>
 
 function fieldsOf(schema: Schema.Top) {
-  return (schema as { fields?: Schema.Struct.Fields }).fields
+  return (schema as { fields?: Fields }).fields
 }
 
 function shapeFields(shape: Shape) {
@@ -83,7 +86,9 @@ function checkInput(value: Shape, expected: Schema.Top, {target, offset}: Path['
   if (!fields || errorTag(expected)) throw new Error(`Expected record input for ${target.join(':')}`)
   for (const key of Object.keys(fields)) {
     if (!Object.hasOwn(value.mapped, key)) throw new Error(`Missing field ${key}`)
-    if (value.mapped[key] !== fields[key]) throw new Error(`Wrong schema for field ${key}`)
+    const source = value.mapped[key]
+    if (source instanceof StartupRead) source.expect(fields[key]!)
+    else if (source !== fields[key]) throw new Error(`Wrong schema for field ${key}`)
   }
   for (const key of Object.keys(value.mapped)) {
     if (!Object.hasOwn(fields, key)) throw new Error(`Extra field ${key}`)
@@ -94,14 +99,14 @@ export function compile(source: string, catalog: Catalog, file?: SourceFile): De
   return compileHandler(parse(source), catalog, file)
 }
 
-export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalog, file?: SourceFile): Definition {
+export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalog, file?: SourceFile, parameters?: Parameters): Definition {
   const { when } = parsed
   const [binding, event] = when
   if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
     throw new Error(`Missing event ${binding}#${event}`)
   }
 
-  const { body } = compileBody('handler', parsed, catalog[binding]!.events[event]!, catalog, file)
+  const { body } = compileBody('handler', parsed, catalog[binding]!.events[event]!, catalog, file, parameters)
   return { when, ...body }
 }
 
@@ -118,7 +123,7 @@ function resolveCall(call: Path['call'], catalog: Catalog, file?: SourceFile) {
   return operation(catalog, call.target)
 }
 
-export function compileOperation(parsed: ReturnType<typeof parseOperation>, catalog: Catalog, file: SourceFile) {
+export function compileOperation(parsed: ReturnType<typeof parseOperation>, catalog: Catalog, file: SourceFile, parameters: Parameters) {
   const { input } = resolveCall(parsed.first.call, catalog, file)
   const fields = fieldsOf(input)
   if (!fields || errorTag(input)) throw Error('Expected a struct input for the first call')
@@ -131,12 +136,13 @@ export function compileOperation(parsed: ReturnType<typeof parseOperation>, cata
     const diagnostic = carry(wrongParameters, {message, hint, location:location(file, invalid?.offset ?? parsed.offset)})
     throw Object.assign(Error(message), {diagnostic})
   }
-  const { body, reply, error } = compileBody('operation', parsed, input, catalog, file)
+  for (const key of Object.keys(fields)) if (parameters.has(key)) throw Error(`Cannot shadow $${key}`)
+  const { body, reply, error } = compileBody('operation', parsed, input, catalog, file, parameters)
   return { body, declaration: { input, success: reply, error } }
 }
 
 type Routes = { first: Path, success: Path[], refusal?: ReturnType<typeof parse>['refusal'] }
-function compileBody(kind: 'handler' | 'operation', { first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile) {
+function compileBody(kind: 'handler' | 'operation', { first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile, parameters?: Parameters) {
   const failure = refusal?.failure
   let next = 0
   const id = () => String(next++)
@@ -144,7 +150,7 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
   const unused = new Set<Slot>()
   function bind(scope: Scope, alias: string | undefined, value: Value) {
     if (!alias) return
-    if (scope.has(alias)) throw new Error(`Cannot shadow $${alias}`)
+    if (scope.has(alias) || parameters?.has(alias)) throw new Error(`Cannot shadow $${alias}`)
     value.slot.alias = alias
     scope.set(alias, value)
     unused.add(value.slot)
@@ -204,7 +210,7 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
     for (const map of maps) {
       bind(scope, map.binding?.alias, current)
       const fields: Record<string, Reference> = Object.create(null)
-      const mapped: Record<string, Schema.Constraint> = Object.create(null)
+      const mapped: Mapped = Object.create(null)
       for (const read of map.fields) {
         const { name, alias, field } = read
         if (Object.hasOwn(fields, name)) throw new Error(`Duplicate field ${name}`)
@@ -219,8 +225,17 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
           fields[name] = { binding, output: field }
           continue
         }
-        // Compile $field to the invocation's input slot, not the latest
-        // reply. The header already matched every field of this schema.
+        if (read.argument && parameters?.has(field)) {
+          mapped[name] = parameters.read(field, read.offset)
+          fields[name] = {source:'startup',field}
+          continue
+        }
+        // Only operations declare per-invocation arguments. Event fields
+        // are read as .field, never as an undeclared $field.
+        if (read.argument && kind === 'handler') {
+          if (parameters) parameters.read(field, read.offset)
+          throw Error(`Unknown name $${field}`)
+        }
         let from = read.argument ? input : current
         if (alias) {
           const bound = scope.get(alias)

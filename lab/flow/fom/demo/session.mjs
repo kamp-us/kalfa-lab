@@ -1,13 +1,14 @@
 import { Effect } from 'effect'
 import { readScript } from '../script.ts'
-import { bindings, link } from '../engine.ts'
+import { scriptStart, link } from '../engine.ts'
 import { supplied } from './room.mjs'
 
 export function prepare(file, name, caller, declarations) {
   const script = readScript(file)
-  const choices = bindings(caller, name, script.requirements, supplied)
+  const invocation = scriptStart(caller, name, script.requirements, supplied)
+  const {choices} = invocation
   const external = Object.fromEntries(Array.from(choices, ([key, target]) => [key,supplied[target]]))
-  const plan = link(script, declarations, external)
+  const plan = link(script, declarations, external, invocation)
   const streams = [...plan.definitions.map(d => d.when[0]), plan.forward?.binding]
   for (const alias of streams) {
     if (choices.has(alias)) throw Error(`No event stream on supplied @${alias}`)

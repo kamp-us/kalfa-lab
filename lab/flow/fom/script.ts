@@ -1,6 +1,7 @@
 import { read, type Line, type Reading } from '@kalfa/fabsh'
 import { handlers } from './parse.ts'
 import { compileHandler } from './compile.ts'
+import type { Parameters } from './startup.ts'
 import type { Catalog } from '../flow.ts'
 import type { SourceFile } from './name-error.ts'
 
@@ -27,6 +28,7 @@ export function readHeader(file: SourceFile) {
   if (fault) throw Error(fault.explanation)
   const imports = new Map<string, number>()
   const starts: Start[] = []
+  let parameters: Extract<Line, { _tag: 'args' }>['items'] | undefined
   const requirements: string[] = []
   for (const node of nodes) {
     if (node.range.start >= first.range.start) break
@@ -40,6 +42,10 @@ export function readHeader(file: SourceFile) {
         }
         break
       case 'requirement': requirements.push(node.actor.text); break
+      case 'args':
+        if (parameters || starts.length) throw Error('Declare args once before starting Programs')
+        parameters = node.items
+        break
       case 'start': starts.push(node); break
       default: throw Error(`Unexpected ${node._tag} in script header`)
     }
@@ -51,7 +57,7 @@ export function readHeader(file: SourceFile) {
     if (names.has(start.alias.text)) throw Error(`Duplicate start ${start.alias.text}`)
     names.add(start.alias.text)
   }
-  return { file, imports, starts, requirements, body: tokens.slice(boundary) }
+  return { file, imports, starts, requirements, parameters: parameters ?? [], body: tokens.slice(boundary) }
 }
 
 export function readScript(file: SourceFile) {
@@ -74,12 +80,12 @@ function forwarding(line: readonly Token[]) {
   return {binding:match[1]!, event:match[2]!, offset:words[2]!.range.start}
 }
 
-export function checkHandlers(script: ReturnType<typeof readScript>, catalog: Catalog) {
+export function checkHandlers(script: ReturnType<typeof readScript>, catalog: Catalog, parameters?: Parameters) {
   if (script.forward) {
     const {binding, event} = script.forward
     if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
       throw Error(`Missing event ${binding}#${event}`)
     }
   }
-  return script.handlers.map(handler => compileHandler(handler, catalog, script.file))
+  return script.handlers.map(handler => compileHandler(handler, catalog, script.file, parameters))
 }

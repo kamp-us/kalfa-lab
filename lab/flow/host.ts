@@ -139,11 +139,23 @@ export function prepareScript({ tree, path }: Script<Entry>) {
   return { starts, catalog, handler, scriptKey: JSON.stringify([path, source]) }
 }
 
-export function guardScript(directory: string, scriptKey: string) {
+export function guardScript(directory: string, scriptKey: string, startup?: Schema.Json) {
   mkdirSync(directory, { recursive: true })
   const marker = join(directory, '.script')
+  // Keep the original marker for argument-free scripts. A configured job
+  // stores code identity and arguments in one atomic write before any setup.
+  const configured = startup !== undefined && !Schema.toEquivalence(Schema.Json)(startup,{})
   if (existsSync(marker)) {
-    if (readFileSync(marker, 'utf8') !== scriptKey) throw new Error('The script changed. Restore the original file and path or use a fresh job directory.')
+    const saved = readFileSync(marker, 'utf8')
+    if (saved === scriptKey && !configured) return
+    if (configured) {
+      const original = JSON.parse(saved)
+      if (original?.scriptKey === scriptKey) {
+        if (Schema.toEquivalence(Schema.Json)(original.startup,startup)) return
+        throw Error('Startup arguments changed for this script. Restore the original arguments or use a fresh job directory.')
+      }
+    }
+    throw new Error('The script changed. Restore the original file and path or use a fresh job directory.')
   } else {
     const entries = readdirSync(directory, { withFileTypes: true })
     if (entries.some(entry => entry.name !== '.script.next' || !entry.isFile())) {
@@ -151,7 +163,7 @@ export function guardScript(directory: string, scriptKey: string) {
     }
     const pending = marker + '.next'
     if (entries.length) unlinkSync(pending)
-    writeFileSync(pending, scriptKey, { flag: 'wx' })
+    writeFileSync(pending, configured ? JSON.stringify({scriptKey,startup}) : scriptKey, { flag: 'wx', mode:0o600 })
     renameSync(pending, marker)
   }
 }

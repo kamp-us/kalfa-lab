@@ -7,6 +7,7 @@ import { checkAnswer, checkFinalAnswer, runBody, type Catalog, type Request } fr
 import type { SourceFile } from './name-error.ts'
 import { parseOperation } from './parse.ts'
 import { readHeader } from './script.ts'
+import { startupSnapshot, type StartupValues } from './startup.ts'
 
 // As in Program's native message boundary, copy the wire value, not the
 // decoded object. This preserves typed values while detaching nested data.
@@ -43,18 +44,30 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
   const header = readHeader(file)
   if (header.requirements.length) throw Error('Script operations do not accept supplied instances')
   const parsed = parseOperation(header.body)
-  const { starts, catalog } = linkStarts(header, programs)
-  const { body, declaration } = compileOperation(parsed, catalog, file)
+  const { resolve, catalog, parameters } = linkStarts(header, programs)
+  const { body, declaration } = compileOperation(parsed, catalog, file, parameters)
+  const fields = parameters.fields()
   const program = Program.make(file.path, {
-    args: {}, events: {}, outputs: {}, operations: { [parsed.operation]: declaration },
+    args: fields, events: {}, outputs: {}, operations: { [parsed.operation]: declaration },
   })
 
   const last = body.chain.steps.at(-1)!
   if (last.kind !== 'call') throw Error('An operation must end with a call')
   const finalSite = last
-  function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>, receipts?: Receipts) {
+  function configure(args: StartupValues) {
+    const startup = startupSnapshot(fields,args)
+    const starts = resolve(startup.values())
+    return {
+      get encoded() { return startup.encoded() },
+      launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>, receipts?: Receipts) {
+        return open(starts,startup,connect,receipts)
+      },
+    }
+  }
+  function open<C extends Connection, E, R>(starts: () => Start[], startup: ReturnType<typeof startupSnapshot>,
+    connect: (start: Start) => Effect.Effect<C, E, R>, receipts?: Receipts) {
     return Effect.gen(function* () {
-      const { calls } = yield* openStarts(starts, connect)
+      const { calls } = yield* openStarts(starts(), connect)
       const invoke: Connection['invoke'] = async (method, request) => {
         if (request.target[1] !== parsed.operation) throw Error(`Missing operation ${request.target[1]}`)
         const saved = receipts?.load(request.id)
@@ -71,7 +84,7 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
           return checkFinalAnswer(finalSite, await checkAnswer(calls, { ...saved.final, input: value }))
         }
         return runBody(body, caller.id, original.value, {
-          ...calls, load: () => undefined, save() {}, mapped() {},
+          ...calls, startup:startup.values, load: () => undefined, save() {}, mapped() {},
           async send(step, site) {
             // A connector may reuse its input object for its own reply. It
             // must not be able to change a later $argument read in this call.
@@ -87,5 +100,11 @@ export function linkOperation(file: SourceFile, programs: Catalog) {
       return { invoke }
     })
   }
-  return { program, starts, launch }
+  // Existing argument-free consumers check their starts at link time.
+  const plain = header.parameters.length ? undefined : configure({})
+  function launch<C extends Connection, E, R>(connect: (start: Start) => Effect.Effect<C, E, R>, receipts?: Receipts) {
+    if (!plain) throw Error('Configure script arguments before launching this operation')
+    return plain.launch(connect,receipts)
+  }
+  return { program, configure, launch }
 }
