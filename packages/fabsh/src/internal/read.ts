@@ -215,7 +215,7 @@ function line(cursor: Cursor, entry: Entry, source: string, exposed?: Extract<Li
     const other = () =>
       cursor.reject(
         "connection",
-        "disconnect takes a connection, such as disconnect @ci: passed -> @reviewer.check",
+        "disconnect takes a connection, such as disconnect @mine#saved -> @inbox:notify",
         { expected: "actor" },
       );
     if (!isActor(cursor.peek().text)) other();

@@ -69,12 +69,18 @@ export function readHeader(file: SourceFile) {
     names.add(start.alias.text)
   }
   const body = nodes.slice(boundary)
+  const late = body.find(node => node._tag === 'start')
+  if (late) rejectSyntax(file, late.range.start, 'A Program start comes after the script body has begun.',
+    'Put Program starts before operations, events and the first on handler.')
   const operation = body.find(node => node._tag === 'operation')
   if (operation && body.length !== 1) {
+    if (operation !== body[0]) rejectSyntax(file, operation.range.start,
+      'An operation must be the only declaration after the starts',
+      'Move the grouped operation into its own script.')
     const extra = body[1]!
-    rejectSyntax(file, extra.range.start, operation === body[0]
-      ? `Unexpected ${extra._tag === 'handler' || extra._tag === 'question' ? 'on' : extra._tag} after operation`
-      : 'An operation must be the only declaration after the starts')
+    const keyword = extra._tag === 'handler' || extra._tag === 'question' ? 'on' : extra._tag
+    rejectSyntax(file, extra.range.start, `Unexpected ${keyword} after operation`,
+      'Keep the grouped operation in a script of its own.')
   }
   return { file, imports, starts, requirements, parameters: parameters ?? [], body }
 }
@@ -99,7 +105,7 @@ export function readScript(file: SourceFile, parsed = readHeader(file)) {
       questions.push(node)
     } else if (handlers.length || questions.length) {
       rejectSyntax(file, node.range.start, `Expected on after the previous handler, got ${node._tag}`,
-        'Put Program starts and declarations before the first handler.')
+        'Put operations and events before the first on handler.')
     } else if (node._tag === 'forwardOperation') {
       if (exposure) rejectSyntax(file, node.range.start, 'Only one forwarded operation per script')
       exposure = node

@@ -11,12 +11,17 @@ import { readScript } from '../../script.ts'
 
 const on = 'on @mine#saved -> @inbox:notify'
 const mapped = 'on @mine#saved ( -> { text: .text, id: .id } -> @inbox:notify )'
+// Use the exact example from a real prompt to remove the connection below.
+const [bad] = await run([{client:'a',text:'disconnect @mine'}])
+assert.equal(bad.reply.kind,'error')
+const suggestion = bad.reply.message.match(/disconnect @\S+#\S+ -> @\S+:\w+/)?.[0]
+assert.ok(suggestion,bad.reply.message)
 const rows = await run([
   {client:'a',text:mapped}, {client:'b',text:on}, {client:'b',text:'@mine:save --text first'},
   {op:'restart'}, {client:'a',text:'on @mine#saved -> { id: .id, text: .text } -> @inbox:notify'},
   {client:'b',text:'on @mine#saved -> @inbox:missing'}, {client:'b',text:'on @mine#saved -> @inbox:notify -> @inbox:notify'},
   {client:'a',text:'@mine:save --text second'},
-  {client:'b',text:on.replace('on ','disconnect ')}, {op:'restart'},
+  {client:'b',text:suggestion}, {op:'restart'},
   {client:'a',text:'@mine:save --text skipped'}, {client:'a',text:on},
   {client:'a',text:'@mine:save --text fourth'},
 ])

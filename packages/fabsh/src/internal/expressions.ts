@@ -1,11 +1,12 @@
 import type { Call, Endpoint, EventName, Field } from '../AST.ts';
 import type { Token } from '../Source.ts';
 import { Cursor, isName, Refused } from './cursor.ts';
+import { fault } from './location.ts';
 
 const simple = (name: string) => /^[A-Za-z][A-Za-z0-9_]*$/u.test(name);
 
-export function breaks(cursor: Cursor) {
-  while (cursor.peek().kind === 'break') cursor.take();
+export function breaks(cursor: Cursor, expected?: string) {
+  while (cursor.peek().kind === 'break') cursor.take(expected ? { expected } : {});
 }
 
 export function name(cursor: Cursor, expected: string, prefix = '') {
@@ -22,12 +23,18 @@ export function eventSource(cursor: Cursor): Endpoint {
   const token = cursor.peek();
   const [owner, event, extra] = token.text.split('#');
   const actor = owner?.startsWith('@') ? owner.slice(1) : '';
-  if (token.kind !== 'word' || !isName(actor) || !event || !isName(event) || extra !== undefined) {
-    return cursor.reject('event', 'Expected @binding#event', {
-      expected: 'event', ...(isName(actor) && { actor }),
-    });
+  if (token.kind !== 'word' || !isName(actor) || event === undefined) {
+    return cursor.reject('event', 'Expected @binding#event', { expected: 'event', ...(isName(actor) && { actor }) });
   }
-  cursor.take({ expected: 'event', actor });
+  // The scanner keeps @owner#event together. Replacing the event must not
+  // remove the instance or '#', even if the event hasn't been typed yet.
+  const range = cursor.range(token.range.start + actor.length + 2, token.range.end);
+  const slot = { expected: 'event', actor };
+  if (!isName(event) || extra !== undefined) {
+    cursor.offer(slot, range);
+    throw new Refused(fault('event', 'Expected @binding#event', range, slot));
+  }
+  cursor.take(slot, range);
   return [actor, event];
 }
 

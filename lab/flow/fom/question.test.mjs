@@ -64,6 +64,38 @@ function rejected(text) {
   return hint
 }
 
+test('mixed bodies point to the first incompatible statement in either order', () => {
+  const operation = 'operations review ( -> @right:review )'
+  for (const [text,line,column] of [
+    [`${ordinary}\n${ordinary}\n${operation}`,3,1],
+    [`${ordinary}\n${question}\n\n    ${operation}`,4,5],
+    [`${operation}\n  ${ordinary}\n${question}`,2,3],
+  ]) {
+    assert.throws(() => script(text), error => {
+      assert.equal(error.diagnostic.declared.code,'fabsh/invalid-script')
+      assert.deepEqual(error.diagnostic.fields.location,{_tag:'repo',path,line,column})
+      return true
+    })
+  }
+})
+
+test('a misplaced Program start belongs before public declarations as well as handlers', () => {
+  const late = 'reviewer as right'
+  const setup = header.replace(late + '\n','')
+  for (const body of [setup, setup + 'events asks @left#asks\n', setup + ordinary + '\n']) {
+    const text = `${body}${late}\n${question}`
+    assert.throws(() => script(text), error => {
+      const {declared,fields} = error.diagnostic
+      assert.equal(declared.code,'fabsh/invalid-script')
+      assert.deepEqual(fields.location,{_tag:'repo',path,line:body.split('\n').length,column:1})
+      assert.match(fields.hint,/before operations, events and the first on handler/)
+      return true
+    })
+    const repaired = text.replace(late + '\n','').replace('operations',late + '\noperations')
+    assert.equal(check(repaired).definitions.length,body.includes(ordinary) ? 1 : 0)
+  }
+})
+
 test('questions retain both token offsets and never become ordinary calls', () => {
   for (const body of [ordinary + '\n' + question, 'on @right#asks (\n  -> ?\n  -> @right:answer\n)\n' + ordinary]) {
     const text = header + body

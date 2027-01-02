@@ -48,6 +48,13 @@ function operation(cursor: Cursor): Operation | ForwardOperation {
   if (cursor.peek().text.startsWith('@')) {
     return { _tag: 'forwardOperation', name: operation, call: call(cursor), range: cursor.span(start) };
   }
+  if (cursor.lineEnd()) {
+    let next = 0;
+    while (cursor.peek(next).kind === 'break') next++;
+    if (!cursor.flag(next) && !cursor.at('(', next)) {
+      cursor.reject('recipient', 'Expected a recipient such as @binding:operation.', { expected: 'actor' });
+    }
+  }
   const flags: Array<Operation['flags'][number]> = [];
   breaks(cursor);
   while (!cursor.at('(')) {
@@ -64,18 +71,18 @@ function operation(cursor: Cursor): Operation | ForwardOperation {
   const open = cursor.want('(').range;
   breaks(cursor);
   cursor.want('->');
-  breaks(cursor);
+  breaks(cursor, 'actor');
   const first = { maps: [], call: call(cursor) };
   const success: Path[] = [];
   breaks(cursor);
   while (cursor.eat('->')) {
-    breaks(cursor);
+    breaks(cursor, 'actor');
     const maps = [];
     while (cursor.at('{')) {
       maps.push({ fields: fields(cursor, 'operation', true) });
       breaks(cursor);
       cursor.want('->');
-      breaks(cursor);
+      breaks(cursor, 'actor');
     }
     success.push({ maps, call: call(cursor) });
     breaks(cursor);

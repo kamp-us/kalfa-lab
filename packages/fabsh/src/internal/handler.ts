@@ -14,7 +14,47 @@ export function handler(cursor: Cursor, start: Range, exposed?: ForwardOperation
   if (!open && cursor.peek().kind === 'break') {
     cursor.reject('group', 'Use parentheses around a multiline handler', { expected: '(' });
   }
-  const context = { when, start, open, exposed };
+  try {
+    return body(cursor, { when, start, open, exposed });
+  } catch (error) {
+    if (open && error instanceof Refused) recoverHandler(cursor, open);
+    throw error;
+  }
+}
+
+// Discard the broken group, not the next statement. Count nested refusal
+// groups too. A missing close must not swallow another start or handler.
+function recoverHandler(cursor: Cursor, open: Range) {
+  let depth = 0;
+  for (let i = -1; ; i--) {
+    const token = cursor.peek(i);
+    if (token.kind === 'end' || token.range.start < open.start) break;
+    if (cursor.at('(', i)) depth++;
+    if (cursor.at(')', i)) depth--;
+  }
+  while (depth > 0 && cursor.peek().kind !== 'end') {
+    const token = cursor.peek();
+    if (cursor.peek(-1).kind === 'break' && token.kind === 'word') {
+      if (!continuesHandler(cursor)) return;
+    }
+    if (cursor.at('(')) depth++;
+    if (cursor.at(')')) depth--;
+    cursor.take();
+  }
+}
+
+function continuesHandler(cursor: Cursor) {
+  const { text } = cursor.peek();
+  if (cursor.at('on')) return !cursor.peek(1).text.startsWith('@') &&
+    cursor.peek(1).kind === 'word' && (cursor.at('->', 2) || cursor.at('(', 2));
+  if (text.startsWith('@')) return cursor.at(':', 1) && !cursor.at('->', 3);
+  if (cursor.at(':', 1)) return true; // next field in a multiline map
+  if (cursor.at('as', 1)) return false;
+  return /^[.$#]/u.test(text);
+}
+
+function body(cursor: Cursor, context: Context): Handler | Question {
+  const { open, start, when } = context;
   if (open) breaks(cursor);
   if (cursor.at('->')) {
     let ahead = 1;
@@ -57,8 +97,8 @@ function question(cursor: Cursor, context: Context, mark: Range): Question {
   if (!cursor.eat('?')) invalidQuestion(context, mark);
   if (open) breaks(cursor);
   if (!cursor.eat('->')) invalidQuestion(context, mark);
-  if (open) breaks(cursor);
-  if (!cursor.peek().text.startsWith('@')) invalidQuestion(context, mark);
+  if (open) breaks(cursor, 'actor');
+  if (!cursor.lineEnd() && !cursor.at(')') && !cursor.peek().text.startsWith('@')) invalidQuestion(context, mark);
   const destination = call(cursor);
   if (open) {
     breaks(cursor);
@@ -94,7 +134,7 @@ function route(cursor: Cursor, context: Context, mode: 'group' | 'line' | 'singl
       ? { binding: { alias: name(cursor, 'binding', '$'), offset } } : {};
     space();
     cursor.want('->');
-    space();
+    if (mode === 'group') breaks(cursor, 'actor');
     if (cursor.at('?')) invalidQuestion(context, cursor.peek().range);
     if (mode !== 'single-call' && cursor.at('{')) {
       maps.push({ ...capture, fields: fields(cursor, 'handler', mode === 'group') });
