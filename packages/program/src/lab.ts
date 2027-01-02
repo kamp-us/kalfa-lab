@@ -41,22 +41,49 @@ function checked(program: Declaration, { operations, outputs }: Handlers<Declara
   }
 }
 
+type Args<D extends Declaration> = Parameters<Setup<D>>[0]["args"]
+// Spreading an optional tuple may explicitly pass undefined for the whole record.
+// This does not make required fields or even one field of a supplied record nullable.
+export type Startup<D extends Declaration> = keyof D["args"] extends never ? [args?: Record<string, never> | undefined]
+  : {} extends Args<D> ? [args?: Args<D> | undefined] : [args: Args<D>]
+
 export function open<D extends Declaration & { readonly name: string }, T extends Construction>(
   program: D, setup: Setup<NoInfer<D>, Handlers<NoInfer<D>>, T>, journal: FencedJournal,
+  ...start: NoInfer<Startup<D>>
 ): Effect.Effect<Host<D>, StoreFailed | Effect.Error<Job<T>>, Scope.Scope | Exclude<Exclude<Effect.Services<Job<T>>, Read | Write>, CreationTool>> {
   return Effect.gen(function* () {
-    if (Object.keys(program.args).length) throw new Error("Only argument-free programs in this lab")
+    const store = storeFor(journal, program.name)
+    const configured = Object.keys(program.args).length > 0
+    const supplied = start[0] === undefined ? {} : start[0]
+    // Effect's empty Struct admits non-null values, including primitives.
+    if (!configured && (!Schema.is(Schema.Record(Schema.String, Schema.Never))(supplied) ||
+        Object.keys(supplied).length)) throw new TypeError(`${program.name} takes no startup arguments`)
+    const schema = Schema.Struct(program.args)
+    const args = yield* encode(schema, configured ? supplied : {}).pipe(Effect.orDie)
+    const checkLaunch = Effect.gen(function* () {
+      const previous = yield* Effect.tryPromise({
+        try: () => logState(machine, store),
+        catch: cause => new StoreFailed({ operation: "load", cause }),
+      })
+      const original = previous ? previous.args ?? {} : args
+      if (!same(original, args)) throw new Error(`Startup arguments changed for ${program.name}`)
+      return original
+    })
+    // Configured handlers must never be built with a replacement's arguments.
+    // With no parameters, preserve handler validation before touching storage.
+    const original = configured ? yield* checkLaunch : args
+    const decoded = yield* decode(schema, original).pipe(Effect.orDie)
     const { handlers: built, create } = yield* prepare(() => setup({
-      args: {} as D["args"],
+      args: decoded as Args<D>,
       emit: (name, data) => Effect.map(Announce, send => send(name, data)),
     }))
     const handlers = checked(program, built)
+    if (!configured) yield* checkLaunch // Don't erase a prior launch by dropping its declaration.
 
-    const store = storeFor(journal, program.name)
     let stopped = false
     let failure: unknown
     const boot = yield* run(machine, {
-      ctx: { notebook: crypto.randomUUID(), initialize: !!create }, store,
+      ctx: { notebook: crypto.randomUUID(), initialize: !!create, args }, store,
       interpret: {
         init: (_cmd, ctx?: unknown) => Effect.gen(function* () {
           // On wake tea applies surviving answers before it retries an unconfirmed command.

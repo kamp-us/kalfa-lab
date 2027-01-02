@@ -26,8 +26,8 @@ export function room(dir) {
   }))
   const declarations = Object.fromEntries(Array.from(entries, ([name, entry]) => [name, entry.program]))
   const connect = ({name, alias}) => Effect.gen(function* () {
-    // The packed host only opens argument-free Programs. The fixture, not
-    // a native watcher, consumes Watch's checked path and supplies scans.
+    // This fixture still consumes Watch's path itself. A simulated scan
+    // isn't evidence that a native watcher received the argument.
     if (name === 'watch') return {alias, notebook:alias, log:Effect.succeed({events:[]}),
       invoke() { throw Error('Watch has no operations') }}
     const host = yield* connectNative(dir, alias, entries.get(name))

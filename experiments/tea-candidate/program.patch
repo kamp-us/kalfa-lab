@@ -17,7 +17,7 @@
 +    let initFailure: Cause.Cause<StoreFailed | Effect.Error<Job<T>>> | undefined
 +    let held: UnresolvedDeliveryNotice | undefined
      const boot = yield* run(machine, {
-       ctx: { notebook: crypto.randomUUID(), initialize: !!create }, store,
+       ctx: { notebook: crypto.randomUUID(), initialize: !!create, args }, store,
        interpret: {
 -        init: (_cmd, ctx?: unknown) => Effect.gen(function* () {
 +        init: recover((_cmd: { readonly _tag: "init" }, ctx?: unknown) => Effect.gen(function* () {

@@ -11,6 +11,8 @@ const Call = Schema.TaggedStruct("call", request)
 const Answer = Schema.Struct({ ...request, ok: Schema.Boolean, reply: Schema.Json })
 const Model = Schema.Struct({
   notebook: Schema.NonEmptyString,
+  // Older notebooks were all argument-free.
+  args: Schema.optionalKey(Schema.Json),
   cells: Schema.NullOr(Cells), // null until the whole import has been applied
   answers: Schema.Record(Schema.String, Answer),
 })
@@ -46,7 +48,7 @@ function settle(model: Model, cmd: Command, ok: boolean, reply: Schema.Json, wri
   const { id, operation, input } = cmd
   if (answerFor(model, id)) return model
   return {
-    notebook: model.notebook,
+    ...model,
     cells: writes ? { ...model.cells, ...writes } : model.cells,
     answers: { ...model.answers, [id]: { id, operation, input, ok, reply } },
   }
@@ -58,11 +60,11 @@ export const machine = defineMachine({
     model: {} as Model,
     msg: {} as Call | typeof Created.Type | typeof ToolAnswer.Type | Settled<typeof step>,
     cmd: {} as typeof Init.Type | ReturnType<typeof step>,
-    ctx: { notebook: "", initialize: false },
+    ctx: { notebook: "", initialize: false, args: {} as Schema.Json },
   },
   cmds: [step],
   init: (loaded, ctx) => loaded ? [loaded, []] : [
-    { notebook: ctx.notebook, cells: ctx.initialize ? null : {}, answers: {} },
+    { notebook: ctx.notebook, args: ctx.args, cells: ctx.initialize ? null : {}, answers: {} },
     ctx.initialize ? [Init.make({})] : [],
   ],
   update: {
