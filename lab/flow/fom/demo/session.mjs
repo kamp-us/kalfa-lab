@@ -15,6 +15,8 @@ export function prepare(file, name, caller, declarations) {
   return {choices, plan}
 }
 
+export class PendingDelivery extends Error {}
+
 // A committed event can trigger another call. What goes outside the script
 // is independent of what its internal listeners hear.
 export function dispatcher(plan, {hosts, handle}, client, {progress, publish}) {
@@ -23,24 +25,29 @@ export function dispatcher(plan, {hosts, handle}, client, {progress, publish}) {
     readOutput: (alias, key) => Effect.runPromise((client(alias) ?? hosts.get(alias)).outputs[key]),
   }
   return async function dispatch(sample) {
-    const queue = [sample]
-    const queued = new Set([sample.id])
+    const queue = [], queued = new Set()
+    function enqueue(event) {
+      if (queued.has(event.id) || progress.load(JSON.stringify(['delivered',event.id]))) return
+      queue.push(event)
+      queued.add(event.id)
+    }
+    async function collect() {
+      for (const host of hosts.values()) {
+        const {events} = await Effect.runPromise(host.log)
+        for (const event of events) enqueue(event)
+      }
+    }
+    if (sample) enqueue(sample)
+    else await collect() // Reopening a job must not require another file change.
     for (const event of queue) {
       const key = JSON.stringify(['delivered',event.id])
       if (progress.load(key)) continue
       if (queued.size > 100) throw Error('Stopped at 100 events. Check for a feedback loop.')
       const [binding, name] = event.source
-      if (plan.forward?.binding === binding && plan.forward.event === name) await publish(name, event.data)
-      if (await handle(event, io) !== 'done') throw Error(`Unfinished event @${binding}#${name}`)
+      if (plan.forward?.binding === binding && plan.forward.event === name) await publish(name, event.data, event.id)
+      if (await handle(event, io) !== 'done') throw new PendingDelivery(`Unfinished event @${binding}#${name}`)
       progress.save(key, true)
-      for (const host of hosts.values()) {
-        const {events} = await Effect.runPromise(host.log)
-        for (const row of events) {
-          if (queued.has(row.id) || progress.load(JSON.stringify(['delivered',row.id]))) continue
-          queue.push(row)
-          queued.add(row.id)
-        }
-      }
+      await collect()
     }
   }
 }
