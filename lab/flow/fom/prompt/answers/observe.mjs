@@ -37,15 +37,16 @@ globalThis.fault = (dir,store) => ({...store, async appendFenced(stream,rows,exp
 globalThis.observeNotes = (dir,identity,host) => {
   function wrap(method,request,api,pending) {
     return {...api,operations:{...api.operations,save:input => Effect.gen(function* () {
-      const rows = JSON.parse(readFileSync(join(dir,'saves.json'),'utf8'))
+      const rows = JSON.parse(readFileSync(join(dir,'calls.json'),'utf8'))
       const [row] = rows.filter(row => row.request === request)
       // Count even a stray send with a fresh, unrecorded ID before rejecting it.
-      const call = {method,book:row?.book,notebook:identity.notebook,request,text:input.text}
+      const call = {method,book:row?.actor,notebook:identity.notebook,request,text:input.text}
       appendFileSync(join(dir,'api.log'),JSON.stringify(call)+'\n')
       assert.ok(row,'the original submission must be stored before invoking Notes')
       assert.equal(row.notebook,identity.notebook)
       if (method === 'lookup') assert.equal(pending.notebook,row.notebook)
-      assert.equal(row.text,input.text)
+      assert.equal(row.operation,'save')
+      assert.deepEqual(row.input,{text:input.text})
       const outcome = yield* Effect.exit(api.operations.save(input))
       const hold = join(dir,'hold')
       if (method === 'send' && existsSync(hold)) {

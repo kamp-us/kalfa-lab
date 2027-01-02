@@ -25,13 +25,14 @@ async function inputs(dir, key, program) {
     .map(row => row.msg.cmd.input)
 }
 
-export async function run(steps, inspect) {
+export async function withRoom(work, preload) {
   const root = await mkdtemp(join(tmpdir(), 'prompt-'))
   const dir = join(root,'room'), offer = join(root,'remind.fab')
   await copyFile(source,offer)
-  const live = new Map(), clients = new Map(), rows = []
+  const live = new Map()
   function launch(script, ...args) {
-    const child = spawn(process.execPath, [script, dir, ...args], {cwd:import.meta.dirname})
+    const flags = script === 'serve.mjs' && preload ? ['--import', preload] : []
+    const child = spawn(process.execPath, [...flags, script, dir, ...args], {cwd:import.meta.dirname})
     let diagnostics = ''
     const problem = error => { diagnostics += error.message + '\n' }
     child.on('error', problem)
@@ -77,7 +78,25 @@ export async function run(steps, inspect) {
     return server
   }
   try {
-    let server = await start(), started = false
+    let server = await start()
+    async function restart() {
+      await server.close()
+      server = await start()
+    }
+    const result = await work({dir, offer, launch, restart, limit})
+    await server.close()
+    return result
+  } finally {
+    for (const child of live.keys()) child.kill('SIGKILL')
+    await limit(Promise.all(live.values()), 'cleanup')
+    await rm(root, {recursive:true, force:true})
+  }
+}
+
+export async function run(steps, inspect) {
+  return withRoom(async ({dir, offer, launch, restart}) => {
+    const clients = new Map(), rows = []
+    let started = false
     for (const step of steps) {
       const client = clients.get(step.client)
       let reply = null, scan
@@ -102,8 +121,7 @@ export async function run(steps, inspect) {
           break
         case 'restart':
           assert.equal(clients.size, 0)
-          await server.close()
-          server = await start()
+          await restart()
           break
         case 'answers': {
           const inspector = launch('client.mjs', '--answers')
@@ -133,11 +151,6 @@ export async function run(steps, inspect) {
       rows.push(row)
     }
     for (const client of clients.values()) await client.close()
-    await server.close()
     return rows
-  } finally {
-    for (const child of live.keys()) child.kill('SIGKILL')
-    await limit(Promise.all(live.values()), 'cleanup')
-    await rm(root, {recursive:true, force:true})
-  }
+  })
 }

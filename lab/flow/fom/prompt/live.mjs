@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, parse } from 'node:path'
 import { read } from '@kalfa/fabsh'
-import { Effect, Result, Scope } from 'effect'
+import { Effect, Scope } from 'effect'
 import { open } from '@kalfa/program/lab'
-import { saves } from './saves.mjs'
+import { calls } from './calls.mjs'
 import { room, supplied } from '../demo/room.mjs'
 import { prepare, dispatcher } from '../demo/session.mjs'
 import { journal, Listener, liveListener, notebook } from '../composition/programs.mjs'
@@ -19,6 +19,17 @@ function store(path, value) {
 }
 const load = path => JSON.parse(readFileSync(path,'utf8'))
 
+// Keep existing Save and Search replies for scripts that pipe this client.
+const present = {
+  success(book,operation,value) {
+    if (operation === 'save') return {kind:'saved',book,...value}
+    if (operation === 'search') return {kind:'found',book,notes:value}
+  },
+  failure(book,operation,error) {
+    if (operation === 'save' && error._tag === 'InvalidNote') return {kind:'refused',error:error._tag}
+  },
+}
+
 // The room owns the open clients and the running script. Closing a prompt
 // only closes its connection to this room. No example data is inserted.
 export function live(dir, path) {
@@ -28,7 +39,7 @@ export function live(dir, path) {
     const {connect, declarations} = room(dir)
     const books = new Map()
     for (const name of Object.keys(supplied)) books.set(name,yield* notebook(dir,name))
-    const historyOfSaves = saves(dir,books)
+    const direct = calls(dir,new Map([...books].map(([name,host]) => [name,{host,program:supplied[name],present}])))
     const definition = join(dir,'job.json'), history = join(dir,'progress.json')
     const reports = []
     let job
@@ -74,18 +85,6 @@ export function live(dir, path) {
       return {kind:'started',alias:node.alias.text,book:[...job.choices.values()][0]}
     }
 
-    async function call({actor,input,args}) {
-      const book = actor.text, host = books.get(book)
-      if (!host) return error(`Unknown notebook @${book}`, actor.range.start)
-      const [arg] = args
-      if (!['save','search'].includes(input.text) || args.length !== 1 || arg.name.text !== 'text' ||
-          !['word','quoted'].includes(arg.value._tag)) return error(`Use @${book}:save or @${book}:search with --text`,input.range.start)
-      if (input.text === 'save') return historyOfSaves.submit(book,arg.value.text)
-      const result = await Effect.runPromise(Effect.result(host.client().operations.search({text:arg.value.text})))
-      if (Result.isFailure(result)) return error(`No confirmed answer: ${result.failure._tag}. This room does not retry the command.`)
-      return {kind:'found',book,notes:result.success}
-    }
-
     async function scan(path) {
       if (!job) return error('Start the script before simulating a scan.')
       const change = randomUUID()
@@ -98,7 +97,7 @@ export function live(dir, path) {
     }
 
     return async request => {
-      if (request?.op === 'answers') return historyOfSaves.check()
+      if (request?.op === 'answers') return direct.check(request.all === true)
       if (request?.op === 'scan' && typeof request.path === 'string') return scan(request.path)
       if (request?.op !== 'line' || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
       const {text} = request
@@ -107,7 +106,7 @@ export function live(dir, path) {
       if (nodes.length !== 1) return error('Expected one command')
       const [node] = nodes
       if (node._tag === 'start') return start(text,node)
-      if (node._tag === 'input') return call(node)
+      if (node._tag === 'input') return direct.submit(node)
       return error('This room accepts a script start or a notebook call.')
     }
   })
