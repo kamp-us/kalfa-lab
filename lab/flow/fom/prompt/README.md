@@ -89,8 +89,16 @@ The [caller](calls.mjs) uses the Program declaration for named literal flags, in
 
 - The foreground room accepts one running script. `--serve DIR [FILE]` offers [Remind](../remind/remind.fab) by default. The first successful start saves the script text and caller's binding. A second start cannot replace it. Reopening uses the saved copy. Pick a fresh room for another file or binding. The live room requires a handler for a Watch scan and forwards `reported` events. A Watch declaration by itself is not enough. An invalid start leaves the slot open for a corrected file. It is not a general interactive loader for every file.
 - This is a trusted single-user Lab exercise. A private directory and local Unix socket, one writer, one line at a time. No shared account policy or remote server. Store sample data only. Private journals and diagnostic traces include text. Don't reuse an unrelated directory.
-- Shut the room down cleanly. Closing a client does not cancel a submitted line. A lost answer is not permission to retry. Clean reopen is tested, not recovery from a killed room, a stale writer lock or a crash during delivery.
+- Prefer clean shutdown. A current server can reopen after a kill. It holds an exclusive transaction on a local SQLite file for the lifetime of its Program scopes. The file is only a lock. Do not remove it. A clean older room upgrades only after the server accepts its saved job. If an old delivery is unconfirmed, the new server refuses the job, keeps the old version marker and releases its lock. This preserves access from the old server, not evidence that repeating the delivery is safe. An old occupied writer directory is not taken over. Do not downgrade an upgraded room.
 - [The same launcher](../engine.ts) checks the file before starting its local Programs. Existing notebooks are not created by the script. The one-shot `./fabsh FILE` still runs in a disposable room with sample inputs. Both use the same dispatcher. The published tea 0.45.0 build and Program recovery patch live only in the temporary consumer.
+
+## Recover a saved event
+
+On restart the room checks the job’s original local instances and listener, then handles their outstanding events before accepting a fresh scan. If Watch saved A before the process died, no B is needed to wake it up. If Brief or the listener already applied A, the room looks up the original request. It does not send another one. Closing a prompt still does not cancel an accepted command.
+
+If the room recorded an attempted delivery but the destination cannot confirm it, the room warns and blocks later scans. Direct calls still work. A lost reply does not permit a resend. Missing local instances, missing progress or an older job with unfinished events stop reopening rather than starting fresh. Keep the original room files together. These checks do not repair arbitrary journal damage or decide what happens when a supplied notebook moves.
+
+`sh lab/flow/fom/composition/run --replay` interrupts the job after Watch, Brief or the listener commits. It reads the listener’s actual inbox before B and after B, and counts sends independently. It also kills the server after delivery, checks that a competing writer cannot start, and reopens twice. The test includes stops just before sending, where no answer is available. The guarantee begins at a committed event. A process loss while presenting one outside change to several Watches can leave some of them without that input. No filesystem catch-up or power-loss guarantee.
 
 ## Replay
 

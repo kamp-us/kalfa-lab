@@ -3,11 +3,11 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join, parse } from 'node:path'
 import { read } from '@kalfa/fabsh'
 import { Effect, Scope } from 'effect'
-import { open } from '@kalfa/program/lab'
+import { delivery } from './delivery.mjs'
 import { calls } from './calls.mjs'
 import { room, supplied } from '../demo/room.mjs'
-import { prepare, dispatcher } from '../demo/session.mjs'
-import { journal, Listener, liveListener, notebook } from '../composition/programs.mjs'
+import { PendingDelivery, prepare, dispatcher } from '../demo/session.mjs'
+import { notebook } from '../composition/programs.mjs'
 import { Watch } from '../composition/plan.mjs'
 import { scan as presentChange } from '../watch/scan.mjs'
 import { InvalidBinding } from '../engine.ts'
@@ -44,7 +44,7 @@ export function live(dir, path) {
     const reports = []
     let job
 
-    async function launch({file, caller}) {
+    async function launch({file, caller, members}, reopening = false) {
       const {choices, plan} = prepare(file, parse(file.path).name, caller, declarations)
       // This prompt has one source of simulated events: Watch. Don't silently
       // start an inert file or claim the sample verifier handles real work.
@@ -53,22 +53,63 @@ export function live(dir, path) {
         plan.definitions.some(({when}) => when[0] === alias && when[1] === 'scanned'))
       if (!handled) throw Error('This room needs a handler for a Watch scanned event')
       if (plan.forward && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
+      if (members && !existsSync(history)) throw Error('Missing delivery progress for this job.')
       const states = new Map(existsSync(history) ? load(history) : [])
       const opened = await run(plan.launch(connect))
-      const listener = (await run(open(Listener, liveListener(dir), journal(dir,'listener')))).client()
+      const progress = {
+        load:key => structuredClone(states.get(key)),
+        save(key,state) {
+          const next = new Map(states).set(key,structuredClone(state))
+          store(history,[...next])
+          states.set(key,next.get(key))
+        },
+      }
+      const listener = await run(delivery(dir, progress))
+      // The job owns its local instances. Don't silently take a replacement
+      // with an empty log for a source with no outstanding deliveries.
+      const local = [...opened.hosts].map(([alias,host]) => [alias,host.notebook])
+      const actual = {local,listener:listener.notebook}
+      if (members && JSON.stringify(members) !== JSON.stringify(actual)) {
+        throw Error('Missing history: restore the original job instances and listener before reopening.')
+      }
+      const recorded = new Set()
+      for (const host of opened.hosts.values()) {
+        const {events} = await Effect.runPromise(host.log)
+        for (const event of events) {
+          recorded.add(event.id)
+          if (!members && !states.has(JSON.stringify(['delivered',event.id]))) {
+            throw Error('Unconfirmed event from an older job. Cannot safely repeat delivery.')
+          }
+        }
+      }
+      for (const key of states.keys()) {
+        const [kind,id] = JSON.parse(key)
+        if (!recorded.has(kind === 'forward' || kind === 'delivered' ? id : kind)) {
+          throw Error('Missing history for a saved event. Restore the original job journals.')
+        }
+      }
+      if (!members) {
+        if (!existsSync(history)) store(history,[])
+        if (reopening) store(definition,{file,caller,members:actual})
+      }
       const dispatch = dispatcher(plan,opened,alias => books.get(choices.get(alias))?.client(),{
-        progress:{load:key => structuredClone(states.get(key)), save(key, state) {
-          states.set(key, structuredClone(state))
-          store(history,[...states])
-        }},
-        async publish(name, data) {
-          await Effect.runPromise(listener.operations.receive(data))
+        progress,
+        async publish(name, data, id) {
+          await listener.receive(id,data)
           reports.push(data)
         },
       })
-      return {choices, watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch}
+      return {choices, watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch, members:actual}
     }
-    if (existsSync(definition)) job = yield* Effect.promise(() => launch(load(definition)))
+    if (existsSync(definition)) {
+      job = yield* Effect.promise(() => launch(load(definition),true))
+      // A waiting call with no receipt is still unconfirmed. Keep the room
+      // available for direct commands but don't let a new scan overtake it.
+      yield* Effect.promise(() => job.dispatch().catch(cause => {
+        if (!(cause instanceof PendingDelivery)) throw cause
+        console.error(`${cause.message}. No retry sent.`)
+      }))
+    }
 
     async function start(text,node) {
       if (job) return error('This room already has a running script. Use a fresh room for another start.')
@@ -80,13 +121,14 @@ export function live(dir, path) {
         if (cause instanceof InvalidBinding) return error(cause.message,cause.offset)
         throw cause
       }
-      store(definition,spec)
+      store(definition,{...spec,members:running.members})
       job = running
       return {kind:'started',alias:node.alias.text,book:[...job.choices.values()][0]}
     }
 
     async function scan(path) {
       if (!job) return error('Start the script before simulating a scan.')
+      await job.dispatch()
       const change = randomUUID()
       reports.length = 0
       for (const watch of job.watches) {

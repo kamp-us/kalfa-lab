@@ -1,4 +1,5 @@
-import { mkdirSync, lstatSync, readFileSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, lstatSync, readFileSync, readdirSync, readlinkSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { resolve } from 'node:path'
@@ -20,21 +21,58 @@ if (!info.isDirectory() || info.uid !== process.getuid() || info.mode & 0o077) {
   throw Error('Choose a private room directory owned by you (mode 700).')
 }
 process.chdir(directory)
-const marker = 'fabsh lab room 1\n'
+const old = 'fabsh lab room 1\n', marker = 'fabsh lab room 2\n'
 if (!readdirSync('.').length) writeFileSync('.fabsh',marker,{flag:'wx'})
-if (readFileSync('.fabsh','utf8') !== marker) throw Error('Choose a fresh room directory.')
-try { mkdirSync('.writer') }
-catch (cause) {
-  if (cause.code !== 'EEXIST') throw cause
-  console.error(`Room already locked: ${directory}. Only one room process can write here.`)
-  process.exit(1)
-}
+const version = () => readFileSync('.fabsh','utf8')
+if (![old,marker].includes(version())) throw Error('Choose a fresh room directory.')
+function locked() { throw Error(`Room already locked: ${directory}. Only one room process can write here.`) }
+
+// Hold a process-owned file lock until all Program scopes have closed. No
+// state lives in SQLite. The kernel releases the lock even after SIGKILL.
+// Never unlink the lock file: a new inode would allow two concurrent writers.
+const lease = new DatabaseSync('.lease')
 try {
-  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-    const submit = yield* live(directory,script)
-    if (!stop.signal.aborted) yield* Effect.promise(() => serve(submit,stop.signal))
-  })))
-} finally { rmdirSync('.writer') }
+  try { lease.exec('BEGIN EXCLUSIVE') }
+  catch (cause) {
+    if (cause.errcode === 5) locked() // SQLITE_BUSY
+    throw cause
+  }
+  // Old servers acquire .writer with mkdir. An atomic link reserves that
+  // name too, but unlike an old writer directory it identifies an interrupted
+  // upgrade. Only the exclusive lease holder can finish that upgrade.
+  const writer = lstatSync('.writer',{throwIfNoEntry:false})
+  const reservation = writer?.isSymbolicLink() && readlinkSync('.writer') === '.fabsh'
+  const legacy = version() === old
+  if (legacy && !reservation) {
+    try { symlinkSync('.fabsh','.writer') } catch (cause) {
+      if (cause.code === 'EEXIST') locked()
+      throw cause
+    }
+  } else if (!writer) mkdirSync('.writer')
+  else if (!reservation && (!writer.isDirectory() || readdirSync('.writer').length)) locked()
+  try {
+    if (existsSync('room.sock')) {
+      if (!lstatSync('room.sock').isSocket()) throw Error('Expected a room socket at room.sock')
+      unlinkSync('room.sock')
+    }
+    if (legacy && existsSync('.fabsh.next') && readFileSync('.fabsh.next','utf8') !== marker) {
+      throw Error('Incomplete room marker')
+    }
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const submit = yield* live(directory,script)
+      // Only publish v2 after accepting the saved job. Keep the reservation
+      // until the Programs close, including when a v1 job is refused.
+      if (legacy) {
+        if (!existsSync('.fabsh.next')) writeFileSync('.fabsh.next',marker,{flag:'wx'})
+        renameSync('.fabsh.next','.fabsh')
+      }
+      if (!stop.signal.aborted) yield* Effect.promise(() => serve(submit,stop.signal))
+    })))
+  } finally {
+    if (legacy || reservation) unlinkSync('.writer')
+    else rmdirSync('.writer')
+  }
+} finally { lease.close() }
 
 async function serve(submit,signal) {
   const sockets = new Set()
