@@ -9,6 +9,7 @@ export type AnswerReader = Pick<FlowIO, 'identify' | 'lookup'> & {
   lookupOriginal?: FlowIO['lookup']
 }
 export type IO = FlowIO & AnswerReader & {
+  startup?: () => Readonly<Record<string,unknown>>
   mapped(value: unknown): void
   readOutput?: (binding: string, output: string) => Promise<unknown>
 }
@@ -37,14 +38,14 @@ function restore(site: Call, request: Request): Request {
   return { ...request, input: site.directError.make(request.input) }
 }
 
-export function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values, outputs: Map<string, unknown>) {
+export function evaluateMapping(step: Extract<Step, { kind: 'map' }>, values: Values, outputs: Map<string, unknown>, startup?: IO['startup']) {
   const entries: [string, unknown][] = []
   for (const [key, read] of Object.entries(step.fields)) {
     if ('binding' in read) {
       entries.push([key, outputs.get(`${read.binding}.${read.output}`)])
       continue
     }
-    const record = values[read.source] as Record<string, unknown>
+    const record = (read.source === 'startup' ? startup?.() : values[read.source]) as Record<string, unknown>
     // An omitted optional field must stay absent, not become an explicit undefined.
     if (Object.hasOwn(record, read.field)) entries.push([key, record[read.field]])
   }
@@ -104,7 +105,7 @@ export async function runBody(definition: Body, id: string, data: unknown, io: B
           if (value === undefined) return { kind: 'unknown' }
           outputs.set(key, value)
         }
-        current = evaluateMapping(step, values, outputs)
+        current = evaluateMapping(step, values, outputs, io.startup)
         io.mapped(current)
         values[step.output.id] = current
         continue

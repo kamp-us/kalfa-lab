@@ -23,13 +23,14 @@ export function scripted(file) {
   const child = linkOperation(file, tools)
   return {
     declarations: {github:GitHub, checks:child.program},
-    open({dir,git,ran,observe}, outer) {
+    open({dir,git,ran,observe}, outer, args = {}) {
+      const configured = child.configure(args)
       const folder = join(dir, outer.replace(/[A-Z]/g, c => '~' + c.toLowerCase()))
       const receipts = join(folder, 'receipts')
-      guardScript(receipts, JSON.stringify([file.path, file.text]))
-      return child.launch(({alias,name}) => {
+      guardScript(receipts, JSON.stringify([file.path, file.text]),configured.encoded)
+      return configured.launch(({alias,name,args}) => {
         const entries = toolEntries(git, call => observe({alias,...call}), ran)
-        return connectNative(folder, alias, entries[name]).pipe(Effect.map(host => ({
+        return connectNative(folder, alias, entries[name],args).pipe(Effect.map(host => ({
           alias, notebook:host.notebook,
           async invoke(method, {id,target,input}) {
             const result = await Effect.runPromise(Effect.result(host.call(method,id,target[1],input)))

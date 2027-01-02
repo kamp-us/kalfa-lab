@@ -1,0 +1,9 @@
+from . use patcher
+
+args --repository
+
+patcher --repository $repository as tool
+
+operations propose --revision --problem --intent --scope (
+  -> @tool:propose
+)

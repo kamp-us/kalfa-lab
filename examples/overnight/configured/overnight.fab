@@ -1,0 +1,18 @@
+from . use feedback, repair, checks
+
+args --repository --intent --scope
+
+feedback --repository $repository as pr
+repair --repository $repository as repair
+checks --repository $repository as verifier
+
+on @pr#commented (
+  $comment -> { revision: .revision, problem: .body, intent: $intent, scope: $scope }
+           -> @repair:propose
+           -> @verifier:verify
+
+  on NeedsDecision (
+    -> { commentId: $comment.id, reason: .reason }
+    -> @pr:flag
+  )
+)

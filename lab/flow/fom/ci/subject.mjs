@@ -16,7 +16,7 @@ export async function run(steps, text=readFileSync(new URL('./ci.fab',import.met
 // Hold the answer, not the test. Both implementations use the same caller,
 // push schedule and PR. Only the caller's report operation changes the PR.
 function connect(checks, services, pr, pending) {
-  return ({alias,program}) => {
+  return ({alias,program,args}) => {
     if (program === GitHub) return Effect.succeed({alias,notebook:alias,
       async invoke(method,request) {
         if (method !== 'send' || request.target[1] !== 'report') throw Error('Unexpected PR call')
@@ -24,7 +24,7 @@ function connect(checks, services, pr, pending) {
       },
     })
     if (program !== checks.declarations.checks) throw Error('Unexpected CI Program')
-    return checks.open(services,alias).pipe(Effect.map(check => ({alias,notebook:alias,
+    return checks.open(services,alias,args).pipe(Effect.map(check => ({alias,notebook:alias,
       async invoke(method,request) {
         if (method !== 'send' || !Object.hasOwn(program.operations, request.target[1])) throw Error('Unexpected test call')
         const {commit} = request.input

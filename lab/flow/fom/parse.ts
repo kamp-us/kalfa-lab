@@ -50,7 +50,7 @@ export function reader(source: string | Reading['tokens']) {
       want(':')
       const { raw, range } = take()
       const parts = raw.split('.')
-      if (allowArguments && parts.length === 1 && raw.startsWith('$')) {
+      if (parts.length === 1 && raw.startsWith('$')) {
         const field = raw.slice(1)
         if (!argumentName.test(field)) throw Error(`Invalid argument ${raw}`)
         result.push({ name: key, argument: true, field, offset: range.start })
