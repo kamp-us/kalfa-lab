@@ -1,9 +1,9 @@
 import { Schema } from 'effect'
 import { StartupRead, type Parameters } from './startup.ts'
-import { carry, make, type Location } from '@kalfa/diagnostics/Diagnostic'
-import { errorTag, operation, type Catalog, type Endpoint } from '../flow.ts'
-import { parse, type parseOperation, type Field, type Path, type Route, type EventName } from './parse.ts'
-import type { EventDeclaration } from './script.ts'
+import { carry, make } from '@kalfa/diagnostics/Diagnostic'
+import { errorTag, operation, type Catalog } from '../flow.ts'
+import type { AST } from '@kalfa/fabsh'
+import type { Body, Call, Definition, Emit, ErrorHandler, Mapping, Reference, Slot, Step } from './Definition.ts'
 import { location, UnavailableValue, UnknownName, type SourceFile } from './name-error.ts'
 
 const missingRecipient = make('fabsh/missing-recipient', {
@@ -21,34 +21,13 @@ const missingHandler = make('fabsh/missing-handler', {
   explain: 'A chain started by an event has no waiting caller to answer.',
 })
 
-const wrongParameters = make('fabsh/operation-fields', {
+export const wrongParameters = make('fabsh/operation-fields', {
   explain: 'This operation passes its input directly to its first call.',
 })
 
 const wrongInput = make('fabsh/wrong-input', {
   explain: 'A direct call must accept the schema supplied by the preceding step.',
 })
-
-export type Slot = { id: string, alias?: string }
-type Reference = { source: string, field: string } | { binding: string, output: string }
-type Mapping = { kind: 'map', fields: Record<string, Reference>, output: Slot }
-export type Call = {
-  kind: 'call'
-  id: string
-  operation: { binding: string, operation: string }
-  location?: Location
-  // Only the legacy, unmapped failure call needs a local class on replay.
-  directError?: Schema.Top
-  // Only the final call of a scripted operation can return a refusal.
-  forwardError?: Schema.Codec<unknown, unknown>
-  success: Slot
-}
-export type Emit = { kind:'emit', event:EventName, schema:Schema.Struct<Fields> }
-export type Step = Mapping | Call | Emit
-export type Chain = { steps: readonly [...Step[], Call | Emit], handlers: readonly Handler[] }
-export type Handler = { source: { tag: string, sources: string[] }, input: Slot, chain: Chain, location?: Location }
-export type Body = { input: Slot, chain: Chain }
-export type Definition = Body & { when: Endpoint }
 
 type Fields = Readonly<Record<string, Schema.Codec<unknown,unknown>>>
 type Mapped = Record<string, Fields[string] | StartupRead>
@@ -72,7 +51,7 @@ function offersField(scope: Scope, field: string) {
   return false
 }
 
-function checkInput(value: Shape, expected: Schema.Top, {target, offset}: Path['call'], file?: SourceFile) {
+function checkInput(value: Shape, expected: Schema.Top, {target, offset}: AST.Call, file?: SourceFile) {
   if ('direct' in value) {
     if (value.direct !== expected) {
       const message = `Wrong input schema for ${target.join(':')}`
@@ -100,11 +79,7 @@ function checkInput(value: Shape, expected: Schema.Top, {target, offset}: Path['
   }
 }
 
-export function compile(source: string, catalog: Catalog, file?: SourceFile): Definition {
-  return compileHandler(parse(source), catalog, file)
-}
-
-export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalog, file?: SourceFile, parameters?: Parameters, declared?: EventDeclaration): Definition {
+export function compileHandler(parsed: AST.Handler, catalog: Catalog, file?: SourceFile, parameters?: Parameters, declared?: AST.EventDeclaration): Definition {
   const { when } = parsed
   const [binding, event] = when
   if (!Object.hasOwn(catalog, binding) || !Object.hasOwn(catalog[binding]!.events, event)) {
@@ -115,7 +90,7 @@ export function compileHandler(parsed: ReturnType<typeof parse>, catalog: Catalo
   return { when, ...body }
 }
 
-export function resolveCall(call: Path['call'], catalog: Catalog, file?: SourceFile) {
+export function resolveCall(call: AST.Call, catalog: Catalog, file?: SourceFile) {
   const [recipient, name] = call.target
   if (file && !Object.hasOwn(catalog,recipient)) {
     const message = `Missing Program ${recipient}`
@@ -135,7 +110,7 @@ export function resolveCall(call: Path['call'], catalog: Catalog, file?: SourceF
   return operation(catalog, call.target)
 }
 
-export function compileOperation(parsed: ReturnType<typeof parseOperation>, catalog: Catalog, file: SourceFile, parameters: Parameters) {
+export function compileOperation(parsed: AST.Operation, catalog: Catalog, file: SourceFile, parameters: Parameters) {
   const { input } = resolveCall(parsed.first.call, catalog, file)
   const fields = fieldsOf(input)
   if (!fields || errorTag(input)) throw Error('Expected a struct input for the first call')
@@ -156,8 +131,8 @@ export function compileOperation(parsed: ReturnType<typeof parseOperation>, cata
 const eventMismatch = make('fabsh/event-mismatch', {
   explain: 'Emit the declared fields and use ! on both names for a final event, or neither for an ordinary one.',
 })
-function emission(event: EventName, shape: Shape, declared?: EventDeclaration, file?: SourceFile): Emit {
-  const label = ({name,final}: EventName) => name + (final ? '!' : '')
+function emission(event: AST.EventName, shape: Shape, declared?: AST.EventDeclaration, file?: SourceFile): Emit {
+  const label = ({name,final}: AST.EventName) => name + (final ? '!' : '')
   function reject(message: string, hint: string): never {
     if (!file) throw Error(message)
     const diagnostic = carry(eventMismatch,{message,hint,location:location(file,event.offset)})
@@ -179,8 +154,8 @@ function emission(event: EventName, shape: Shape, declared?: EventDeclaration, f
   return {kind:'emit',event,schema:Schema.Struct(Object.fromEntries(entries))}
 }
 
-type Routes = { first: Route, success: Route[], refusal?: ReturnType<typeof parse>['refusal'] }
-function compileBody(kind: 'handler' | 'operation', { first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile, parameters?: Parameters, declared?: EventDeclaration) {
+type Routes = Pick<AST.Handler, 'first' | 'success' | 'refusal'>
+function compileBody(kind: 'handler' | 'operation', { first, success, refusal }: Routes, schema: Schema.Top, catalog: Catalog, file?: SourceFile, parameters?: Parameters, declared?: AST.EventDeclaration) {
   const failure = refusal?.failure
   let next = 0
   const id = () => String(next++)
@@ -196,7 +171,7 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
 
   // Only recommend a concrete read when the incoming refusal has the field
   // the next call asks for, with the very same schema. Don't guess by type alone.
-  function refusalRead(route: Path, current: Value, field: string) {
+  function refusalRead(route: AST.Path, current: Value, field: string) {
     if (route !== failure || route.maps.length !== 1 || !('direct' in current.shape)) return
     const [target, op] = route.call.target
     const input = catalog[target]?.operations?.[op]?.input
@@ -219,12 +194,13 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
       : 'Use a field from the previous mapping or a name already bound on this refusal path.'
   }
 
-  function missingName(route: Route, current: Value, scope: Scope, alias: string, { name, field, offset }: Field) {
+  function missingName(route: AST.Route, current: Value, scope: Scope, alias: string, { name, field, offset }: AST.Field) {
     if (!file) return new Error(`Unknown name $${alias}`)
     // Success has already been checked when compiling the refusal. Its bindings
     // explain a failed lookup but never participate in resolving a read.
     const declaration = refusal && route === refusal.failure
-      ? success.flatMap(path => 'call' in path ? [...path.maps, path.call] : path.maps).find(step => step.binding?.alias === alias)?.binding
+      ? success.flatMap<AST.Mapping | AST.Call>(path => 'call' in path ? [...path.maps, path.call] : path.maps)
+        .find(step => step.binding?.alias === alias)?.binding
       : undefined
     // A typo in $commment.body shouldn't change which field the author reads.
     const possibleTypo = !declaration && offersField(scope, field)
@@ -242,7 +218,7 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
     }) : new UnknownName(read)
   }
 
-  function mapped(route: Route, current: Value, scope: Scope) {
+  function mapped(route: AST.Route, current: Value, scope: Scope) {
     const { maps } = route
     const steps: Mapping[] = []
     for (const map of maps) {
@@ -298,7 +274,7 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
     }
     return { steps, current }
   }
-  function path(route: Path, value: Value, scope: Scope) {
+  function path(route: AST.Path, value: Value, scope: Scope) {
     const { steps, current } = mapped(route,value,scope)
     const { call } = route
     bind(scope, call.binding?.alias, current)
@@ -317,7 +293,7 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
   const input = direct(schema)
   const scope: Scope = new Map()
   const successScope = new Map(scope)
-  function finish(route: Extract<Route,{emit:EventName}>, value: Value, scope: Scope) {
+  function finish(route: AST.Emission, value: Value, scope: Scope) {
     const {steps, current} = mapped(route,value,scope)
     const emit = emission(route.emit,current.shape,declared,file)
     return [...steps,emit] as const
@@ -371,7 +347,7 @@ function compileBody(kind: 'handler' | 'operation', { first, success, refusal }:
     last = path(route, last.reply, successScope)
     checkCall(last, index === success.length - 1)
   }
-  const handlers: Handler[] = []
+  const handlers: ErrorHandler[] = []
   if (refusal) {
     const error = direct(start.declaration.error)
     const handler = path(refusal.failure, error, new Map(scope))

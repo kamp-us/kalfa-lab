@@ -1,4 +1,5 @@
-import type { Fault, Range, SourceHandle } from "../Syntax.ts";
+import type { Fault } from "../Reading.ts";
+import type { Range, SourceHandle } from "../Source.ts";
 
 export const locate =
   (source?: SourceHandle) =>

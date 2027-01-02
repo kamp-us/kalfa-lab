@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
 import { Program } from '@kalfa/program'
+import { read } from '@kalfa/fabsh'
 import { connections } from '../connections.mjs'
 import { run } from './subject.mjs'
 import { readScript } from '../../script.ts'
@@ -41,6 +42,9 @@ try {
   const line = field => `on @mail#arrived -> { line: .${field} } -> @log:write`
   const first = await connections(dir,mounts,'Ada').add(line('subject'))
   await assert.rejects(connections(dir,mounts).add(line('body')),/different mapping/)
+  // A stale parse of an earlier edit cannot override the text saved for replay.
+  const stale = read(line('subject'),'prompt').nodes[0]
+  await assert.rejects(connections(dir,mounts).add(line('body'),stale),/different mapping/)
   assert.deepEqual(await connections(dir,mounts,'Scout').add(line('subject')),{kind:'present',id:first.id,author:'Ada'})
 } finally { rmSync(dir,{recursive:true,force:true}) }
 

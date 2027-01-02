@@ -99,7 +99,8 @@ type Room<E> = Readonly<Record<string, E | string>>
 type Script<E = Programs[keyof Programs]> = { tree: Readonly<Record<string, Room<E>>>, path: string, from: string }
 type Wrap = (alias: string, store: FencedJournal) => FencedJournal
 
-// The earlier direct route keeps its two-call parser. The mapped examples use fom/engine.ts.
+// The earlier direct host requires one two-call handler. It reads the same
+// whole-file tree as the mapped examples in fom/engine.ts.
 export function prepareScript({ tree, path }: Script<Entry>) {
   const room = posix.dirname(path), file = posix.basename(path)
   const here = posix.isAbsolute(path) && Object.hasOwn(tree, room) && tree[room]
@@ -107,14 +108,13 @@ export function prepareScript({ tree, path }: Script<Entry>) {
   const source = Object.hasOwn(here, file) && here[file]
   if (typeof source !== 'string') throw new Error(`Missing script ${path}`)
 
-  // Only a handler begins with “on @”; “on as ...” is an ordinary start.
-  const split = source.search(/(?:^|[\r\n])[ \t]*on[ \t]+@/)
-  if (split < 0) throw new Error('Missing handler')
-  const { normalized, faults } = read(source.slice(0, split), 'script')
-  if (faults[0]) throw new Error(faults[0].explanation)
+  const { normalized, faults } = read(source, 'script', {path})
+  if (faults[0]) throw new Error(`At offset ${faults[0].range.start}: ${faults[0].explanation}`, {cause:faults[0]})
+  const handler = normalized.at(-1)
+  if (handler?._tag !== 'handler') throw new Error('Missing handler')
   const imports = new Map<string, Entry>()
   const starts = new Map<string, Entry>()
-  for (const line of normalized) {
+  for (const line of normalized.slice(0, -1)) {
     if (line._tag === 'import') {
       if (line.room.text !== '.' || starts.size) throw new Error('Import from . before starting Programs')
       const name = line.name.text
@@ -134,8 +134,6 @@ export function prepareScript({ tree, path }: Script<Entry>) {
     }
   }
   const catalog = Object.fromEntries(Array.from(starts, ([alias, entry]) => [alias, entry.program]))
-  // Keep route diagnostics relative to the file, not to the end of setup.
-  const handler = source.slice(split).padStart(source.length)
   return { starts, catalog, handler, scriptKey: JSON.stringify([path, source]) }
 }
 

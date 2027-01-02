@@ -22,7 +22,7 @@ This prints the [broken scripts](cases.mjs) and real compiler reports as JSON, r
 
 ## What the command receives
 
-The [file checker](../overnight.ts) and `start` use the same code. The [parser](../parse.ts) keeps the reader's token offsets. Source locations count lines and UTF-16 columns from one in the original file, including the imports. A missing alias in the refusal path prompts a look at the already checked success bindings. That lookup can explain an error, never make the value available.
+The [file checker](../overnight.ts) and `start` use the same code. The [handler grammar](../../../../packages/fabsh/src/internal/handler.ts) keeps the reader's token offsets. Source locations count lines and UTF-16 columns from one in the original file, including the imports. A missing alias in the refusal path prompts a look at the already checked success bindings. That lookup can explain an error, never make the value available.
 
 The [typed errors](../name-error.ts) keep the alias. The [same generic command](../../../../packages/diagnostics/test/command.ts) used in the earlier [demo](../../../diagnostics/locations/demo/README.md) receives the code and locations as fields. In the serialized report the name appears in the message, not as a separate alias field. In that demo the caller chose the lines. Here the compiler chooses them. The plain `Unknown name $proposal` at `76f3d38` becomes:
 

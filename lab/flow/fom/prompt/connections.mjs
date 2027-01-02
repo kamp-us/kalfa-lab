@@ -2,13 +2,20 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { bind, nativeCaller } from '../../host.ts'
-import { compile, run } from '../fom.ts'
+import { run } from '../fom.ts'
+import { compileHandler } from '../compile.ts'
+import { read } from '@kalfa/fabsh'
 import { connect, eligible } from '../listeners/listeners.mjs'
 
 // A shared prompt line describes one connection, not a general script.
 // Compare compiled field references, not formatting or the order of keys.
-function route(text, catalog) {
-  const definition = compile(text,catalog)
+function route(text, catalog, remove = false) {
+  // The exact source we persist is the only authority, both now and on replay.
+  const {nodes:[node,extra], faults} = read(text, 'prompt')
+  if (faults[0]) throw Error(faults[0].explanation)
+  const handler = remove && node?._tag === 'disconnectHandler' ? node.handler : node
+  if (extra || handler?._tag !== 'handler') throw Error('Expected one event connection.')
+  const definition = compileHandler(handler,catalog)
   const {steps,handlers} = definition.chain
   if (handlers.length || steps.filter(s => s.kind === 'call').length !== 1) {
     throw Error('A prompt connection needs one operation. Use a file for a longer handler.')
@@ -47,7 +54,7 @@ export function connections(dir,mounts,author = 'local user') {
     return found[0]
   }
   async function change(text, remove) {
-    const {source,event,binding,operation,map} = route(text,catalog)
+    const {source,event,binding,operation,map} = route(text,catalog,remove)
     const {notebook,events} = await Effect.runPromise(mounts.get(source).log)
     const recipient = mounts.get(binding).host.identity.notebook
     if (notebook === recipient) throw Error('This room cannot connect an instance to itself.')

@@ -1,4 +1,5 @@
-import type { Fault, Hint, Range, SourceHandle, Text, Token } from "../Syntax.ts";
+import type { Fault, Hint } from "../Reading.ts";
+import type { Range, SourceHandle, Text, Token } from "../Source.ts";
 import { fault, locate } from "./location.ts";
 
 type At = Pick<Hint, "expected" | "actor" | "room">;

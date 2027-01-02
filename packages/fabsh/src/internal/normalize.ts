@@ -1,4 +1,4 @@
-import { Line, type Normalized } from "../Syntax.ts";
+import { Node as Line, type Normalized } from "../AST.ts";
 
 export const normalize = (lines: ReadonlyArray<Line>): ReadonlyArray<Normalized> =>
   lines.flatMap((line) =>

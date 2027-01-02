@@ -6,7 +6,7 @@ import { Native, nativeCaller } from '../host.ts'
 import { Reviewer, liveReviewer, NotOutstanding } from './questions/programs.mjs'
 import { Program } from '@kalfa/program'
 import { read } from '@kalfa/fabsh'
-import { handlers, parse } from './parse.ts'
+import { handlers, parse } from './snippet.ts'
 import { checkedScript, readScript } from './script.ts'
 
 test('Reviewer refuses a new decision without a pending edit but preserves earlier replies',async () => {
@@ -68,7 +68,11 @@ test('questions retain both token offsets and never become ordinary calls', () =
   for (const body of [ordinary + '\n' + question, 'on @right#asks (\n  -> ?\n  -> @right:answer\n)\n' + ordinary]) {
     const text = header + body
     const parsed = script(text)
-    assert.deepEqual(parsed.questions, [{ when: ['right', 'asks'], offset: text.indexOf('?'),
+    const start = text.indexOf('on @right#asks')
+    const end = text.indexOf('\n' + ordinary, start)
+    assert.deepEqual(parsed.questions, [{ _tag: 'question',
+      range: {start, end: end < 0 ? text.length : end, source: {path}},
+      when: ['right', 'asks'], offset: text.indexOf('?'),
       call: { target: ['right', 'answer'], offset: text.lastIndexOf('@right:answer') } }])
     assert.equal(parsed.handlers.length, 1)
     assert.deepEqual(check(text).definitions.map(d => d.when), [['left', 'asks']])
@@ -76,7 +80,7 @@ test('questions retain both token offsets and never become ordinary calls', () =
   assert.deepEqual(check(header + question).definitions, [])
   assert.deepEqual(script(header + ordinary).questions, [])
   assert.throws(() => parse(question))
-  assert.throws(() => handlers(read(ordinary + '\n' + question, 'script').tokens))
+  assert.throws(() => handlers(read(ordinary + '\n' + question, 'script')))
 })
 
 test('lookalike siblings and operations are not interchangeable; the suggested forwarding line repairs the mismatch', () => {
