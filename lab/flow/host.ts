@@ -5,8 +5,8 @@ import { read } from '@kalfa/fabsh'
 import { fileJournal } from '@kampus/tea/node'
 import type { FencedJournal } from '@kampus/tea/persistence'
 import { open, type Host, type Startup } from '@kalfa/program/lab'
-import type { Program } from '@kalfa/program'
-import { Effect, Predicate, Result, Schema } from 'effect'
+import type { Program, HostFailure } from '@kalfa/program'
+import { Effect, Result, Schema } from 'effect'
 import { compile } from './compile.ts'
 import { run, type IO, type Occurrence, type Outcome, type Request } from './flow.ts'
 import { checking, Checks, feedback, Feedback, NeedsDecision, repairing, Repair,
@@ -51,7 +51,7 @@ export function stream(journal: FencedJournal, alias: string, name: string) {
 }
 
 export function bind<D extends Program.Declaration>(notebook: string, program: D, host: Host<D>) {
-  return { notebook, call(kind: 'send' | 'lookup', id: string, name: string, input: unknown) {
+  return { notebook, program, call(kind: 'send' | 'lookup', id: string, name: string, input: unknown) {
     const op = program.operations[name]
     if (!op || !Schema.is(op.input)(input)) throw new Error(`Unexpected input for ${name}`)
     const client = kind === 'send' ? host.client(id) : host.recover({ _tag: 'OutcomeUnknown', notebook, id })
@@ -183,7 +183,7 @@ export function startScript(directory: string, item: Comment | undefined, observ
   if (catalog[route.when[0]] !== Feedback || catalog[route.call[0]] !== Repair ||
       catalog[verifier] !== Checks || catalog[recipient] !== Feedback) throw new Error('Unexpected Overnight Programs')
   return launch(directory, item, observer, plan, {
-    when: route.when, verifier, recipient, refusal: NeedsDecision,
+    when: route.when, verifier, recipient,
     execute: (event, io) => run(route, catalog, event, io),
   }, wrap)
 }
@@ -192,7 +192,6 @@ type Job = {
   when: Occurrence['source']
   verifier: string
   recipient: string
-  refusal: abstract new (...args: never[]) => Error
   execute(event: Occurrence, io: IO): Promise<'done' | 'pending'>
 }
 
@@ -210,13 +209,21 @@ export function connectNative<E extends Entry>(
   return entry.connect(alias, instanceJournal(directory, alias), ...args)
 }
 
-export function nativeCaller(selected: Connected, refusal: Job['refusal'] | undefined, observer: Pick<Services,'observe'>) {
+// Check transport failures before broad declared schemas such as Json.
+const hostFailures = new Set(['OutcomeUnknown','NotAccepted','RequestConflict','ReplyUnreadable'])
+export function hostFailure(failure: unknown, id: string): failure is HostFailure {
+  return typeof failure === 'object' && failure !== null && !(failure instanceof Error) &&
+    'id' in failure && failure.id === id && '_tag' in failure && typeof failure._tag === 'string' && hostFailures.has(failure._tag)
+}
+
+export function nativeCaller(selected: Connected, observer: Pick<Services,'observe'>) {
   return async (kind: 'send' | 'lookup', request: Request): Promise<Outcome> => {
     const { id, target: [, operation], input } = request
     const result = await Effect.runPromise(Effect.result(selected.call(kind, id, operation, input)))
     const outcome: Outcome = Result.isSuccess(result) ? { kind: 'success', value: result.success } :
-      refusal && result.failure instanceof refusal ? { kind: 'failure', error: result.failure } :
-      kind === 'send' && Predicate.isTagged(result.failure, 'NotAccepted') ? { kind: 'notAccepted' } : { kind: 'unknown' }
+      hostFailure(result.failure,id) ? (kind === 'send' && result.failure._tag === 'NotAccepted'
+        ? {kind:'notAccepted'} : {kind:'unknown'}) :
+      Schema.is(selected.program.operations[operation]!.error)(result.failure) ? {kind:'failure', error:result.failure} : {kind:'unknown'}
     observer.observe(kind, request, outcome)
     return outcome
   }
@@ -249,7 +256,7 @@ export function launch(directory: string, item: Comment | undefined, observer: P
     const invoke = (kind: 'send' | 'lookup') => async (request: Request): Promise<Outcome> => {
       const selected = hosts.get(request.target[0])
       if (!selected || selected.notebook !== request.notebook) throw new Error('Recipient changed')
-      return nativeCaller(selected, job.refusal, observer)(kind, request)
+      return nativeCaller(selected, observer)(kind, request)
     }
     const io = { ...checkpoints(directory), identify: (key: string) => hosts.get(key)!.notebook,
       send: invoke('send'), lookup: invoke('lookup') }

@@ -13,7 +13,7 @@ import { guardScript } from '../../host.ts'
 // The Lab mounts fixed rooms, not executable configuration from user files.
 // Import sources belong to directories. No guesses from the file name, the
 // caller's working directory, or which operation a script tries to call.
-function mount(root, path, dir, legacyCI) {
+export function mount(root, path, dir, legacyCI = false) {
   const folder = relative(root, realpathSync(dirname(path)))
   const demos = room(dir)
   const local = names => ({
@@ -122,7 +122,7 @@ async function run(opened) {
     })
     yield* Effect.promise(async () => {
       for (const start of plan.starts) {
-        for await (const sample of samples(start, job.hosts.get(start.alias))) {
+        for await (const sample of samples(start, job.hosts.get(start.alias),job.public)) {
           console.log(`@${sample.source.join('#')}`, JSON.stringify(sample.data))
           await dispatch(sample)
         }

@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join, parse } from 'node:path'
+import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { join, parse, relative } from 'node:path'
+import { formatLocation } from '@kalfa/diagnostics/Diagnostic'
+import { mount } from '../demo/main.mjs'
+import { readScript } from '../script.ts'
 import { read } from '@kalfa/fabsh'
-import { Effect, Schema, Scope } from 'effect'
+import { Effect, Exit, Schema, Scope } from 'effect'
 import { stream } from '../../host.ts'
 import { delivery } from './delivery.mjs'
 import { calls } from './calls.mjs'
@@ -40,7 +43,7 @@ export function live(dir, path) {
   return Effect.gen(function* () {
     const scope = yield* Effect.scope
     const run = effect => Effect.runPromise(effect.pipe(Effect.provideService(Scope.Scope,scope)))
-    const {connect, declarations} = room(dir)
+    const localRoom = room(dir)
     const books = new Map()
     for (const name of Object.keys(supplied)) books.set(name,yield* notebook(dir,name))
     const mounts = new Map([...books].map(([name,host]) => [name,{
@@ -51,25 +54,34 @@ export function live(dir, path) {
     const log = stream(inbox,'inbox',Inbox.name)
     const {notebook:id} = yield* log
     mounts.set('inbox',{program:Inbox,log,host:{...host,identity:{notebook:id}}})
-    const direct = calls(dir,mounts)
+    // A public operation is callable, but doesn't expose the child's
+    // outputs, history or subscription routes to other room clients.
+    const callable = new Map(mounts)
+    const direct = calls(dir,callable)
     const shared = connections(dir,mounts)
     yield* Effect.promise(shared.catchUp)
     const definition = join(dir,'job.json'), history = join(dir,'progress.json')
     const reports = []
     let job
 
-    async function launch({file, caller, members}, reopening = false) {
-      const {choices, plan} = prepare(file, parse(file.path).name, caller, declarations)
-      // This prompt has one source of simulated events: Watch. Don't silently
-      // start an inert file or claim the sample verifier handles real work.
+    async function launch({file, caller, members}, reopening = false, open = run) {
+      const root = realpathSync(process.env.FABSH_LAB_ROOT ?? join(import.meta.dirname,'../../../..'))
+      const source = {...file,path:relative(root,file.path)}
+      const script = readScript(source)
+      // Keep existing Watch rooms independent of the offered file on reopen.
+      const loaded = script.exposure ? mount(root,file.path,dir) : undefined
+      if (loaded?.play) throw Error('The CI sample schedule is not a prompt room.')
+      const {choices, plan} = prepare(source, parse(file.path).name, caller, loaded?.declarations ?? localRoom.declarations,script)
+      const local = loaded?.room() ?? localRoom
+      const connect = local.prepare?.(plan.starts) ?? local.connect
       const watches = plan.starts.filter(start => start.program === Watch)
       const handled = watches.some(({alias}) =>
         plan.definitions.some(({when}) => when[0] === alias && when[1] === 'scanned'))
-      if (!handled) throw Error('This room needs a handler for a Watch scanned event')
+      if (!handled && !script.exposure) throw Error('This room needs a handler for a Watch scanned event')
       if (plan.forward && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
       if (members && !existsSync(history)) throw Error('Missing delivery progress for this job.')
       const states = new Map(existsSync(history) ? load(history) : [])
-      const opened = await run(plan.launch(connect))
+      const opened = await open(plan.launch(connect))
       const progress = {
         load:key => structuredClone(states.get(key)),
         save(key,state) {
@@ -78,11 +90,10 @@ export function live(dir, path) {
           states.set(key,next.get(key))
         },
       }
-      const listener = await run(delivery(dir, progress))
+      const listener = await open(delivery(dir, progress))
       // The job owns its local instances. Don't silently take a replacement
       // with an empty log for a source with no outstanding deliveries.
-      const local = [...opened.hosts].map(([alias,host]) => [alias,host.notebook])
-      const actual = {local,listener:listener.notebook}
+      const actual = {local:[...opened.hosts].map(([alias,host]) => [alias,host.notebook]),listener:listener.notebook}
       if (members && JSON.stringify(members) !== JSON.stringify(actual)) {
         throw Error('Missing history: restore the original job instances and listener before reopening.')
       }
@@ -117,10 +128,15 @@ export function live(dir, path) {
       const forward = plan.forward && {
         name:plan.forward.event, log:opened.hosts.get(plan.forward.binding).log,
       }
-      return {alias:start.alias.text, forward, choices, watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch, members:actual}
+      return {alias:start.alias.text, public:opened.public, forward, choices,
+        watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch, members:actual}
+    }
+    function register(running) {
+      if (running.public) callable.set(running.alias,running.public)
+      job = running
     }
     if (existsSync(definition)) {
-      job = yield* Effect.promise(() => launch(load(definition),true))
+      register(yield* Effect.promise(() => launch(load(definition),true)))
       // A waiting call with no receipt is still unconfirmed. Keep the room
       // available for direct commands but don't let a new scan overtake it.
       yield* Effect.promise(() => job.dispatch().catch(cause => {
@@ -133,19 +149,26 @@ export function live(dir, path) {
       if (job) return error('This room already has a running script. Use a fresh room for another start.')
       if (mounts.has(node.alias?.text)) return error(`@${node.alias.text} is already in use`,node.alias.range.start)
       const spec = {file:{path, text:readFileSync(path,'utf8')}, caller:text}
-      let running
-      try { running = await launch(spec) }
-      catch (cause) {
+      // Don't publish a route or retain an open writer if saving the job fails.
+      const attempt = await run(Scope.fork(scope,'sequential'))
+      const startInScope = effect => Effect.runPromise(effect.pipe(Effect.provideService(Scope.Scope,attempt)))
+      try {
+        const running = await launch(spec,false,startInScope)
+        store(definition,{...spec,members:running.members})
+        register(running)
+      } catch (cause) {
+        await run(Scope.close(attempt,Exit.die(cause)))
         if (cause instanceof InvalidBinding) return error(cause.message,cause.offset)
+        const report = cause.diagnostic?.fields
+        if (report?.location) return error(`${formatLocation(report.location)}: ${report.message} ${report.hint ?? ''}`.trim())
         throw cause
       }
-      store(definition,{...spec,members:running.members})
-      job = running
       return {kind:'started',alias:node.alias.text,book:[...job.choices.values()][0]}
     }
 
     async function scan(path) {
       if (!job) return error('Start the script before simulating a scan.')
+      if (!job.watches.length) return error('This script has no Watch to scan.')
       await job.dispatch()
       const change = randomUUID()
       reports.length = 0
@@ -177,7 +200,7 @@ export function live(dir, path) {
       return {kind:'output',actor,name,value:Schema.encodeUnknownSync(Schema.toCodecJson(mount.program.outputs[name]))(value)}
     }
 
-    return async request => {
+    return async (request, afterReply) => {
       if (request?.op === 'answers') return direct.check(request.all === true)
       if (request?.op === 'scan' && typeof request.path === 'string') return scan(request.path)
       if (!['line','history'].includes(request?.op) || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
@@ -197,7 +220,10 @@ export function live(dir, path) {
       if (node._tag === 'start') return start(text,node)
       if (node._tag === 'input') {
         const result = await direct.submit(node)
-        if (result.kind !== 'error') await shared.catchUp()
+        if (node.actor.text === job?.alias && result.kind !== 'error') {
+          if (afterReply) afterReply(job.dispatch)
+          else await job.dispatch()
+        } else if (result.kind !== 'error') await shared.catchUp()
         return result
       }
       return error('Expected a script start, operation, output read or event connection.')

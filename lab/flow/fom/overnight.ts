@@ -85,7 +85,7 @@ export function session(directory: string, services: Services, text: string) {
     const job = yield* plan.launch(({alias, name}) => Effect.gen(function* () {
       const host = yield* connectNative(directory, alias, room.get(name)!)
       services.opened?.(host.alias)
-      return {...host, invoke:nativeCaller(host, NeedsDecision, services)}
+      return {...host, invoke:nativeCaller(host, services)}
     }))
     const store = checkpoints(directory)
     const source = job.hosts.get(sourceAlias)!

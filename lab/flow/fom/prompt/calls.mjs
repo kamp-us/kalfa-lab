@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Result, Schema } from 'effect'
+import { hostFailure } from '../../host.ts'
 import { literalArguments } from '../engine.ts'
 
 const id = Schema.NonEmptyString
@@ -12,7 +13,6 @@ const strict = {onExcessProperty:'error'}
 const read = (file,schema) => Schema.decodeUnknownSync(schema,strict)(JSON.parse(readFileSync(file,'utf8')))
 const encode = (schema,value) => Schema.encodeUnknownSync(Schema.toCodecJson(schema),strict)(value)
 const unknown = reason => ({kind:'unknown',reason})
-const hostFailures = new Set(['OutcomeUnknown','NotAccepted','RequestConflict','ReplyUnreadable'])
 class InvalidFlag extends Error {}
 
 function prior(dir, file) {
@@ -23,6 +23,10 @@ function prior(dir, file) {
   if (!existsSync(old)) return []
   return read(old,saves).map(({book,text,...ids}) => ({...ids,actor:book,operation:'save',input:{text}}))
 }
+
+// A forwarded request is recorded against the real recipient's notebook,
+// never the public alias. Only the exposed operation is available here.
+const notebookOf = mount => mount.host ? mount.host.identity.notebook : mount.notebook
 
 // A mount supplies a Program, its running host and optional display conventions.
 // Decoding, invocation and storage don't need to know its operation names.
@@ -37,6 +41,12 @@ export function calls(dir, mounts) {
     const spec = program.operations[operation]
     const decoded = Schema.decodeUnknownResult(Schema.toCodecJson(spec.input),strict)(row.input)
     if (Result.isFailure(decoded)) return unknown('Original input unreadable')
+    if (mount.invoke) {
+      const result = await mount.invoke(method,{id:request,notebook,target:[actor,operation],input:decoded.success})
+      if (result.kind === 'success') return {kind:'success',value:encode(spec.success,result.value)}
+      if (result.kind === 'failure') return {kind:'failure',error:encode(spec.error,result.error)}
+      return unknown(result.kind)
+    }
     const api = method === 'send' ? host.client(request) : host.recover({_tag:'OutcomeUnknown', notebook, id:request})
     const result = await Effect.runPromise(Effect.result(api.operations[operation](decoded.success)))
     if (Result.isSuccess(result)) {
@@ -46,7 +56,7 @@ export function calls(dir, mounts) {
     // Host failures are plain records. A permissive error schema (even Json)
     // must not turn a missing receipt into a confirmed Program refusal.
     const failure = result.failure
-    if (!(failure instanceof Error) && failure?.id === request && hostFailures.has(failure._tag)) {
+    if (hostFailure(failure,request)) {
       return unknown(failure._tag)
     }
     const error = encode(spec.error,failure)
@@ -57,7 +67,7 @@ export function calls(dir, mounts) {
     const actor = target.text, operation = verb.text, mount = mounts.get(actor)
     const error = (message,offset) => ({kind:'error',message,column:offset+1})
     if (!mount) return error(`Unknown instance @${actor}`,target.range.start)
-    const {program,host} = mount
+    const {program} = mount
     const name = `@${actor}:${operation}`
     if (!Object.hasOwn(program.operations,operation)) {
       return error(`Unknown operation ${name}. Available: ${Object.keys(program.operations).join(', ')}`,verb.range.start)
@@ -75,7 +85,7 @@ export function calls(dir, mounts) {
       if (cause instanceof InvalidFlag) return error(cause.message,cause.offset)
       throw cause
     }
-    const row = {actor,notebook:host.identity.notebook,request:randomUUID(),operation,input}
+    const row = {actor,notebook:notebookOf(mount),request:randomUUID(),operation,input}
     const next = [...rows,row]
     writeFileSync(file+'.next',JSON.stringify(next),{mode:0o600})
     renameSync(file+'.next',file)
@@ -87,8 +97,8 @@ export function calls(dir, mounts) {
     const results = []
     for (const row of rows) {
       const {actor,operation,input,request,notebook} = row
-      if (!all && operation !== 'save') continue
-      const matches = [...mounts.values()].filter(m => m.host.identity.notebook === notebook)
+      if (!all && (operation !== 'save' || mounts.get(actor)?.invoke)) continue
+      const matches = [...mounts.values()].filter(m => notebookOf(m) === notebook)
       const reply = matches.length === 1 ? await answer(matches[0],row,'lookup') : unknown('Original notebook unavailable')
       results.push(all ? {actor,operation,request,input,reply} : {book:actor,text:input.text,request,reply})
     }

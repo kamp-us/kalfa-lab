@@ -6,6 +6,8 @@ feedback --repository $repository as pr
 repair --repository $repository as repair
 checks --repository $repository as verifier
 
+operations receive @pr:receive
+
 on @pr#commented (
   $comment -> { revision: .revision, problem: .body, intent: $intent, scope: $scope }
            -> @repair:propose

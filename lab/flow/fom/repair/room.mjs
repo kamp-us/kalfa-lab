@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { Effect } from 'effect'
 import { checkpoints, connectNative, guardScript, nativeCaller } from '../../host.ts'
 import { linkOperation } from '../operation.ts'
-import { programs, NeedsDecision } from '../overnight.ts'
+import { programs } from '../overnight.ts'
 
 // Keep the same patch maker in both rooms. Only the public Repair changes.
 export function repairRoom(dir, services, child, entries = programs(services)) {
   const declarations = Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key,entry.program]))
   const native = (folder, alias, entry, args) => connectNative(folder, alias, entry, args).pipe(
-    Effect.map(host => ({...host, invoke:nativeCaller(host, NeedsDecision, services)})),
+    Effect.map(host => ({...host, invoke:nativeCaller(host, services)})),
   )
   const direct = ({name,alias,args}) => native(dir,alias,entries[name],args)
   if (!child) return {declarations,connect:direct}

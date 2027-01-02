@@ -3,8 +3,7 @@ import { readScript } from '../script.ts'
 import { scriptStart, link } from '../engine.ts'
 import { supplied } from './room.mjs'
 
-export function prepare(file, name, caller, declarations) {
-  const script = readScript(file)
+export function prepare(file, name, caller, declarations, script = readScript(file)) {
   const invocation = scriptStart(caller, name, script.requirements, supplied)
   const {choices} = invocation
   const external = Object.fromEntries(Array.from(choices, ([key, target]) => [key,supplied[target]]))
