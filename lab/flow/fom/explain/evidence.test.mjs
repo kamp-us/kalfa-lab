@@ -25,7 +25,8 @@ function room() {
   return { sent, checked, io, read: () => explain(inspect(event.id, io)) }
 }
 
-test('recover the reason for a permanent refusal after the receipt but before reporting', async () => {
+for (const [original, current] of [['closed','closed'],['closed',undefined],['reviewed','closed']])
+test(`recover the original #${original} after interruption when the host now reports ${current}`, async () => {
   const {io,read,checked} = room()
   const reports = [], attempts = []
   let ended
@@ -42,17 +43,19 @@ test('recover the reason for a permanent refusal after the receipt but before re
   }
   assert.equal(await record(file,catalog,event,interrupted),'pending')
   assert.equal(read().calls[0].outcome.kind,'retry')
-  ended = 'closed'
+  ended = original
   await assert.rejects(record(file,catalog,event,interrupted),/cut after save/)
+  // The original ending must come from the receipt, not the current host.
+  ended = current
   assert.deepEqual(reports,[])
   assert.equal(await record(file,catalog,event,interrupted),'done')
   assert.equal(attempts.length,1)
   assert.deepEqual(checked,[])
   assert.equal(reports.length,1)
-  assert.match(reports[0],/@mine:save.*ended with #closed/)
+  assert.equal(reports[0],`@mine:save was not delivered. Its recipient ended with #${original}.`)
   const view = read()
-  assert.deepEqual(view.calls[0].outcome,{kind:'undelivered',ending:'closed'})
-  assert.match(format(view),/draft.fab:3:13  @mine:save was not delivered.*#closed/)
+  assert.deepEqual(view.calls[0].outcome,{kind:'undelivered',ending:original})
+  assert.ok(format(view).includes(`draft.fab:3:13  @mine:save was not delivered because the recipient ended with #${original}.`))
   assert.doesNotMatch(format(view),/succeeded|retried/)
 })
 
