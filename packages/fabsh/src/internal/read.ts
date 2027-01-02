@@ -1,28 +1,15 @@
-import { Line, type Value } from "../Syntax.ts";
+import { Node as Line, type Value } from "../AST.ts";
 import type {
-  Arg,
-  Argument,
-  Cap,
-  Entry,
-  Fault,
-  From,
-  Hint,
-  Input,
-  Output,
-  Pair,
-  ProgramWord,
-  Range,
-  Reading,
-  SourceHandle,
-  Start,
-  Target,
-  Text,
-  UnnamedStart,
-} from "../Syntax.ts";
+  Arg, Argument, Cap, From, Input, Output, Pair, ProgramWord, Start, Target, UnnamedStart,
+} from "../AST.ts";
+import type { Entry, Fault, Hint, Reading } from "../Reading.ts";
+import type { Range, SourceHandle, Text } from "../Source.ts";
 import { Cursor, isName, Refused } from "./cursor.ts";
 import { fault, locate } from "./location.ts";
 import { normalize } from "./normalize.ts";
 import { scan } from "./scan.ts";
+import { handler } from "./handler.ts";
+import { declaration as scriptDeclaration } from "./declarations.ts";
 
 const does = {
   pause: "holds a job",
@@ -52,6 +39,7 @@ function parse(
   const cursor = new Cursor(scanned.tokens, source.length, handle, position);
   const { faults } = scanned;
   const nodes: Array<Line> = [];
+  let exposed: Extract<Line, { _tag: 'forwardOperation' }> | undefined;
   const place = ({ code, range }: Fault) => range.start + " " + code;
   const known = new Set(faults.map(place));
 
@@ -67,7 +55,11 @@ function parse(
       continue;
     }
     try {
-      const node = line(cursor, entry, source);
+      const node = line(cursor, entry, source, exposed);
+      if (entry !== 'script' && (node._tag === 'handler' || node._tag === 'disconnectHandler') &&
+          /[\r\n]/u.test(source.slice(node.range.start, node.range.end))) {
+        cursor.reject('newline', 'Submit one line at a time.');
+      }
       if (!cursor.lineEnd()) {
         const duplicate = isEdge(node) && node.cap !== undefined && cursor.at("then");
         cursor.reject(
@@ -77,6 +69,7 @@ function parse(
         );
       }
       nodes.push(node);
+      if (node._tag === 'forwardOperation') exposed = node;
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       const problem = error.fault;
@@ -84,6 +77,9 @@ function parse(
         faults.push(problem);
         known.add(place(problem));
       }
+      // A missing ')' can leave us at the start of a valid neighbor.
+      // Recover there only if this iteration already consumed input.
+      if (cursor.peek() !== token && cursor.peek(-1).kind === 'break') continue;
       while (!cursor.lineEnd()) cursor.take();
     }
   }
@@ -104,7 +100,8 @@ export function hint(source: string, entry: Entry, cursor: number, handle?: Sour
   const position = Number.isFinite(cursor)
     ? Math.max(0, Math.min(source.length, Math.trunc(cursor)))
     : 0;
-  const { reading, completion } = parse(source, entry, handle, position);
+  const origin = handle === undefined ? undefined : Object.freeze({ ...handle });
+  const { reading, completion } = parse(source, entry, origin, position);
   const refusal =
     reading.faults.find(({ range }) => range.start <= position && position <= range.end) ??
     reading.faults.find(
@@ -129,14 +126,24 @@ export function hint(source: string, entry: Entry, cursor: number, handle?: Sour
     };
   }
   if (completion !== undefined) return completion;
-  const range = locate(handle)(position, position);
+  const range = locate(origin)(position, position);
   if (source.trim() === "" && entry === "prompt") return { range, expected: "waiting question" };
   return { range };
 }
 
-function line(cursor: Cursor, entry: Entry, source: string): Line {
+function line(cursor: Cursor, entry: Entry, source: string, exposed?: Extract<Line, { _tag: 'forwardOperation' }>): Line {
   const first = cursor.peek();
   const done = () => cursor.span(first.range);
+  if (cursor.at('on') && cursor.peek(1).text.startsWith('@')) {
+    cursor.take({ expected: 'on' });
+    const node = handler(cursor, first.range, exposed);
+    if (entry !== 'script' && node._tag === 'question') cursor.reject('script-only', 'Ask a question in a script.');
+    return node;
+  }
+  if (entry === 'script') {
+    const declaration = scriptDeclaration(cursor);
+    if (declaration) return declaration;
+  }
   if (first.kind === "post") {
     cursor.take();
     return { _tag: "post", text: first.text, range: first.range };
@@ -196,6 +203,11 @@ function line(cursor: Cursor, entry: Entry, source: string): Line {
   if (cursor.at("disconnect")) {
     if (entry === "script") cursor.reject("prompt-only", "Type disconnect at a room's prompt.");
     cursor.take({ expected: "disconnect" });
+    if (cursor.peek().text.includes('#')) {
+      const node = handler(cursor, cursor.peek().range);
+      if (node._tag !== 'handler') return cursor.reject('connection', 'Disconnect an event handler.');
+      return { _tag: 'disconnectHandler', handler: node, range: done() };
+    }
     if (cursor.lineEnd()) {
       cursor.offer({ expected: "actor" });
       return { _tag: "disconnect", range: done() };
@@ -203,7 +215,7 @@ function line(cursor: Cursor, entry: Entry, source: string): Line {
     const other = () =>
       cursor.reject(
         "connection",
-        "disconnect takes a connection, such as disconnect @ci: passed -> @reviewer.check",
+        "disconnect takes a connection, such as disconnect @mine#saved -> @inbox:notify",
         { expected: "actor" },
       );
     if (!isActor(cursor.peek().text)) other();

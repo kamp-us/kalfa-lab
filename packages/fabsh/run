@@ -2,8 +2,9 @@
 set -eu
 case "$#:${1:-}" in
   0:|1:--challenge|1:--watch-request) ;;
+  2:--ast) case "$2" in /*) file=$2 ;; *) file=$PWD/$2 ;; esac ;;
   2:--compare) product=$(CDPATH='' cd -- "$2" && pwd -P) ;;
-  *) echo 'usage: sh packages/fabsh/run [--challenge | --watch-request | --compare PRODUCT_DIR]' >&2; exit 2 ;;
+  *) echo 'usage: sh packages/fabsh/run [--ast FILE | --challenge | --watch-request | --compare PRODUCT_DIR]' >&2; exit 2 ;;
 esac
 here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 TMPDIR=$(CDPATH='' cd -- "${TMPDIR:-/tmp}" && pwd -P)
@@ -32,6 +33,13 @@ cat > package.json <<'EOF'
 }
 EOF
 pnpm install --offline --no-frozen-lockfile --ignore-scripts --silent
+lab="$here/../../lab/fabsh"
+cp -R "$lab/scripts" scripts
+if [ "${1:-}" = --ast ]; then
+  node scripts/inspect.mjs "$file"
+  exit
+fi
+node scripts/examples.mjs "$here/../.."
 cp "$here/test/"*.ts "$here/test/"*.test.mjs .
 pnpm exec tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
   --target es2024 --module nodenext --types node ./*.ts
@@ -43,7 +51,6 @@ pnpm exec tsc --noEmit --strict --exactOptionalPropertyTypes --noUncheckedIndexe
   --target es2024 --module nodenext --types node watch-request/study.ts
 node --test watch-request/*.test.mjs
 
-lab="$here/../../lab/fabsh"
 case "${1:-}" in
   --watch-request)
     cd watch-request/challenge
@@ -51,6 +58,7 @@ case "${1:-}" in
     mv subject.mjs study.ts
     node compare.mjs ;;
   --challenge)
+    node scripts/compare.mjs
     mkdir challenge
     cp "$lab/"*.mjs challenge/
     node challenge/types.mjs

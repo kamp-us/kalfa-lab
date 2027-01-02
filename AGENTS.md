@@ -1,5 +1,9 @@
 # Kalfa Lab
 
+## Changing fabsh
+
+[Follow a CI handler through the code](packages/fabsh/README.md). `packages/fabsh/src/AST.ts` owns the nodes. Add grammar and cursor expectations in `packages/fabsh`, not a second parser in a caller. `lab/flow/fom/compile.ts` checks nodes against Program declarations and builds `Definition.ts`. The runtime executes definitions. Test a changed reading, a broken draft, the exact error location and the actual recipient. Run `sh packages/fabsh/run --challenge` and `sh packages/program/run --fom` separately from `sh check`.
+
 ## Check tea before implementation
 
 Check `npm view @kampus/tea@latest version dist.integrity --prefer-online` before basing a new implementation on tea. Use the latest published npm release, pin it in the package and lockfile, and verify the packed consumer. Recheck recovery when upgrading. Keep historical comparisons pinned so their results can be replayed.

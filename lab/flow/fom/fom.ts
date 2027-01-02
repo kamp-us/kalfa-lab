@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { Schema } from 'effect'
 import { errorTag, type IO as FlowIO, type Occurrence, type Outcome, type Request } from '../flow.ts'
-import type { Body, Call, Chain, Definition, Step } from './compile.ts'
+import type { Body, Call, Chain, Definition, Step } from './Definition.ts'
 
-export { compile } from './compile.ts'
-export type { Call, Chain, Definition, Handler, Slot, Step } from './compile.ts'
+export { compile } from './snippet.ts'
+export type { Call, Chain, Definition, ErrorHandler as Handler, Slot, Step } from './Definition.ts'
 export type { Catalog, Endpoint, Occurrence, Outcome, Request } from '../flow.ts'
 export type AnswerReader = Pick<FlowIO, 'identify' | 'lookup'> & {
   lookupOriginal?: FlowIO['lookup']

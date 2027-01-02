@@ -125,11 +125,15 @@ export async function run(job) {
       // The socket barrier also drains startup attempts after each restart.
       const {reply:open} = await server.command({op:'questions'})
       assert.ok(Array.isArray(open), JSON.stringify(open))
+      // Check both actual notebooks first. A call sent to the sibling can
+      // leave no question to read, even though the scan itself succeeded.
+      const observed = await limit(snapshot(paths, open), 'question journals')
       if (step.scan) {
-        const {id, data} = open.at(-1)
-        originals.push({id, change:data.change})
+        const question = open.at(-1)
+        assert.ok(question, 'Every fresh scan must leave an open question')
+        originals.push({id:question.id, change:question.data.change})
       }
-      frames.push({reply, ...await limit(snapshot(paths, open), 'question journals')})
+      frames.push({reply, ...observed})
     }
     await server.stop()
     server = undefined

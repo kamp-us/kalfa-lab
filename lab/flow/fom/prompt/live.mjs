@@ -207,16 +207,13 @@ export function live(dir, path) {
       if (request?.op === 'scan' && typeof request.path === 'string') return scan(request.path)
       if (!['line','history','reply'].includes(request?.op) || typeof request.text !== 'string' || /[\r\n]/.test(request.text)) return error('Expected one line')
       const {text} = request
-      if (request.op === 'line') {
-        const command = /^\s*(on|disconnect)\s+@/.exec(text)?.[1]
-        if (command === 'on') return shared.add(text)
-        if (command === 'disconnect') return shared.remove(text.replace('disconnect','on'))
-      }
       const {nodes, faults} = read(text,'prompt')
       if (faults.length) return error(faults[0].explanation, faults[0].range.start)
       if (nodes.length !== 1) return error('Expected one command')
       const [node] = nodes
       if (request.op === 'history') return eventHistory(node)
+      if (request.op === 'line' && node._tag === 'handler') return shared.add(text)
+      if (request.op === 'line' && node._tag === 'disconnectHandler') return shared.remove(text)
       let question
       if (request.op === 'reply') {
         if (node._tag !== 'input') return error('Reply with an operation call.')

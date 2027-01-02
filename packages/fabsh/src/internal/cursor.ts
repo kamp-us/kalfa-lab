@@ -1,4 +1,5 @@
-import type { Fault, Hint, Range, SourceHandle, Text, Token } from "../Syntax.ts";
+import type { Fault, Hint } from "../Reading.ts";
+import type { Range, SourceHandle, Text, Token } from "../Source.ts";
 import { fault, locate } from "./location.ts";
 
 type At = Pick<Hint, "expected" | "actor" | "room">;
@@ -57,7 +58,7 @@ export class Cursor {
     return token.kind === "word" && token.text.startsWith("--");
   }
 
-  offer(at: At): void {
+  offer(at: At, replacement?: Range): void {
     const position = this.#position;
     if (at.expected === undefined || position === undefined) return;
     const token = this.peek();
@@ -78,13 +79,13 @@ export class Cursor {
         return;
       if (this.completion && token.kind === "sign" && token.text === at.expected) return;
     }
-    const range = inside ? token.range : this.range(position, position);
+    const range = inside ? replacement ?? token.range : this.range(position, position);
     this.completion = { range, ...at };
   }
 
-  take(at: At = {}): CursorToken {
+  take(at: At = {}, replacement?: Range): CursorToken {
     const token = this.peek();
-    this.offer(at);
+    this.offer(at, replacement);
     this.#index++;
     return token;
   }
