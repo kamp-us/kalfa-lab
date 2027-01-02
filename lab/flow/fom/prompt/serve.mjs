@@ -40,30 +40,38 @@ try {
   // Old servers acquire .writer with mkdir. An atomic link reserves that
   // name too, but unlike an old writer directory it identifies an interrupted
   // upgrade. Only the exclusive lease holder can finish that upgrade.
-  const upgrading = () => lstatSync('.writer',{throwIfNoEntry:false})?.isSymbolicLink() && readlinkSync('.writer') === '.fabsh'
-  if (version() === old) {
-    if (!upgrading()) {
-      try { symlinkSync('.fabsh','.writer') } catch (cause) {
-        if (cause.code === 'EEXIST') locked()
-        throw cause
-      }
+  const writer = lstatSync('.writer',{throwIfNoEntry:false})
+  const reservation = writer?.isSymbolicLink() && readlinkSync('.writer') === '.fabsh'
+  const legacy = version() === old
+  if (legacy && !reservation) {
+    try { symlinkSync('.fabsh','.writer') } catch (cause) {
+      if (cause.code === 'EEXIST') locked()
+      throw cause
     }
-    if (!existsSync('.fabsh.next')) writeFileSync('.fabsh.next',marker,{flag:'wx'})
-    if (readFileSync('.fabsh.next','utf8') !== marker) throw Error('Incomplete room marker')
-    renameSync('.fabsh.next','.fabsh')
+  } else if (!writer) mkdirSync('.writer')
+  else if (!reservation && (!writer.isDirectory() || readdirSync('.writer').length)) locked()
+  try {
+    if (existsSync('room.sock')) {
+      if (!lstatSync('room.sock').isSocket()) throw Error('Expected a room socket at room.sock')
+      unlinkSync('room.sock')
+    }
+    if (legacy && existsSync('.fabsh.next') && readFileSync('.fabsh.next','utf8') !== marker) {
+      throw Error('Incomplete room marker')
+    }
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const submit = yield* live(directory,script)
+      // Only publish v2 after accepting the saved job. Keep the reservation
+      // until the Programs close, including when a v1 job is refused.
+      if (legacy) {
+        if (!existsSync('.fabsh.next')) writeFileSync('.fabsh.next',marker,{flag:'wx'})
+        renameSync('.fabsh.next','.fabsh')
+      }
+      if (!stop.signal.aborted) yield* Effect.promise(() => serve(submit,stop.signal))
+    })))
+  } finally {
+    if (legacy || reservation) unlinkSync('.writer')
+    else rmdirSync('.writer')
   }
-  if (upgrading()) unlinkSync('.writer')
-  if (!existsSync('.writer')) mkdirSync('.writer')
-  else if (!lstatSync('.writer').isDirectory() || readdirSync('.writer').length) locked()
-  if (existsSync('room.sock')) {
-    if (!lstatSync('room.sock').isSocket()) throw Error('Expected a room socket at room.sock')
-    unlinkSync('room.sock')
-  }
-  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-    const submit = yield* live(directory,script)
-    if (!stop.signal.aborted) yield* Effect.promise(() => serve(submit,stop.signal))
-  })))
-  rmdirSync('.writer')
 } finally { lease.close() }
 
 async function serve(submit,signal) {

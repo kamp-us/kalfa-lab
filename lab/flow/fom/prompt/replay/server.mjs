@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
@@ -96,6 +96,38 @@ try {
   assert.deepEqual(inbox[0], first[0])
   console.log('two reopens; two reviews and receives; inbox [7], [7,8]')
 
+  // A v1 job saved the source and caller but no member IDs or forward
+  // request. A lost delivery marker must not lock it out of both servers.
+  const rejected = join(root,'rejected')
+  await cp(room,rejected,{recursive:true})
+  const marker = join(rejected,'.fabsh'), job = join(rejected,'job.json')
+  const history = join(rejected,'progress.json')
+  const {file:source,caller} = JSON.parse(await readFile(job,'utf8'))
+  const prior = JSON.parse(await readFile(history,'utf8')).filter(([key]) => JSON.parse(key)[0] !== 'forward')
+  assert.equal(JSON.parse(prior.at(-1)[0])[0],'delivered')
+  const oldJob = JSON.stringify({file:source,caller}), pending = JSON.stringify(prior.slice(0,-1))
+  await writeFile(marker,'fabsh lab room 1\n')
+  await writeFile(job,oldJob)
+  await writeFile(history,pending)
+  const original = await log(rejected,'listener',Listener)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const refusal = run(args(rejected))
+    assert.equal(refusal.status,1)
+    assert.match(refusal.stderr,/Unconfirmed event from an older job/)
+    assert.equal(await readFile(marker,'utf8'),'fabsh lab room 1\n')
+    assert.equal(await readFile(job,'utf8'),oldJob)
+    assert.equal(await readFile(history,'utf8'),pending)
+    assert.deepEqual(await log(rejected,'listener',Listener),original)
+    // The old server must still be able to acquire its directory lock.
+    await mkdir(join(rejected,'.writer'))
+    await rmdir(join(rejected,'.writer'))
+  }
+  await writeFile(history,JSON.stringify(prior))
+  await serve(rejected,'clean',() => {})
+  assert.equal(await readFile(marker,'utf8'),'fabsh lab room 2\n')
+  assert.deepEqual(await log(rejected,'listener',Listener),original)
+  console.log('Two refused upgrades preserved v1 and released its lock. Completed history upgraded without redelivery.')
+
   // Never take a v1 writer's directory. But a kill between taking the
   // upgrade lock and publishing the new marker must not strand the room.
   const legacy = join(root,'old')
@@ -106,18 +138,27 @@ try {
   assert.equal(contender.status,1)
   assert.match(contender.stderr,/already locked/)
   await rmdir(join(legacy,'.writer'))
+  // The first kill leaves v1 plus a staged marker. Interrupt its recovery
+  // just after publication, while the old lock name is still reserved.
   const interrupt = join(root,'interrupt.mjs')
-  await writeFile(interrupt,`import fs from 'node:fs'
-    import {syncBuiltinESMExports} from 'node:module'
-    const rename = fs.renameSync
-    fs.renameSync = (a,b) => b === '.fabsh' ? process.kill(process.pid,'SIGKILL') : rename(a,b)
-    syncBuiltinESMExports()`)
-  const killed = spawnSync(process.execPath,['--import',pathToFileURL(interrupt).href,...args(legacy)],options)
-  assert.ifError(killed.error)
-  assert.equal(killed.signal,'SIGKILL')
+  for (const published of [false,true]) {
+    await writeFile(interrupt,`import fs from 'node:fs'
+      import {syncBuiltinESMExports} from 'node:module'
+      const rename = fs.renameSync
+      fs.renameSync = (a,b) => {
+        if (b !== '.fabsh') return rename(a,b)
+        if (${published}) rename(a,b)
+        process.kill(process.pid,'SIGKILL')
+      }
+      syncBuiltinESMExports()`)
+    const killed = spawnSync(process.execPath,['--import',pathToFileURL(interrupt).href,...args(legacy)],options)
+    assert.ifError(killed.error)
+    assert.equal(killed.signal,'SIGKILL')
+    assert.equal(await readFile(join(legacy,'.fabsh'),'utf8'),`fabsh lab room ${published ? 2 : 1}\n`)
+  }
   await serve(legacy,'clean',() => {})
   assert.equal(await readFile(join(legacy,'.fabsh'),'utf8'),'fabsh lab room 2\n')
-  console.log('Occupied v1 refused; interrupted upgrade finished on reopen.')
+  console.log('Occupied v1 refused; kills before and after changing the marker did not strand the room.')
 
   // Separate initialized room: an unrelated file is not a stale socket.
   const other = join(root, 'other')
