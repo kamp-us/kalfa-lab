@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, lstatSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, lstatSync, readFileSync, readdirSync, readlinkSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
@@ -37,16 +37,23 @@ try {
     if (cause.errcode === 5) locked() // SQLITE_BUSY
     throw cause
   }
+  // Old servers acquire .writer with mkdir. An atomic link reserves that
+  // name too, but unlike an old writer directory it identifies an interrupted
+  // upgrade. Only the exclusive lease holder can finish that upgrade.
+  const upgrading = () => lstatSync('.writer',{throwIfNoEntry:false})?.isSymbolicLink() && readlinkSync('.writer') === '.fabsh'
   if (version() === old) {
-    // Take the old server's lock before upgrading a clean room. Never guess
-    // whether a legacy .writer is stale. Old clients can still use the socket.
-    try { mkdirSync('.writer') } catch (cause) {
-      if (cause.code === 'EEXIST') locked()
-      throw cause
+    if (!upgrading()) {
+      try { symlinkSync('.fabsh','.writer') } catch (cause) {
+        if (cause.code === 'EEXIST') locked()
+        throw cause
+      }
     }
-    writeFileSync('.fabsh.next',marker,{flag:'wx'})
+    if (!existsSync('.fabsh.next')) writeFileSync('.fabsh.next',marker,{flag:'wx'})
+    if (readFileSync('.fabsh.next','utf8') !== marker) throw Error('Incomplete room marker')
     renameSync('.fabsh.next','.fabsh')
-  } else if (!existsSync('.writer')) mkdirSync('.writer')
+  }
+  if (upgrading()) unlinkSync('.writer')
+  if (!existsSync('.writer')) mkdirSync('.writer')
   else if (!lstatSync('.writer').isDirectory() || readdirSync('.writer').length) locked()
   if (existsSync('room.sock')) {
     if (!lstatSync('room.sock').isSocket()) throw Error('Expected a room socket at room.sock')

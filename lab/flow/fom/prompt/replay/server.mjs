@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
@@ -95,6 +95,29 @@ try {
   const inbox = await check([[7],[7,8]])
   assert.deepEqual(inbox[0], first[0])
   console.log('two reopens; two reviews and receives; inbox [7], [7,8]')
+
+  // Never take a v1 writer's directory. But a kill between taking the
+  // upgrade lock and publishing the new marker must not strand the room.
+  const legacy = join(root,'old')
+  await mkdir(legacy,{mode:0o700})
+  await writeFile(join(legacy,'.fabsh'),'fabsh lab room 1\n')
+  await mkdir(join(legacy,'.writer'))
+  const contender = run(args(legacy))
+  assert.equal(contender.status,1)
+  assert.match(contender.stderr,/already locked/)
+  await rmdir(join(legacy,'.writer'))
+  const interrupt = join(root,'interrupt.mjs')
+  await writeFile(interrupt,`import fs from 'node:fs'
+    import {syncBuiltinESMExports} from 'node:module'
+    const rename = fs.renameSync
+    fs.renameSync = (a,b) => b === '.fabsh' ? process.kill(process.pid,'SIGKILL') : rename(a,b)
+    syncBuiltinESMExports()`)
+  const killed = spawnSync(process.execPath,['--import',pathToFileURL(interrupt).href,...args(legacy)],options)
+  assert.ifError(killed.error)
+  assert.equal(killed.signal,'SIGKILL')
+  await serve(legacy,'clean',() => {})
+  assert.equal(await readFile(join(legacy,'.fabsh'),'utf8'),'fabsh lab room 2\n')
+  console.log('Occupied v1 refused; interrupted upgrade finished on reopen.')
 
   // Separate initialized room: an unrelated file is not a stale socket.
   const other = join(root, 'other')
