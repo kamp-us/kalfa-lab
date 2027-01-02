@@ -20,7 +20,8 @@ export const Audit = Program.make('Audit', {
   operations: { record: { input: scan, success: S.Boolean, error: S.Never } },
 })
 export const Watch = Program.make('Watch', {
-  args: {path:S.Literals(['./exports','./renders'])}, events: {scanned:scan}, operations: {}, outputs: {},
+  args: {path:S.Literals(['./exports','./renders'])}, events: {scanned:scan}, outputs: {},
+  operations: { scan: { input: scan, success: S.Boolean, error: S.Never } },
 })
 const programs = {watch:Watch, brief:Brief, audit:Audit}
 const missing = Diagnostic.make('remind/missing-notebook', {
@@ -102,7 +103,6 @@ export function plan(source, start, books) {
     }
   }
   const engine = link(script, programs, {[book]:Notes})
-  const directory = engine.starts.find(start => start.program === Watch).args.path
   const {definitions} = engine
   const pending = new Set([report, audit].filter(Boolean))
   for (const {when,chain} of definitions) {
@@ -112,5 +112,5 @@ export function plan(source, start, books) {
     }
   }
   if (pending.size) throw Error('Missing scan handler for ' + [...pending].join(', '))
-  return { directory, book, selected, files, report, audit, engine, forward }
+  return { book, selected, files, report, audit, engine, forward }
 }

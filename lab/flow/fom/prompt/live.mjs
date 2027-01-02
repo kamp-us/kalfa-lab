@@ -9,6 +9,7 @@ import { room, supplied } from '../demo/room.mjs'
 import { prepare, dispatcher } from '../demo/session.mjs'
 import { journal, Listener, liveListener, notebook } from '../composition/programs.mjs'
 import { Watch } from '../composition/plan.mjs'
+import { scan as presentChange } from '../watch/scan.mjs'
 import { InvalidBinding } from '../engine.ts'
 
 const error = (message, offset) => ({kind:'error', message, ...(offset === undefined ? {} : {column:offset+1})})
@@ -36,9 +37,10 @@ export function live(dir, path) {
       const {choices, plan} = prepare(file, parse(file.path).name, caller, declarations)
       // This prompt has one source of simulated events: Watch. Don't silently
       // start an inert file or claim the sample verifier handles real work.
-      const watches = plan.starts.filter(start => start.program === Watch &&
-        plan.definitions.some(({when}) => when[0] === start.alias && when[1] === 'scanned'))
-      if (!watches.length) throw Error('This room needs a handler for a Watch scanned event')
+      const watches = plan.starts.filter(start => start.program === Watch)
+      const handled = watches.some(({alias}) =>
+        plan.definitions.some(({when}) => when[0] === alias && when[1] === 'scanned'))
+      if (!handled) throw Error('This room needs a handler for a Watch scanned event')
       if (plan.forward && plan.forward.event !== 'reported') throw Error('This room forwards reported events only')
       const states = new Map(existsSync(history) ? load(history) : [])
       const opened = await run(plan.launch(connect))
@@ -53,7 +55,7 @@ export function live(dir, path) {
           reports.push(data)
         },
       })
-      return {choices, watches, dispatch}
+      return {choices, watches:watches.map(({alias}) => opened.hosts.get(alias)), dispatch}
     }
     if (existsSync(definition)) job = yield* Effect.promise(() => launch(load(definition)))
 
@@ -88,11 +90,9 @@ export function live(dir, path) {
       if (!job) return error('Start the script before simulating a scan.')
       const change = randomUUID()
       reports.length = 0
-      for (const {args,alias} of job.watches) {
-        const prefix = args.path+'/'
-        const name = path.slice(prefix.length)
-        if (!path.startsWith(prefix) || !name || name === '.' || name === '..' || name.includes('/')) continue
-        await job.dispatch({id:JSON.stringify([alias,change]), source:[alias,'scanned'], data:{path,change}})
+      for (const watch of job.watches) {
+        const event = await presentChange(watch,{path,change})
+        if (event) await job.dispatch(event)
       }
       return {kind:'scan',reports:reports.slice()}
     }

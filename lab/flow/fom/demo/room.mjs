@@ -3,7 +3,8 @@ import { Effect } from 'effect'
 import { Native, connectNative, nativeCaller } from '../../host.ts'
 import { programs, NeedsDecision } from '../overnight.ts'
 import { Watch, Brief, Audit } from '../composition/plan.mjs'
-import { liveBrief, liveAudit, prepare, notebook } from '../composition/programs.mjs'
+import { liveWatch, liveBrief, liveAudit, prepare, notebook } from '../composition/programs.mjs'
+import { scan } from '../watch/scan.mjs'
 import { Notes } from '../../../../examples/notes/whole/Notes.ts'
 
 export const services = {
@@ -21,16 +22,12 @@ export const supplied = Object.fromEntries(Object.keys(examples).map(name => [na
 export function room(dir) {
   const entries = new Map(Object.entries({
     ...programs(services),
-    watch: {program:Watch},
+    watch: new Native(Watch, liveWatch),
     brief: new Native(Brief, liveBrief(dir)), audit: new Native(Audit, liveAudit(dir)),
   }))
   const declarations = Object.fromEntries(Array.from(entries, ([name, entry]) => [name, entry.program]))
-  const connect = ({name, alias}) => Effect.gen(function* () {
-    // This fixture still consumes Watch's path itself. A simulated scan
-    // isn't evidence that a native watcher received the argument.
-    if (name === 'watch') return {alias, notebook:alias, log:Effect.succeed({events:[]}),
-      invoke() { throw Error('Watch has no operations') }}
-    const host = yield* connectNative(dir, alias, entries.get(name))
+  const connect = ({name, alias, args}) => Effect.gen(function* () {
+    const host = yield* connectNative(dir, alias, entries.get(name), args)
     return {...host, invoke:nativeCaller(host, NeedsDecision, services)}
   })
   const attach = choices => Effect.gen(function* () {
@@ -43,10 +40,13 @@ export function room(dir) {
 }
 
 // Supply inputs at the Program boundary, independent of which handlers the file contains.
-export async function* samples({name, alias, args}, host) {
+export async function* samples({name}, host) {
   if (name === 'watch') {
-    for (const change of ['A','B']) yield {
-      id:JSON.stringify([alias, change]), source:[alias,'scanned'], data:{path:`${args.path}/mix.wav`,change},
+    for (const change of ['A','B']) {
+      for (const path of ['./exports/mix.wav','./renders/mix.wav']) {
+        const event = await scan(host, {path, change})
+        if (event) yield event
+      }
     }
   }
   if (name === 'feedback') {

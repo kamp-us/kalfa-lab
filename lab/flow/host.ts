@@ -186,10 +186,16 @@ type Job = {
 
 type Connected = Effect.Success<ReturnType<Entry['connect']>>
 
-export function connectNative(directory: string, alias: string, entry: Entry, wrap: Wrap = (_, store) => store) {
+function instanceJournal(directory: string, alias: string) {
   // '~' isn't a name character. Keep A and a distinct even on case-insensitive disks.
   const path = join(directory, 'instances', alias.replace(/[A-Z]/g, c => '~' + c.toLowerCase()))
-  return entry.connect(alias, wrap(alias, fileJournal(path, { fenced: true })))
+  return fileJournal(path, { fenced: true })
+}
+
+export function connectNative<E extends Entry>(
+  directory: string, alias: string, entry: E, ...args: Startup<E['program']>
+) {
+  return entry.connect(alias, instanceJournal(directory, alias), ...args)
 }
 
 export function nativeCaller(selected: Connected, refusal: Job['refusal'], observer: Pick<Services,'observe'>) {
@@ -224,7 +230,7 @@ export function launch(directory: string, item: Comment | undefined, observer: P
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const hosts = new Map<string, Effect.Success<ReturnType<Entry['connect']>>>()
     for (const [alias, entry] of starts) {
-      hosts.set(alias, yield* connectNative(directory, alias, entry, wrap))
+      hosts.set(alias, yield* entry.connect(alias, wrap(alias, instanceJournal(directory, alias))))
     }
     const source = hosts.get(sourceAlias)!
     if (item) yield* source.call('send', item.id, 'receive', item)

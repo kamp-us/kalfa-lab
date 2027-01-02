@@ -4,8 +4,12 @@ import { Effect, Exit, Scope } from 'effect'
 import { open } from '@kalfa/program/lab'
 import { Notes } from '../../../../examples/notes/whole/Notes.ts'
 import { read, write, trace, records, journal, notebook, perform, edit, externalEdit,
-  log, emissions, liveBrief, liveAudit, Listener, liveListener } from './programs.mjs'
-import { Brief, Audit, plan } from './plan.mjs'
+  log, emissions, liveWatch, liveBrief, liveAudit, Listener, liveListener } from './programs.mjs'
+import { Brief, Audit, Watch, plan } from './plan.mjs'
+import { Native, connectNative } from '../../host.ts'
+import { scan } from '../watch/scan.mjs'
+
+const watcher = new Native(Watch, liveWatch)
 
 // Observe recipient state without opening a host (in particular after exit).
 function committedScans(rows) {
@@ -62,7 +66,7 @@ function receiver(dir, host, notebook) {
 }
 
 export async function session(dir, source, start, steps) {
-  const {directory, files, report, audit, engine, book, selected, forward} = plan(source, start, {mine:true,can:true})
+  const {files, report, audit, engine, book, selected, forward} = plan(source, start, {mine:true,can:true})
   const queue = read(dir, 'queue')
   const checkpoints = new Map(read(dir, 'checkpoints'))
   await perform(Effect.gen(function* () {
@@ -76,10 +80,10 @@ export async function session(dir, source, start, steps) {
     })
     if (read(dir, 'online')) yield* attach
     let interruption
-    const job = yield* engine.launch(({name,alias,program}) => Effect.gen(function* () {
-      if (name === 'watch') return {alias, notebook:'simulated', invoke() { throw Error('Watch has no operations') }}
+    const job = yield* engine.launch(({name,alias,program,args}) => Effect.gen(function* () {
+      if (program === Watch) return yield* connectNative(dir, alias, watcher, args)
       const live = {brief:liveBrief, audit:liveAudit}[name]
-      const host = yield* open(program, live(dir), journal(dir, name))
+      const host = yield* open(program, live(dir), journal(dir, name), args)
       const [birth] = yield* Effect.promise(() => log(dir, name, program))
       if (birth._tag !== 'birth') throw Error(`Missing ${name} identity`)
       const target = receiver(dir, host, birth.state.notebook)
@@ -158,9 +162,9 @@ export async function session(dir, source, start, steps) {
           break
         case 'scan': {
           const {path, change} = step
-          const name = path.slice(directory.length + 1)
-          if (!path.startsWith(directory + '/') || !name || name.includes('/') || name === '.' || name === '..') break
-          queue.push({source:[files,'scanned'], data:{path,change}})
+          const event = yield* Effect.promise(() => scan(job.hosts.get(files), {path,change}))
+          if (!event) break
+          queue.push({source:event.source, data:event.data})
           write(dir, 'queue', queue)
           yield* Effect.promise(() => drain(step.cut))
           break

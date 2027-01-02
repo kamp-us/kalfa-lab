@@ -1,12 +1,12 @@
 import { read } from '@kalfa/fabsh'
 import { carry, make } from '@kalfa/diagnostics/Diagnostic'
 import { location } from './name-error.ts'
-import { Effect, Schema } from 'effect'
+import { Effect, Result, Schema, SchemaIssue } from 'effect'
 import { checkHandlers, readScript } from './script.ts'
 import { run, type Catalog, type Definition, type IO, type Occurrence, type Outcome, type Request } from './fom.ts'
 
 export type Script = ReturnType<typeof readScript>
-export type Start = { alias: string, name: string, program: Catalog[string], args: Readonly<Record<string, string>> }
+export type Start = { alias: string, name: string, program: Catalog[string], args: Readonly<Record<string, unknown>> }
 export type Connection = {
   alias: string
   notebook: string
@@ -50,6 +50,57 @@ const missingImport = make('fabsh/missing-import', {
   explain: 'Local imports are resolved in the room of the importing script.',
 })
 
+const invalidArgument = make('fabsh/invalid-argument', {
+  explain: 'Each local start flag must name a declared argument and supply one literal value.',
+})
+const missingArgument = make('fabsh/missing-argument', {
+  explain: 'The Program requires an argument that this start omitted.',
+})
+const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1()
+
+// The reader owns flag spelling. The Program's schema owns required keys,
+// optional keys and conversion from literal text to setup values.
+function localStart(script: Pick<Script, 'file' | 'imports'>, node: Script['starts'][number], programs: Catalog): Start {
+  if (!node.alias || node.program._tag !== 'program' || node.bindings) throw Error('Expected a literal local start with an alias')
+  const name = node.program.text, alias = node.alias.text
+  if (!script.imports.has(name)) throw Error(`Not imported: ${name}`)
+  const program = programs[name]!
+  const reject = (kind: 'Invalid' | 'Missing', key: string, offset: number, hint: string): never => {
+    const message = `${kind} argument --${key} for ${name}`
+    const diagnostic = carry(kind === 'Missing' ? missingArgument : invalidArgument, {
+      message, hint, location: location(script.file, offset),
+    })
+    throw Object.assign(Error(message), {diagnostic})
+  }
+  const literals: Record<string, string> = Object.create(null)
+  for (const {name: field, value} of node.args) {
+    const key = field.text
+    if (!Object.hasOwn(program.args, key)) reject('Invalid', key, field.range.start, `No such argument on ${name}.`)
+    if (Object.hasOwn(literals, key)) reject('Invalid', key, field.range.start, `Supply --${key} only once.`)
+    if (value._tag !== 'word' && value._tag !== 'quoted') {
+      return reject('Invalid', key, value.range.start, 'Use a literal word or quoted string.')
+    }
+    literals[key] = value.text
+  }
+  const schema = Schema.Struct(program.args)
+  const decoded = Schema.decodeUnknownResult(schema)(literals)
+  // Like native open, check both directions of the storage codec. A value
+  // can decode from literal text but fail to encode back to valid JSON.
+  const storage = Schema.toCodecJson(schema)
+  const strict = {onExcessProperty:'error'} as const
+  const checked = Result.flatMap(decoded, args => Schema.encodeUnknownResult(storage, strict)(args).pipe(
+    Result.flatMap(Schema.decodeUnknownResult(storage, strict)),
+    Result.map(() => args),
+  ))
+  if (Result.isSuccess(checked)) return {name, alias, program, args:checked.success}
+  const issue = formatIssue(checked.failure.issue).issues[0]!
+  const key = String(issue.path![0])
+  const arg = node.args.find(arg => arg.name.text === key)
+  if (!arg) return reject('Missing', key, node.alias.range.start, `Supply --${key} before as ${alias}.`)
+  const hint = Result.isFailure(decoded) ? issue.message : `This value cannot be stored. ${issue.message}`
+  return reject('Invalid', key, arg.value.range.start, hint)
+}
+
 // Bind declarations only. Even the last handler must check before a host can
 // open the first Program. Supplied dependencies are not local starts.
 export function linkStarts(script: Pick<Script, 'file' | 'requirements' | 'imports' | 'starts'>, programs: Catalog, supplied: Catalog = {}) {
@@ -65,26 +116,8 @@ export function linkStarts(script: Pick<Script, 'file' | 'requirements' | 'impor
     const diagnostic = carry(missingImport, {message, hint, location:location(script.file, offset)})
     throw Object.assign(Error(message), {diagnostic})
   }
-  const starts = script.starts.map(node => {
-    if (!node.alias || node.program._tag !== 'program' || node.bindings) throw Error('Expected a literal local start with an alias')
-    const name = node.program.text, alias = node.alias.text
-    if (!script.imports.has(name)) throw Error(`Not imported: ${name}`)
-    const program = programs[name]!
-    const args: Record<string, string> = Object.create(null)
-    for (const {name: field, value} of node.args) {
-      const key = field.text
-      if (Object.hasOwn(args, key) || !Object.hasOwn(program.args, key) ||
-          (value._tag !== 'word' && value._tag !== 'quoted') || !Schema.is(program.args[key]!)(value.text)) {
-        throw Error(`Invalid argument --${key} for ${name}`)
-      }
-      args[key] = value.text
-    }
-    for (const key of Object.keys(program.args)) {
-      if (!Object.hasOwn(args, key)) throw Error(`Missing argument --${key} for ${name}`)
-    }
-    catalog[alias] = program
-    return {name, alias, program, args}
-  })
+  const starts = script.starts.map(node => localStart(script, node, programs))
+  for (const {alias, program} of starts) catalog[alias] = program
   return { catalog, starts }
 }
 
